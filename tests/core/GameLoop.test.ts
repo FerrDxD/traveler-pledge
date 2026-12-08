@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { GameLoop, MAX_FRAME_MS, STEP_MS } from '../../src/core/GameLoop';
+import { GameLoop, STEP_MS } from '../../src/core/GameLoop';
 
 describe('GameLoop', () => {
   it('does not update before a fixed step but renders once with the remainder alpha', () => {
     const updates: number[] = [];
     const alphas: number[] = [];
-    const loop = new GameLoop((dt) => updates.push(dt), (alpha) => alphas.push(alpha));
+    const loop = new GameLoop(
+      (dt) => updates.push(dt),
+      (alpha) => alphas.push(alpha),
+    );
 
     loop.tick(STEP_MS / 2);
 
@@ -15,7 +18,10 @@ describe('GameLoop', () => {
 
   it('updates once per fixed step and advances simulation time deterministically', () => {
     const times: number[] = [];
-    const loop = new GameLoop((_dt, simTimeMs) => times.push(simTimeMs), () => {});
+    const loop = new GameLoop(
+      (_dt, simTimeMs) => times.push(simTimeMs),
+      () => {},
+    );
 
     loop.tick(STEP_MS * 2.5);
 
@@ -25,7 +31,10 @@ describe('GameLoop', () => {
 
   it('caps long frame deltas and treats negative deltas as zero', () => {
     let updates = 0;
-    const loop = new GameLoop(() => updates++, () => {});
+    const loop = new GameLoop(
+      () => updates++,
+      () => {},
+    );
 
     loop.tick(1000);
     expect(updates).toBe(15);
@@ -35,7 +44,10 @@ describe('GameLoop', () => {
 
   it('renders once per tick with alpha in the range [0, 1)', () => {
     const alphas: number[] = [];
-    const loop = new GameLoop(() => {}, (alpha) => alphas.push(alpha));
+    const loop = new GameLoop(
+      () => {},
+      (alpha) => alphas.push(alpha),
+    );
 
     loop.tick(STEP_MS * 5);
     loop.tick(STEP_MS * 0.25);
