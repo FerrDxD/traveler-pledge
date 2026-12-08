@@ -1,0 +1,138 @@
+# Milestone A Traveler Pledge
+
+> Rencana milestone MVP disusun dari [`docs/ARCHITECT.md`](docs/ARCHITECT.md) dan [`docs/DESIGN.md`](docs/DESIGN.md). Milestone menjelaskan urutan implementasi; nilai yang masih ditandai asumsi/nilai awal di dokumen sumber tetap perlu divalidasi, bukan dianggap keputusan final.
+
+## Prinsip pelaksanaan
+
+- Jaga domain dan simulasi tetap bebas dari PixiJS; UI/render hanya pada lapisan presentasi.
+- Gunakan data konten tervalidasi dan save JSON berversi.
+- Setiap task ditandai selesai setelah kriteria verifikasinya terpenuhi. Tambahkan/update tes logika murni saat relevan.
+- Aset sementara boleh dipakai untuk prototipe; catat placeholder dan jangan menganggap lisensinya final.
+
+## M0 — Fondasi proyek dan pipeline visual
+
+- [ ] **M0.1** Inisialisasi proyek TypeScript strict, Vite, Bun, dan lockfile.
+- [ ] **M0.2** Tambahkan skrip dev, build, typecheck, test (Vitest), lint, dan format.
+- [ ] **M0.3** Konfigurasikan alias, path relatif untuk build, dan struktur folder sesuai arsitektur.
+- [ ] **M0.4** Buat bootstrap PixiJS pada resolusi internal 480×270 dengan nearest scaling, pixel rounding, antialias nonaktif, integer scaling, dan letterbox.
+- [ ] **M0.5** Catat versi Bun serta cara menjalankan proyek di README.
+- [ ] **M0.6** Tentukan pipeline ekspor sprite/atlas bersama kolaborator; catat format dan lisensi aset di `CREDITS.md`.
+- [ ] **M0.7** Prototipe Regara dan tile acuan 16×16; validasi keterbacaan pada skala browser tanpa mengunci palet final sebelum disepakati.
+
+**Selesai bila:** aplikasi berjalan di browser, build statis berhasil, skala piksel terbaca, dan pipeline aset/placeholder terdokumentasi.
+
+## M1 — Core engine dan layanan
+
+- [ ] **M1.1** Implementasikan `Game`, registry `Services`, antarmuka `Scene`, dan bootstrap aplikasi.
+- [ ] **M1.2** Implementasikan `GameLoop` fixed timestep 60 update/detik, batas delta, waktu simulasi, dan render interpolation.
+- [ ] **M1.3** Implementasikan `SceneManager` berbasis stack dan lifecycle scene.
+- [ ] **M1.4** Implementasikan `EventBus` bertipe beserta unsubscribe; pastikan event sinkron tidak menyebabkan perubahan koleksi yang sedang diiterasi.
+- [ ] **M1.5** Implementasikan `GameClock` dan pengujian logika waktu.
+- [ ] **M1.6** Siapkan `BootScene`, `MenuScene`, `WorldScene`, `PauseScene`, dan `DialogScene` sebagai kerangka navigasi.
+- [ ] **M1.7** Implementasikan `InputManager`, binding default keyboard, remapping, dan `InputBuffer` dengan timestamp simulasi.
+- [ ] **M1.8** Pastikan unit test domain/simulasi berjalan di Node tanpa browser dan tanpa impor PixiJS.
+
+**Selesai bila:** game dapat boot ke menu dan berpindah antar scene; loop deterministik dan input dapat diuji terpisah dari rendering.
+
+## M2 — Konten, data, dan aset runtime
+
+- [ ] **M2.1** Definisikan skema Zod untuk item, equipment, enemy, attack, status, recipe, quest, note, dialog, area, dan konfigurasi combat.
+- [ ] **M2.2** Implementasikan `ContentRepository` untuk parse, validasi, pemeriksaan integritas referensi, dan akses berdasarkan ID.
+- [ ] **M2.3** Tambahkan data konten MVP awal dengan ID konsisten; tandai nilai yang masih placeholder.
+- [ ] **M2.4** Tetapkan manifest bundle `boot`, `core`, dan bundle per area.
+- [ ] **M2.5** Implementasikan `AssetLoader` untuk load/unload bundle area secara lazy.
+- [ ] **M2.6** Tampilkan error boot yang jelas ketika konten gagal divalidasi.
+- [ ] **M2.7** Siapkan loader/konverter atlas dari format ekspor yang disepakati.
+
+**Selesai bila:** konten yang valid dapat dimuat dan referensi rusak ditolak dengan pesan yang bisa ditindaklanjuti.
+
+## M3 — Dunia, peta, dan gerak
+
+- [ ] **M3.1** Implementasikan parser Tiled `.tmj` ke struktur map internal.
+- [ ] **M3.2** Implementasikan layer `ground`, `decor`, `collision`, `above`, dan objek `objects` sesuai konvensi arsitektur.
+- [ ] **M3.3** Implementasikan `World`, entity, komponen inti, query, dan factory pemain.
+- [ ] **M3.4** Implementasikan `MovementSystem`, collision AABB berbasis grid, serta tes tabrakan batas dan tile solid.
+- [ ] **M3.5** Implementasikan `Camera` dan `CameraSystem`, mengikuti pemain dengan posisi piksel bulat dan batas peta.
+- [ ] **M3.6** Implementasikan render tile dan entity; urutkan entity berdasar posisi kaki/Y.
+- [ ] **M3.7** Implementasikan culling/chunk untuk tile yang terlihat kamera dan pooling efek yang berulang.
+- [ ] **M3.8** Implementasikan `AreaManager` dengan fade, spawn tujuan, dan cleanup view/texture.
+- [ ] **M3.9** Buat lima peta MVP: guild, hutan, demon_1, demon_2 dengan dungeon kecil, dan gua aman.
+- [ ] **M3.10** Validasi jalur, tile solid, pintu, objek interaktif, dan keterbacaan siluet pada tiap area.
+
+**Selesai bila:** pemain bisa bergerak dan berpindah area di lima peta; collision dan kedalaman visual terbaca.
+
+## M4 — Combat dan AI
+
+- [ ] **M4.1** Implementasikan definisi dan lifecycle serangan `windup → active → recovery`, hitbox terkunci, dan telegraph.
+- [ ] **M4.2** Implementasikan kalkulasi damage deterministik dengan RNG terinjeksi dan pengujian.
+- [ ] **M4.3** Implementasikan state machine pemain untuk gerak, serang, dash, hurt, dan dead.
+- [ ] **M4.4** Implementasikan threat evaluator murni untuk menilai serangan terhadap timestamp tekan input.
+- [ ] **M4.5** Implementasikan dash biasa, biaya stamina, cooldown, dan input buffer.
+- [ ] **M4.6** Implementasikan perfect dodge, i-frames, cooldown, dan slow 80% selama durasi data; slow tidak menumpuk.
+- [ ] **M4.7** Implementasikan parry, pembatalan serangan, knockback, stagger, dan serangan biasa saat tak ada ancaman valid.
+- [ ] **M4.8** Implementasikan status effect system (modifier dan DoT) berdasarkan data.
+- [ ] **M4.9** Implementasikan AI musuh: idle/patrol/chase/windup/attack/recover/stagger/dead, target pemain, dan musuh engaged.
+- [ ] **M4.10** Tambahkan telegraph yang jelas serta umpan balik visual/audio untuk serang, parry, dodge, dan menerima damage.
+- [ ] **M4.11** Uji combat di latar terang/gelap dan sesuaikan keterbacaan efek tanpa mengubah nilai gameplay yang belum disepakati.
+
+**Selesai bila:** loop combat dapat dimainkan, telegraph terbaca, dodge/parry ditentukan timestamp simulasi, dan aturan penting memiliki tes.
+
+## M5 — Inventori, interaksi, quest, dan narasi
+
+- [ ] **M5.1** Implementasikan `Bag` tiga slot, stack maksimum dari data, penambahan parsial, penghapusan, dan tes tas penuh.
+- [ ] **M5.2** Implementasikan equipment weapon/armor pada slot khusus dan perhitungan stat pemain.
+- [ ] **M5.3** Implementasikan pickup dunia; item yang gagal masuk tas tetap berada di dunia dan memberi umpan balik.
+- [ ] **M5.4** Implementasikan `InteractionSystem` untuk NPC, pintu, trigger, pickup, catatan, peti, dan campfire.
+- [ ] **M5.5** Implementasikan dialog/monolog, pilihan, efek flag, dan panel teks Bahasa Indonesia yang mendukung string dinamis.
+- [ ] **M5.6** Implementasikan quest log dan `QuestSystem` berbasis event untuk objective kill/reach/talk/collect_note.
+- [ ] **M5.7** Implementasikan journal dan empat catatan yang terkunci sampai flag `cave_found` aktif.
+- [ ] **M5.8** Implementasikan makanan mentah (efek poison), makanan matang (pemulihan), resep, dan proses memasak di campfire.
+- [ ] **M5.9** Implementasikan api unggun hanya di area aman, termasuk interaksi pertama untuk menyalakan.
+- [ ] **M5.10** Uji alur prolog: misi berburu slime, eksplorasi, menemukan gua, dan membuka catatan sesuai prasyarat.
+
+**Selesai bila:** alur konten dapat dimainkan dengan pickup, tas, quest, dialog, jurnal, dan memasak yang sesuai aturan data.
+
+## M6 — UI, HUD, audio, dan aksesibilitas
+
+- [ ] **M6.1** Bangun HUD HP, stamina, cooldown dodge sempurna, jam, dan tiga slot tas.
+- [ ] **M6.2** Bangun panel tas, quest log, menu jeda, pengaturan, dan dialog dengan grid/padding/tipografi konsisten.
+- [ ] **M6.3** Uji font, ukuran teks, tata letak HUD/panel, dan perilaku letterbox pada resolusi internal serta skala browser sasaran.
+- [ ] **M6.4** Pastikan status tidak dibedakan lewat warna saja; sertakan bentuk, ikon, teks, atau animasi pendukung.
+- [ ] **M6.5** Implementasikan remapping kontrol dan simpan pengaturan terpisah dari save permainan.
+- [ ] **M6.6** Implementasikan opsi mengurangi screen shake dan pastikan efek tidak menutupi telegraph/posisi.
+- [ ] **M6.7** Integrasikan audio manager; mulai playback setelah interaksi pengguna pertama dan sediakan volume musik/SFX.
+- [ ] **M6.8** Integrasikan target 3–4 track musik area dan SFX inti bersama kolaborator; dokumentasikan atribusi/lisensi.
+- [ ] **M6.9** Validasi keterbacaan kontras, ikon, teks, pilihan dialog, dan indikator pada area manusia, iblis, dan gua.
+
+**Selesai bila:** UI inti tersedia, opsi aksesibilitas berjalan, dan informasi gameplay penting tetap terbaca tanpa mengandalkan satu indra/warna.
+
+## M7 — Save/load dan ketahanan data
+
+- [ ] **M7.1** Tetapkan skema Zod `SaveData` berversi dan tes data valid/tidak valid.
+- [ ] **M7.2** Implementasikan antarmuka `SaveRepository` dan penyimpanan lokal IndexedDB dengan fallback localStorage.
+- [ ] **M7.3** Implementasikan tiga slot, daftar ringkasan, baca/tulis/hapus, dan event hasil simpan.
+- [ ] **M7.4** Implementasikan export/import JSON dengan validasi sebelum data diterapkan.
+- [ ] **M7.5** Implementasikan migrasi versi, penolakan save versi lebih baru, dan jaminan save rusak tidak menimpa save lama.
+- [ ] **M7.6** Integrasikan autosave saat pindah area dan api unggun, serta save manual dari menu jeda.
+- [ ] **M7.7** Pastikan state sementara (cooldown/status/serangan/AI) direset saat load sesuai arsitektur.
+- [ ] **M7.8** Uji alur game baru, lanjutkan, save/load lintas area, import/export, dan fallback storage.
+
+**Selesai bila:** progres dapat disimpan dan dipulihkan secara lokal dengan validasi, slot, dan perlindungan terhadap data lama.
+
+## M8 — Integrasi vertikal, performa, dan rilis itch.io
+
+- [ ] **M8.1** Hubungkan boot → menu → game baru/lanjutkan → prolog → gua → save/load.
+- [ ] **M8.2** Lengkapi konten lima area, tiga jenis musuh, satu boss mini, NPC, pickup, dialog, dan objective MVP sesuai PRD.
+- [ ] **M8.3** Jalankan build produksi dengan path relatif dan uji embed HTML5/ZIP di itch.io.
+- [ ] **M8.4** Ukur waktu muat awal (target desain <5 detik) dan ukuran aset awal (target desain <15 MB); catat kondisi pengujian.
+- [ ] **M8.5** Profilkan target performa desain 60 FPS laptop menengah dan 30+ FPS perangkat low-end; optimalkan hanya bila pengukuran menunjukkan masalah.
+- [ ] **M8.6** Verifikasi lazy loading/unloading area, culling, object pooling, dan tidak ada alokasi berlebihan pada jalur update panas.
+- [ ] **M8.7** Jalankan seluruh test, typecheck, lint, dan build; perbaiki temuan sebelum rilis.
+- [ ] **M8.8** Lakukan playtest keterbacaan combat, kontrol, UI, progres, dan aksesibilitas; catat isu dan validasi nilai awal.
+- [ ] **M8.9** Periksa kredit/lisensi aset, paket rilis, halaman demo gratis, dan instruksi kontrol.
+
+**Selesai bila:** build dapat dimainkan sebagai demo web desktop, alur vertikal selesai, pemeriksaan kualitas lulus, dan batasan/performa yang belum tercapai dicatat secara transparan.
+
+## Hal yang tetap perlu keputusan/validasi
+
+Milestone tidak mengunci keputusan yang ditandai belum final di `DESIGN.md`/`ARCHITECT.md`, termasuk palet bioma, font dan lisensi, ukuran sprite/frame final, tata letak HUD, warna/bentuk telegraph, pipeline ekspor aset, serta kriteria kontras praktis. Placeholder hanya untuk prototipe sampai keputusan tersebut diuji dan disepakati.
