@@ -11,11 +11,11 @@
 
 ## M0 — Fondasi proyek dan pipeline visual
 
-- [ ] **M0.1** Inisialisasi proyek TypeScript strict, Vite, Bun, dan lockfile.
-- [ ] **M0.2** Tambahkan skrip dev, build, typecheck, test (Vitest), lint, dan format.
-- [ ] **M0.3** Konfigurasikan alias, path relatif untuk build, dan struktur folder sesuai arsitektur.
-- [ ] **M0.4** Buat bootstrap PixiJS pada resolusi internal 480×270 dengan nearest scaling, pixel rounding, antialias nonaktif, integer scaling, dan letterbox.
-- [ ] **M0.5** Catat versi Bun serta cara menjalankan proyek di README.
+- [x] **M0.1** Inisialisasi proyek TypeScript strict, Vite, Bun, dan lockfile.
+- [x] **M0.2** Tambahkan skrip dev, build, typecheck, test (Vitest), lint, dan format.
+- [x] **M0.3** Konfigurasikan alias, path relatif untuk build, dan struktur folder sesuai arsitektur.
+- [x] **M0.4** Buat bootstrap PixiJS pada resolusi internal 480×270 dengan nearest scaling, pixel rounding, antialias nonaktif, integer scaling, dan letterbox.
+- [x] **M0.5** Catat versi Bun serta cara menjalankan proyek di README.
 - [ ] **M0.6** Tentukan pipeline ekspor sprite/atlas bersama kolaborator; catat format dan lisensi aset di `CREDITS.md`.
 - [ ] **M0.7** Prototipe Regara dan tile acuan 16×16; validasi keterbacaan pada skala browser tanpa mengunci palet final sebelum disepakati.
 

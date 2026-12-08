@@ -11,7 +11,8 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "format": "prettier --write \"*.{json,js,ts,html}\" \"src/**/*.{ts,css}\" \"tests/**/*.ts\" README.md"
+    "format": "prettier --write \"*.{json,js,ts,html}\" \"src/**/*.{ts,css}\" \"tests/**/*.ts\" README.md",
+    "format:check": "prettier --check \"*.{json,js,ts,html}\" \"src/**/*.{ts,css}\" \"tests/**/*.ts\" README.md"
   },
   "dependencies": {
     "pixi.js": "^8.22.0"
