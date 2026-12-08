@@ -55,4 +55,28 @@ describe('Game', () => {
     expect(updates).toBe(0);
     expect(game.sceneManager.size).toBe(0);
   });
+
+  it('runs the input hook at each fixed simulation timestamp before scene updates', async () => {
+    const calls: string[] = [];
+    const game = new Game(
+      new Container(),
+      {
+        bus: new EventBus<GameEvents>(),
+        clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
+      },
+      (simTimeMs) => calls.push(`input:${simTimeMs}`),
+    );
+    await game.start({
+      view: new Container(),
+      blocksUpdate: true,
+      blocksRender: true,
+      enter: () => {},
+      exit: () => {},
+      update: () => calls.push('scene'),
+    });
+
+    game.tick(1000 / 60);
+
+    expect(calls).toEqual([`input:${1000 / 60}`, 'scene']);
+  });
 });

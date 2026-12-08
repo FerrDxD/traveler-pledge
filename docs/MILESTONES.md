@@ -23,14 +23,14 @@
 
 ## M1 — Core engine dan layanan
 
-- [ ] **M1.1** Implementasikan `Game`, registry `Services`, antarmuka `Scene`, dan bootstrap aplikasi.
-- [ ] **M1.2** Implementasikan `GameLoop` fixed timestep 60 update/detik, batas delta, waktu simulasi, dan render interpolation.
-- [ ] **M1.3** Implementasikan `SceneManager` berbasis stack dan lifecycle scene.
-- [ ] **M1.4** Implementasikan `EventBus` bertipe beserta unsubscribe; pastikan event sinkron tidak menyebabkan perubahan koleksi yang sedang diiterasi.
-- [ ] **M1.5** Implementasikan `GameClock` dan pengujian logika waktu.
-- [ ] **M1.6** Siapkan `BootScene`, `MenuScene`, `WorldScene`, `PauseScene`, dan `DialogScene` sebagai kerangka navigasi.
-- [ ] **M1.7** Implementasikan `InputManager`, binding default keyboard, remapping, dan `InputBuffer` dengan timestamp simulasi.
-- [ ] **M1.8** Pastikan unit test domain/simulasi berjalan di Node tanpa browser dan tanpa impor PixiJS.
+- [x] **M1.1** Implementasikan `Game`, registry `Services`, antarmuka `Scene`, dan bootstrap aplikasi.
+- [x] **M1.2** Implementasikan `GameLoop` fixed timestep 60 update/detik, batas delta, waktu simulasi, dan render interpolation.
+- [x] **M1.3** Implementasikan `SceneManager` berbasis stack dan lifecycle scene.
+- [x] **M1.4** Implementasikan `EventBus` bertipe beserta unsubscribe; pastikan event sinkron tidak menyebabkan perubahan koleksi yang sedang diiterasi.
+- [x] **M1.5** Implementasikan `GameClock` dan pengujian logika waktu.
+- [x] **M1.6** Siapkan `BootScene`, `MenuScene`, `WorldScene`, `PauseScene`, dan `DialogScene` sebagai kerangka navigasi.
+- [x] **M1.7** Implementasikan `InputManager`, binding default keyboard, remapping, dan `InputBuffer` dengan timestamp simulasi.
+- [x] **M1.8** Pastikan unit test domain/simulasi berjalan di Node tanpa browser dan tanpa impor PixiJS.
 
 **Selesai bila:** game dapat boot ke menu dan berpindah antar scene; loop deterministik dan input dapat diuji terpisah dari rendering.
 

@@ -10,13 +10,19 @@ export class Game {
   private readonly loop: GameLoop;
   private destroyed = false;
 
-  constructor(root: Container, services: Services) {
+  constructor(
+    root: Container,
+    services: Services,
+    private readonly beforeFixedUpdate: (simTimeMs: number) => void = () => {},
+  ) {
     this.services = services;
     this.sceneManager = new SceneManager(root);
     this.loop = new GameLoop(
-      (dtSec) => {
+      (dtSec, simTimeMs) => {
+        this.beforeFixedUpdate(simTimeMs);
         this.services.clock.advance(dtSec * 1000);
         this.sceneManager.update(dtSec);
+        this.services.input?.endFrame();
       },
       (alpha) => this.sceneManager.render(alpha),
     );

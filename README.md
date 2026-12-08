@@ -37,4 +37,14 @@ Buka alamat lokal yang dicetak Vite di terminal.
 - Pixel rounding aktif, antialiasing nonaktif, dan tekstur menggunakan nearest-neighbor.
 - Aplikasi dibangun dengan path relatif untuk mendukung embed HTML5.
 
-Gameplay, scene manager, input, peta, dan aset final belum diimplementasikan. Lihat [`docs/MILESTONES.md`](docs/MILESTONES.md) untuk urutan kerja.
+Gameplay, peta, dan aset final belum diimplementasikan. Lihat [`docs/MILESTONES.md`](docs/MILESTONES.md) untuk urutan kerja.
+
+## Navigasi scaffold M1
+
+Kerangka scene M1 dapat dijalankan dengan `bun run dev`:
+
+- **E**: mulai dari menu; membuka/menutup dialog saat di dunia.
+- **Escape**: membuka jeda dan melanjutkan permainan.
+- **I**: kembali ke menu dari dunia.
+
+Scene dunia, dialog, dan jeda masih berupa placeholder; gameplay belum termasuk M1.

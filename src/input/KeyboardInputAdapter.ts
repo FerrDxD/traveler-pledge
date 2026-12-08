@@ -36,8 +36,8 @@ export class KeyboardInputAdapter {
     target.addEventListener('blur', this.onBlur);
   }
 
-  applyQueuedEvents(): void {
-    const simTimeMs = this.getSimulationTimeMs();
+  applyQueuedEvents(simulationTimeMs = this.getSimulationTimeMs()): void {
+    const simTimeMs = simulationTimeMs;
     const queue = this.queue.splice(0);
     for (const event of queue) {
       if (event.code === '*') {

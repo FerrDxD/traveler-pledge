@@ -1,4 +1,16 @@
 import { Application, TextureSource } from 'pixi.js';
+import { EventBus } from './core/EventBus';
+import type { GameEvents } from './core/Events';
+import { Game } from './core/Game';
+import { GameClock } from './core/GameClock';
+import { InputManager } from './input/InputManager';
+import { InputBuffer } from './input/InputBuffer';
+import { KeyboardInputAdapter } from './input/KeyboardInputAdapter';
+import { BootScene } from './scenes/BootScene';
+import { DialogScene } from './scenes/DialogScene';
+import { MenuScene } from './scenes/MenuScene';
+import { PauseScene } from './scenes/PauseScene';
+import { WorldScene } from './scenes/WorldScene';
 import './style.css';
 
 const INTERNAL_WIDTH = 480;
@@ -37,6 +49,40 @@ async function startGame(): Promise<void> {
   mount.appendChild(app.canvas);
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
+
+  const input = new InputManager();
+  const inputBuffer = new InputBuffer();
+  const services = {
+    bus: new EventBus<GameEvents>(),
+    clock: new GameClock({ startTimeMs: 0, dayLengthMs: 24 * 60 * 60 * 1000 }),
+    input,
+  };
+  const game = new Game(app.stage, services, (simTimeMs) => keyboard.applyQueuedEvents(simTimeMs));
+  const makeMenu = (): MenuScene =>
+    new MenuScene(services, () => {
+      void game.sceneManager.replace(makeWorld());
+    });
+  const makeWorld = (): WorldScene =>
+    new WorldScene(
+      services,
+      () => void game.sceneManager.push(makePause()),
+      () => void game.sceneManager.push(makeDialog()),
+      () => void game.sceneManager.replace(makeMenu()),
+    );
+  const makePause = (): PauseScene => new PauseScene(services, () => void game.sceneManager.pop());
+  const makeDialog = (): DialogScene =>
+    new DialogScene(services, () => void game.sceneManager.pop());
+
+  const keyboard = new KeyboardInputAdapter(window, input, inputBuffer, () => gameTime());
+  const gameTime = (): number => game?.services.clock.elapsedMs ?? 0;
+  const boot = new BootScene(services, async () => {
+    await game.sceneManager.replace(makeMenu());
+  });
+
+  app.ticker.add((ticker) => game.tick(ticker.deltaMS));
+  await game.start(boot);
+
+  // Development-only navigation: E starts/opens dialog; Escape pauses/resumes; I returns to menu.
 }
 
 void startGame().catch((error: unknown) => {
