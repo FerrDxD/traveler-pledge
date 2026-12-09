@@ -35,7 +35,7 @@ describe('scene scaffolds', () => {
     }
   });
 
-  it('shows the provisional Regara and reference tile in the world prototype', () => {
+  it('shows the provisional world tile and character renderer', () => {
     const services: Services = {
       bus: new EventBus(),
       clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
@@ -46,9 +46,8 @@ describe('scene scaffolds', () => {
       .filter((child): child is Text => child instanceof Text)
       .map((child) => child.text);
 
-    expect(labels).toContain('PROTOTIPE M0.7 — PLACEHOLDER, BUKAN ASET FINAL');
-    expect(labels).toContain('REGARA 16×24');
-    expect(labels).toContain('TILE 16×16');
+    expect(labels).toContain('PROTOTIPE — TILE/CHARACTER PLACEHOLDER');
+    expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
   });
 
   it('closes dialog and pause overlays using an action that is reachable from each overlay', async () => {

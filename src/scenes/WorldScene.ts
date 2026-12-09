@@ -1,8 +1,17 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Text } from 'pixi.js';
 import type { Services } from '../core/Services';
+import { World } from '../ecs/World';
+import type { SpriteView } from '../ecs/components/SpriteView';
+import { createPlayer } from '../entities/createPlayer';
+import { RenderSyncSystem } from '../systems/RenderSyncSystem';
+import { interpretWorldMap } from '../world/interpretWorldMap';
+import { parseTiledMap } from '../world/parseTiledMap';
+import { WorldView } from '../world/WorldView';
+import { Camera } from '../world/Camera';
+import { CameraSystem } from '../systems/CameraSystem';
 import { ScaffoldScene } from './ScaffoldScene';
 
-const PREVIEW_SCALE = 2;
+const PREVIEW_SCALE = 1;
 const TILE_SIZE = 16;
 
 function addLabel(view: Container, text: string, x: number, y: number): void {
@@ -14,89 +23,82 @@ function addLabel(view: Container, text: string, x: number, y: number): void {
   view.addChild(label);
 }
 
-function addPlaceholderCharacter(view: Container): void {
-  const sprite = new Graphics();
-  const colors = {
-    outline: 0x282431,
-    skin: 0xf0bf91,
-    hair: 0x765047,
-    tunic: 0x547c68,
-    belt: 0xd2a85c,
-    trousers: 0x495266,
-    boots: 0x40343a,
-  };
-  const pixel = (x: number, y: number, color: number): void => {
-    sprite.rect(x, y, 1, 1).fill(color);
-  };
-
-  // 16x24 authored placeholder; all marks snap to the source pixel grid.
-  for (let y = 2; y < 8; y++) {
-    for (let x = 5; x < 11; x++) pixel(x, y, colors.outline);
-  }
-  for (let y = 3; y < 7; y++) {
-    for (let x = 6; x < 10; x++) pixel(x, y, colors.hair);
-  }
-  for (let y = 5; y < 11; y++) {
-    for (let x = 5; x < 11; x++) pixel(x, y, colors.outline);
-  }
-  for (let y = 6; y < 10; y++) {
-    for (let x = 6; x < 10; x++) pixel(x, y, colors.skin);
-  }
-  pixel(6, 7, colors.outline);
-  pixel(9, 7, colors.outline);
-  for (let y = 10; y < 17; y++) {
-    for (let x = 4; x < 12; x++) pixel(x, y, colors.outline);
-  }
-  for (let y = 11; y < 16; y++) {
-    for (let x = 5; x < 11; x++) pixel(x, y, colors.tunic);
-  }
-  for (let x = 5; x < 11; x++) pixel(x, 15, colors.belt);
-  for (let y = 17; y < 22; y++) {
-    for (let x = 5; x < 11; x++) pixel(x, y, colors.outline);
-  }
-  for (let y = 18; y < 21; y++) {
-    pixel(6, y, colors.trousers);
-    pixel(9, y, colors.trousers);
-  }
-  for (let x = 4; x < 8; x++) pixel(x, 22, colors.boots);
-  for (let x = 9; x < 13; x++) pixel(x, 22, colors.boots);
-
-  sprite.scale.set(PREVIEW_SCALE);
-  sprite.position.set(134, 153);
-  view.addChild(sprite);
-}
-
-function addPlaceholderTile(view: Container): void {
-  const tile = new Graphics();
-  tile.rect(0, 0, TILE_SIZE, TILE_SIZE).fill(0x66845a);
-  tile.rect(2, 3, 2, 1).fill(0x7f9860);
-  tile.rect(10, 2, 1, 2).fill(0x7f9860);
-  tile.rect(6, 10, 2, 1).fill(0x526f4e);
-  tile.rect(12, 12, 2, 1).fill(0x526f4e);
-  tile.rect(3, 13, 1, 1).fill(0x8d8a61);
-  tile.rect(0, 0, TILE_SIZE, TILE_SIZE).stroke({ color: 0xb3a978, width: 1 });
-  tile.scale.set(PREVIEW_SCALE);
-  tile.position.set(278, 153);
-  view.addChild(tile);
-}
-
 export class WorldScene extends ScaffoldScene {
   readonly blocksUpdate = true;
   readonly blocksRender = true;
+  private readonly world = new World();
+  private readonly playerId: number;
+  private readonly renderSync = new RenderSyncSystem();
+  private readonly cameraSystem = new CameraSystem();
+  private readonly camera = new Camera(15 * TILE_SIZE, 8 * TILE_SIZE, 480, 270);
+  private readonly worldView: WorldView;
   constructor(
     services: Services,
     private readonly openPause: () => void = () => {},
     private readonly openDialog: () => void = () => {},
     private readonly returnToMenu: () => void = () => {},
   ) {
-    super(services, 'World — Scaffold', 'ESC: jeda  •  E: dialog  •  I: menu');
-    addLabel(this.view, 'PROTOTIPE M0.7 — PLACEHOLDER, BUKAN ASET FINAL', 64, 66);
-    addPlaceholderCharacter(this.view);
-    addPlaceholderTile(this.view);
-    addLabel(this.view, 'REGARA 16×24', 121, 207);
-    addLabel(this.view, 'TILE 16×16', 272, 207);
+    super(services, 'World — Placeholder', 'ESC: jeda  •  E: dialog  •  I: menu');
+    const rawMap = {
+      type: 'map',
+      orientation: 'orthogonal',
+      renderorder: 'right-down',
+      width: 15,
+      height: 8,
+      tilewidth: TILE_SIZE,
+      tileheight: TILE_SIZE,
+      infinite: false,
+      tilesets: [{ firstgid: 1, source: 'placeholder.tsj' }],
+      layers: [
+        {
+          id: 1,
+          name: 'ground',
+          type: 'tilelayer',
+          width: 15,
+          height: 8,
+          data: Array(120).fill(1),
+        },
+        {
+          id: 2,
+          name: 'decor',
+          type: 'tilelayer',
+          width: 15,
+          height: 8,
+          data: Array.from({ length: 120 }, (_, i) => (i % 17 === 0 ? 2 : 0)),
+        },
+        {
+          id: 3,
+          name: 'above',
+          type: 'tilelayer',
+          width: 15,
+          height: 8,
+          data: Array(120).fill(0),
+        },
+        { id: 4, name: 'objects', type: 'objectgroup', objects: [] },
+      ],
+    };
+    const map = interpretWorldMap(parseTiledMap(rawMap));
+    this.worldView = new WorldView(map);
+    this.worldView.scale.set(PREVIEW_SCALE);
+    this.view.addChild(this.worldView);
+
+    this.playerId = createPlayer(this.world, 120, 72);
+    this.world.add<SpriteView>(this.playerId, 'spriteView', {
+      assetId: 'placeholder:regara',
+      width: 16,
+      height: 24,
+      footOffsetY: 22,
+    });
+    this.renderSync.sync(this.world, this.worldView.entityLayer);
+    addLabel(this.view, 'PROTOTIPE — TILE/CHARACTER PLACEHOLDER', 8, 8);
   }
-  override update(): void {
+  override update(dtSec = 1 / 60): void {
+    this.cameraSystem.update(this.world, this.playerId, this.camera, dtSec);
+    this.worldView.position.set(
+      -this.camera.position.x * PREVIEW_SCALE,
+      -this.camera.position.y * PREVIEW_SCALE,
+    );
+    this.renderSync.sync(this.world, this.worldView.entityLayer);
     if (this.services.input?.wasPressed('pause')) this.openPause();
     if (this.services.input?.wasPressed('interact')) this.openDialog();
     if (this.services.input?.wasPressed('bag')) this.returnToMenu();
