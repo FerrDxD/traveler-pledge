@@ -95,6 +95,10 @@ export interface TiledObject {
   rotation?: number;
   visible?: boolean;
   properties?: unknown[];
+  point?: boolean;
+  polygon?: Array<{ x: number; y: number }>;
+  polyline?: Array<{ x: number; y: number }>;
+  ellipse?: boolean;
   [key: string]: unknown;
 }
 
