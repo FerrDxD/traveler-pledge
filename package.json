@@ -15,7 +15,8 @@
     "format:check": "prettier --check \"*.{json,js,ts,html}\" \"src/**/*.{ts,css}\" \"tests/**/*.ts\" README.md"
   },
   "dependencies": {
-    "pixi.js": "^8.22.0"
+    "pixi.js": "^8.22.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",

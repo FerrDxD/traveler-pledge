@@ -1,0 +1,32 @@
+[
+  {
+    "id": "attack_player_slash",
+    "windupMs": 180,
+    "activeMs": 100,
+    "recoveryMs": 250,
+    "power": 1,
+    "knockbackPx": 12,
+    "hitbox": { "w": 24, "h": 20, "reach": 12 },
+    "telegraph": "flash"
+  },
+  {
+    "id": "attack_slime_bump",
+    "windupMs": 450,
+    "activeMs": 120,
+    "recoveryMs": 400,
+    "power": 1,
+    "knockbackPx": 12,
+    "hitbox": { "w": 20, "h": 18, "reach": 10 },
+    "telegraph": "flash"
+  },
+  {
+    "id": "attack_demon_slash",
+    "windupMs": 450,
+    "activeMs": 120,
+    "recoveryMs": 400,
+    "power": 2,
+    "knockbackPx": 24,
+    "hitbox": { "w": 28, "h": 20, "reach": 16 },
+    "telegraph": "line"
+  }
+]

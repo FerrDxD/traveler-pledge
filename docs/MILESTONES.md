@@ -36,12 +36,12 @@
 
 ## M2 — Konten, data, dan aset runtime
 
-- [ ] **M2.1** Definisikan skema Zod untuk item, equipment, enemy, attack, status, recipe, quest, note, dialog, area, dan konfigurasi combat.
-- [ ] **M2.2** Implementasikan `ContentRepository` untuk parse, validasi, pemeriksaan integritas referensi, dan akses berdasarkan ID.
-- [ ] **M2.3** Tambahkan data konten MVP awal dengan ID konsisten; tandai nilai yang masih placeholder.
-- [ ] **M2.4** Tetapkan manifest bundle `boot`, `core`, dan bundle per area.
-- [ ] **M2.5** Implementasikan `AssetLoader` untuk load/unload bundle area secara lazy.
-- [ ] **M2.6** Tampilkan error boot yang jelas ketika konten gagal divalidasi.
+- [x] **M2.1** Definisikan skema Zod untuk item, equipment, enemy, attack, status, recipe, quest, note, dialog, area, dan konfigurasi combat.
+- [x] **M2.2** Implementasikan `ContentRepository` untuk parse, validasi, pemeriksaan integritas referensi, dan akses berdasarkan ID.
+- [x] **M2.3** Tambahkan data konten MVP awal dengan ID konsisten; tandai nilai yang masih placeholder.
+- [x] **M2.4** Tetapkan manifest bundle `boot`, `core`, dan bundle per area.
+- [x] **M2.5** Implementasikan `AssetLoader` untuk load/unload bundle area secara lazy.
+- [x] **M2.6** Tampilkan error boot yang jelas ketika konten gagal divalidasi.
 - [ ] **M2.7** Siapkan loader/konverter atlas dari format ekspor yang disepakati.
 
 **Selesai bila:** konten yang valid dapat dimuat dan referensi rusak ditolak dengan pesan yang bisa ditindaklanjuti.

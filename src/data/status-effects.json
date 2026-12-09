@@ -1,0 +1,18 @@
+[
+  {
+    "id": "slow",
+    "kind": "modifier",
+    "stack": "ignore",
+    "durationMs": 2000,
+    "speedMult": 0.2,
+    "affectsAttackTiming": false
+  },
+  {
+    "id": "poison",
+    "kind": "dot",
+    "stack": "refresh",
+    "durationMs": 8000,
+    "tickMs": 1000,
+    "tickDamage": 2
+  }
+]

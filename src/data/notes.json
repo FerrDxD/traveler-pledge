@@ -1,0 +1,34 @@
+[
+  {
+    "id": "note_cave_01",
+    "title": "Catatan 1",
+    "requires": ["cave_found"],
+    "areaId": "area_cave",
+    "theme": "Gua aman; isi naratif belum ditentukan.",
+    "text": ""
+  },
+  {
+    "id": "note_demon1_02",
+    "title": "Catatan 2",
+    "requires": ["cave_found"],
+    "areaId": "area_demon_1",
+    "theme": "Celah teleportasi; isi naratif belum ditentukan.",
+    "text": ""
+  },
+  {
+    "id": "note_demon2_03",
+    "title": "Catatan 3",
+    "requires": ["cave_found"],
+    "areaId": "area_demon_2",
+    "theme": "Kebiasaan monster; isi naratif belum ditentukan.",
+    "text": ""
+  },
+  {
+    "id": "note_dungeon_04",
+    "title": "Jurnal 4",
+    "requires": ["cave_found"],
+    "areaId": "area_demon_2",
+    "theme": "Jurnal terputus; isi naratif belum ditentukan.",
+    "text": ""
+  }
+]

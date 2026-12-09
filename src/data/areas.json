@@ -1,0 +1,37 @@
+[
+  {
+    "id": "area_guild",
+    "name": "Guild Petualang",
+    "map": "assets/maps/guild.tmj",
+    "bundle": "area:area_guild",
+    "safe": false
+  },
+  {
+    "id": "area_forest",
+    "name": "Hutan",
+    "map": "assets/maps/forest.tmj",
+    "bundle": "area:area_forest",
+    "safe": false
+  },
+  {
+    "id": "area_demon_1",
+    "name": "Dunia Iblis I",
+    "map": "assets/maps/demon_1.tmj",
+    "bundle": "area:area_demon_1",
+    "safe": false
+  },
+  {
+    "id": "area_demon_2",
+    "name": "Dunia Iblis II",
+    "map": "assets/maps/demon_2.tmj",
+    "bundle": "area:area_demon_2",
+    "safe": false
+  },
+  {
+    "id": "area_cave",
+    "name": "Gua",
+    "map": "assets/maps/cave.tmj",
+    "bundle": "area:area_cave",
+    "safe": true
+  }
+]

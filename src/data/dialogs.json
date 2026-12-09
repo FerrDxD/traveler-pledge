@@ -1,0 +1,38 @@
+[
+  {
+    "id": "dlg_guild_intro",
+    "start": "welcome",
+    "nodes": [
+      {
+        "id": "welcome",
+        "speaker": "Guildmaster",
+        "lines": ["Selamat datang di guild. Dialog ini masih provisional."],
+        "choices": [
+          {
+            "text": "Saya siap.",
+            "next": "accepted",
+            "if": [{ "type": "flag", "flag": "guild_open" }]
+          }
+        ]
+      },
+      {
+        "id": "accepted",
+        "lines": ["Semoga berhasil."],
+        "effects": [{ "type": "setFlag", "flag": "quest_started" }]
+      }
+    ]
+  },
+  {
+    "id": "dlg_regara_monologue",
+    "start": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "speaker": "Regara",
+        "lines": ["Aku harus mencari tempat aman."],
+        "next": "end"
+      },
+      { "id": "end", "lines": ["(Monolog provisional)"] }
+    ]
+  }
+]

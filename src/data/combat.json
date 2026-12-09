@@ -1,0 +1,12 @@
+{
+  "dash": { "distancePx": 48, "durationMs": 120, "staminaCost": 20, "cooldownMs": 400 },
+  "perfectDodge": {
+    "windowMs": 160,
+    "iframesMs": 350,
+    "cooldownMs": 15000,
+    "slow": { "statusId": "slow", "durationMs": 2000 }
+  },
+  "parry": { "windowMs": 120, "knockbackPx": 64, "enemyStaggerMs": 600 },
+  "damage": { "variance": 0.1 },
+  "inputBufferMs": 100
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "enemy_slime",
+    "name": "Slime",
+    "hp": 12,
+    "atk": 3,
+    "def": 0,
+    "speed": 40,
+    "aggroRadius": 80,
+    "attackRange": 18,
+    "attacks": ["attack_slime_bump"],
+    "drops": [],
+    "xp": 5,
+    "sprite": "slime"
+  },
+  {
+    "id": "enemy_demon_grunt",
+    "name": "Iblis Rendahan",
+    "hp": 24,
+    "atk": 5,
+    "def": 1,
+    "speed": 55,
+    "aggroRadius": 100,
+    "attackRange": 22,
+    "attacks": ["attack_demon_slash"],
+    "drops": [{ "itemId": "item_strange_meat", "chance": 0.6, "qty": [1, 2] }],
+    "xp": 12,
+    "sprite": "demon_grunt"
+  },
+  {
+    "id": "enemy_demon_brute",
+    "name": "Iblis Besar",
+    "hp": 40,
+    "atk": 7,
+    "def": 2,
+    "speed": 35,
+    "aggroRadius": 110,
+    "attackRange": 24,
+    "attacks": ["attack_demon_slash"],
+    "drops": [],
+    "xp": 20,
+    "sprite": "demon_brute"
+  }
+]

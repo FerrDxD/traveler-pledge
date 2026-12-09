@@ -1,5 +1,5 @@
 import { Container, Text } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BootScene } from '../../src/scenes/BootScene';
 import { DialogScene } from '../../src/scenes/DialogScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
@@ -59,5 +59,46 @@ describe('scene scaffolds', () => {
 
     expect(dialogClosed).toBe(true);
     expect(pauseClosed).toBe(true);
+  });
+
+  it('keeps boot visible and shows actionable text when startup fails', () => {
+    const services: Services = {
+      bus: new EventBus(),
+      clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
+      input: new InputManager(),
+    };
+    const scene = new BootScene(services, async () => {});
+    scene.showFailure('Konten gagal divalidasi. Periksa src/data/items.json.');
+    expect(
+      scene.view.children.some(
+        (child) => child instanceof Text && child.text.includes('Konten gagal divalidasi'),
+      ),
+    ).toBe(true);
+  });
+
+  it('renders startup diagnostic context without a stack trace', async () => {
+    const services: Services = {
+      bus: new EventBus(),
+      clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
+      input: new InputManager(),
+    };
+    const scene = new BootScene(services, async () => {
+      throw new Error('items.json (item_bad) at use.0.id: status was not found');
+    });
+
+    scene.enter();
+    await vi.waitFor(() => {
+      expect(
+        scene.view.children.some(
+          (child) => child instanceof Text && child.text.includes('items.json (item_bad)'),
+        ),
+      ).toBe(true);
+    });
+    const shown = scene.view.children.find(
+      (child) => child instanceof Text && child.text.includes('items.json'),
+    );
+    expect(shown).toBeInstanceOf(Text);
+    expect((shown as Text).text).not.toContain('Error:');
+    expect((shown as Text).text).not.toContain(' at ' + 'BootScene');
   });
 });

@@ -1,0 +1,31 @@
+[
+  {
+    "id": "quest_first_hunt",
+    "title": "Berburu Slime",
+    "description": "Misi awal provisional: kalahkan slime di hutan.",
+    "giver": "dlg_guild_intro",
+    "objectives": [{ "type": "kill", "enemyId": "enemy_slime", "count": 3 }],
+    "rewards": { "xp": 20 }
+  },
+  {
+    "id": "quest_find_safe_place",
+    "title": "Tempat Berlindung",
+    "description": "Bertahan hidup dan temukan tempat yang aman.",
+    "objectives": [{ "type": "reach", "areaId": "area_cave" }],
+    "rewards": {}
+  },
+  {
+    "id": "quest_collect_meat",
+    "title": "Kumpulkan bekal",
+    "description": "Contoh objective collect provisional.",
+    "objectives": [{ "type": "collect", "itemId": "item_strange_meat", "count": 2 }],
+    "rewards": { "items": [{ "itemId": "item_guild_letter", "qty": 1 }] }
+  },
+  {
+    "id": "quest_deliver_letter",
+    "title": "Antarkan surat",
+    "description": "Contoh objective deliver provisional.",
+    "objectives": [{ "type": "deliver", "itemId": "item_guild_letter", "count": 1 }],
+    "rewards": {}
+  }
+]

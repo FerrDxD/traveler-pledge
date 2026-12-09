@@ -6,6 +6,9 @@ import { GameClock } from './core/GameClock';
 import { InputManager } from './input/InputManager';
 import { InputBuffer } from './input/InputBuffer';
 import { KeyboardInputAdapter } from './input/KeyboardInputAdapter';
+import { AssetLoader, pixiAssetBackend } from './assets/AssetLoader';
+import { assetManifest, validateAssetManifest } from './assets/manifest';
+import { loadContent } from './content/loadContent';
 import { BootScene } from './scenes/BootScene';
 import { DialogScene } from './scenes/DialogScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -76,6 +79,20 @@ async function startGame(): Promise<void> {
   const keyboard = new KeyboardInputAdapter(window, input, inputBuffer, () => gameTime());
   const gameTime = (): number => game?.services.clock.elapsedMs ?? 0;
   const boot = new BootScene(services, async () => {
+    try {
+      const content = loadContent();
+      validateAssetManifest(assetManifest, content.areas());
+      const assetLoader = new AssetLoader(
+        pixiAssetBackend,
+        assetManifest,
+        content.areas().map((area) => area.id),
+      );
+      await assetLoader.initialize();
+    } catch (error) {
+      console.error('Startup content/assets validation failed.', error);
+      const diagnostic = error instanceof Error ? error.message : String(error);
+      throw new Error(`Konten atau aset game gagal dimuat: ${diagnostic}`, { cause: error });
+    }
     await game.sceneManager.replace(makeMenu());
   });
 

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "item_strange_meat",
+    "name": "Daging aneh",
+    "description": "Daging mentah dari makhluk dunia iblis. Nilai pemulihan/efek masih provisional.",
+    "type": "ingredient",
+    "stackMax": 12,
+    "icon": "item_strange_meat",
+    "use": [{ "type": "status", "id": "poison" }]
+  },
+  {
+    "id": "item_cooked_meat",
+    "name": "Daging matang",
+    "description": "Daging aneh yang dimasak di api unggun. Nilai pemulihan masih provisional.",
+    "type": "food",
+    "stackMax": 12,
+    "icon": "item_cooked_meat",
+    "use": [{ "type": "heal", "amount": 8 }]
+  },
+  {
+    "id": "item_guild_letter",
+    "name": "Surat guild",
+    "description": "Barang quest provisional untuk menguji skema.",
+    "type": "quest",
+    "stackMax": 1,
+    "icon": "item_guild_letter"
+  }
+]

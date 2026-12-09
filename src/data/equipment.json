@@ -1,0 +1,19 @@
+[
+  {
+    "id": "equip_starter_sword",
+    "name": "Pedang petualang",
+    "description": "Equipment awal provisional.",
+    "slot": "weapon",
+    "atk": 1,
+    "attackId": "attack_player_slash",
+    "icon": "equip_starter_sword"
+  },
+  {
+    "id": "equip_starter_armor",
+    "name": "Pakaian petualang",
+    "description": "Equipment awal provisional.",
+    "slot": "armor",
+    "def": 0,
+    "icon": "equip_starter_armor"
+  }
+]

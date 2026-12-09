@@ -1,0 +1,9 @@
+[
+  {
+    "id": "recipe_roast_meat",
+    "station": "campfire",
+    "input": { "itemId": "item_strange_meat", "qty": 1 },
+    "output": { "itemId": "item_cooked_meat", "qty": 1 },
+    "timeMs": 3000
+  }
+]
