@@ -16,8 +16,8 @@
 - [x] **M0.3** Konfigurasikan alias, path relatif untuk build, dan struktur folder sesuai arsitektur.
 - [x] **M0.4** Buat bootstrap PixiJS pada resolusi internal 480×270 dengan nearest scaling, pixel rounding, antialias nonaktif, integer scaling, dan letterbox.
 - [x] **M0.5** Catat versi Bun serta cara menjalankan proyek di README.
-- [ ] **M0.6** Tentukan pipeline ekspor sprite/atlas bersama kolaborator; catat format dan lisensi aset di `CREDITS.md`.
-- [ ] **M0.7** Prototipe Regara dan tile acuan 16×16; validasi keterbacaan pada skala browser tanpa mengunci palet final sebelum disepakati.
+- [ ] **M0.6** Konfirmasi pipeline ekspor sprite/atlas bersama kolaborator; catat format dan lisensi aset di `CREDITS.md`. _(Draf usulan tersedia di `docs/ASSET-PIPELINE.md`; menunggu konfirmasi kolaborator.)_
+- [x] **M0.7** Prototipe placeholder Regara dan tile acuan 16×16; validasi keterbacaan pada skala browser tanpa mengunci palet final sebelum disepakati. _(Prototipe sementara digambar secara deterministik di `WorldScene`; inspeksi browser pada canvas 480×270 selesai, bukan aset final.)_
 
 **Selesai bila:** aplikasi berjalan di browser, build statis berhasil, skala piksel terbaca, dan pipeline aset/placeholder terdokumentasi.
 
