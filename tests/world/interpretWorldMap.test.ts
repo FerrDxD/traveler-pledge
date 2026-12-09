@@ -206,6 +206,28 @@ describe('interpretWorldMap', () => {
     expect(interpretWorldMap(input).objects[0]!.polygon).toEqual(polygon);
   });
 
+  it('requires at least three polygon points and two polyline points', () => {
+    const tooSmallPolygon = object(7, 'campfire_spot', [], {
+      polygon: [
+        { x: 0, y: 0 },
+        { x: 8, y: 0 },
+      ],
+    });
+    expect(() =>
+      interpretWorldMap(validMap([tileLayer(1, 'ground'), objectLayer([tooSmallPolygon])])),
+    ).toThrow(/polygon.*at least 3 points/i);
+
+    const validPolyline = object(8, 'campfire_spot', [], {
+      polyline: [
+        { x: 0, y: 0 },
+        { x: 8, y: 0 },
+      ],
+    });
+    expect(() =>
+      interpretWorldMap(validMap([tileLayer(1, 'ground'), objectLayer([validPolyline])])),
+    ).not.toThrow();
+  });
+
   it('preserves a custom property named __proto__ as data', () => {
     const input = validMap([
       tileLayer(1, 'ground'),

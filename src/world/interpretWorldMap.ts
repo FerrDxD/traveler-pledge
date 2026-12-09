@@ -148,8 +148,9 @@ function validateObject(object: TiledObject, index: number): WorldObject {
   for (const key of ['polygon', 'polyline'] as const) {
     const shape = object[key];
     if (shape !== undefined) {
-      if (!Array.isArray(shape) || shape.length < 2) {
-        fail(`${path}.${key}`, 'must contain at least two points');
+      const minimumPoints = key === 'polygon' ? 3 : 2;
+      if (!Array.isArray(shape) || shape.length < minimumPoints) {
+        fail(`${path}.${key}`, `must contain at least ${minimumPoints} points`);
       }
       shape.forEach((point, pointIndex) => {
         if (
