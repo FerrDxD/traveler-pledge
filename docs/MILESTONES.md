@@ -50,7 +50,7 @@
 
 - [x] **M3.1** Implementasikan parser Tiled `.tmj` ke struktur map internal. _(Parser pure dan tervalidasi; layer khusus dan interpretasi objek tetap di M3.2.)_
 - [x] **M3.2** Implementasikan layer `ground`, `decor`, `collision`, `above`, dan objek `objects` sesuai konvensi arsitektur. _(Interpreter murni memvalidasi layer dan objek konvensi proyek; rendering/ECS tetap di milestone berikutnya.)_
-- [ ] **M3.3** Implementasikan `World`, entity, komponen inti, query, dan factory pemain.
+- [x] **M3.3** Implementasikan `World`, entity, komponen inti, query, dan factory pemain.
 - [ ] **M3.4** Implementasikan `MovementSystem`, collision AABB berbasis grid, serta tes tabrakan batas dan tile solid.
 - [ ] **M3.5** Implementasikan `Camera` dan `CameraSystem`, mengikuti pemain dengan posisi piksel bulat dan batas peta.
 - [ ] **M3.6** Implementasikan render tile dan entity; urutkan entity berdasar posisi kaki/Y.
