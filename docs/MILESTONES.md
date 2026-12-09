@@ -48,7 +48,7 @@
 
 ## M3 — Dunia, peta, dan gerak
 
-- [ ] **M3.1** Implementasikan parser Tiled `.tmj` ke struktur map internal.
+- [x] **M3.1** Implementasikan parser Tiled `.tmj` ke struktur map internal. _(Parser pure dan tervalidasi; layer khusus dan interpretasi objek tetap di M3.2.)_
 - [ ] **M3.2** Implementasikan layer `ground`, `decor`, `collision`, `above`, dan objek `objects` sesuai konvensi arsitektur.
 - [ ] **M3.3** Implementasikan `World`, entity, komponen inti, query, dan factory pemain.
 - [ ] **M3.4** Implementasikan `MovementSystem`, collision AABB berbasis grid, serta tes tabrakan batas dan tile solid.
