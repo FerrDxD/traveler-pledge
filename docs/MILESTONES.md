@@ -52,7 +52,7 @@
 - [x] **M3.2** Implementasikan layer `ground`, `decor`, `collision`, `above`, dan objek `objects` sesuai konvensi arsitektur. _(Interpreter murni memvalidasi layer dan objek konvensi proyek; rendering/ECS tetap di milestone berikutnya.)_
 - [x] **M3.3** Implementasikan `World`, entity, komponen inti, query, dan factory pemain.
 - [x] **M3.4** Implementasikan `MovementSystem`, collision AABB berbasis grid, serta tes tabrakan batas dan tile solid.
-- [ ] **M3.5** Implementasikan `Camera` dan `CameraSystem`, mengikuti pemain dengan posisi piksel bulat dan batas peta.
+- [x] **M3.5** Implementasikan `Camera` dan `CameraSystem`, mengikuti pemain dengan posisi piksel bulat dan batas peta.
 - [ ] **M3.6** Implementasikan render tile dan entity; urutkan entity berdasar posisi kaki/Y.
 - [ ] **M3.7** Implementasikan culling/chunk untuk tile yang terlihat kamera dan pooling efek yang berulang.
 - [ ] **M3.8** Implementasikan `AreaManager` dengan fade, spawn tujuan, dan cleanup view/texture.
