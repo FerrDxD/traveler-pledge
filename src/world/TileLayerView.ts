@@ -1,6 +1,5 @@
-import type { TiledTileLayer } from './parseTiledMap';
 import { Container, Graphics } from 'pixi.js';
-import type { TiledTilesetReference } from './parseTiledMap';
+import type { TiledTileLayer, TiledTilesetReference } from './parseTiledMap';
 
 export interface VisibleTileRange {
   startX: number;
@@ -28,11 +27,16 @@ export function getVisibleTileRange(
   layerWidth: number,
   layerHeight: number,
 ): VisibleTileRange {
+  const startX = Math.min(layerWidth, Math.max(0, Math.floor(cameraX / tileWidth)));
+  const startY = Math.min(layerHeight, Math.max(0, Math.floor(cameraY / tileHeight)));
+  const endX = Math.min(layerWidth - 1, Math.ceil((cameraX + viewportWidth) / tileWidth) - 1);
+  const endY = Math.min(layerHeight - 1, Math.ceil((cameraY + viewportHeight) / tileHeight) - 1);
+
   return {
-    startX: Math.max(0, Math.floor(cameraX / tileWidth)),
-    startY: Math.max(0, Math.floor(cameraY / tileHeight)),
-    endX: Math.min(layerWidth - 1, Math.ceil((cameraX + viewportWidth) / tileWidth) - 1),
-    endY: Math.min(layerHeight - 1, Math.ceil((cameraY + viewportHeight) / tileHeight) - 1),
+    startX,
+    startY,
+    endX: Math.max(startX - 1, endX),
+    endY: Math.max(startY - 1, endY),
   };
 }
 
