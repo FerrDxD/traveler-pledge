@@ -35,4 +35,17 @@ export class Journal {
   remainingCount(allNotes: readonly NoteDef[]): number {
     return allNotes.filter((note) => !this.collected.has(note.id)).length;
   }
+
+  summary(allNotes: readonly NoteDef[]): { collected: number; total: number; remaining: number } {
+    return {
+      collected: this.count,
+      total: allNotes.length,
+      remaining: this.remainingCount(allNotes),
+    };
+  }
+
+  restore(noteIds: readonly string[]): void {
+    this.collected.clear();
+    for (const noteId of noteIds) this.collected.add(noteId);
+  }
 }

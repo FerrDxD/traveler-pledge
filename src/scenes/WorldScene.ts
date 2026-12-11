@@ -485,7 +485,13 @@ export class WorldScene extends ScaffoldScene {
           case 'note':
             if (result.collected) {
               this.services.bus.emit('note:collected', { noteId: result.noteId });
-              this.feedback.spawnPopupText(center.x, center.y, 'CATATAN', nowMs);
+              const remaining = this.journal.remainingCount(this.content.notes());
+              this.feedback.spawnPopupText(
+                center.x,
+                center.y,
+                result.noteId === 'note_cave_01' ? `CATATAN ${remaining} LAGI` : 'CATATAN',
+                nowMs,
+              );
             } else {
               this.feedback.spawnPopupText(center.x, center.y, 'TERKUNCI', nowMs);
             }
