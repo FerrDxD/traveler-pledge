@@ -10,7 +10,9 @@ import type { EntityId } from '../ecs/Entity';
 import type { Collider } from '../ecs/components/Collider';
 import type { Combatant } from '../ecs/components/Combatant';
 import type { Health } from '../ecs/components/Health';
-import type { Knockback } from '../ecs/components/Knockback';
+import { KNOCKBACK_DURATION_MS, type Knockback } from '../ecs/components/Knockback';
+
+export { KNOCKBACK_DURATION_MS };
 import type { PlayerControl } from '../ecs/components/PlayerControl';
 import type { Transform } from '../ecs/components/Transform';
 import type { World } from '../ecs/World';
@@ -30,9 +32,6 @@ export interface CombatSystemDeps {
   rng: Rng;
   variance: number;
 }
-
-/** Knockback pushes decay over this window (ARCHITECT §11.7, provisional). */
-export const KNOCKBACK_DURATION_MS = 150;
 
 function colliderRect(world: World, entityId: EntityId): Rect | undefined {
   const transform = world.get<Transform>(entityId, 'transform');

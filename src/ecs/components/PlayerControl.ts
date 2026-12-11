@@ -15,6 +15,9 @@ export interface PlayerControl {
   /** True while the current attack began as a parry attempt. */
   parry: boolean;
   attackDefId?: string;
+  /** Locked dash velocity in px/s for the current dash. */
+  dashVelocityX: number;
+  dashVelocityY: number;
 }
 
 export function createPlayerControlState(): PlayerControl {
@@ -25,5 +28,7 @@ export function createPlayerControlState(): PlayerControl {
     perfectDodgeReadyAtMs: 0,
     perfect: false,
     parry: false,
+    dashVelocityX: 0,
+    dashVelocityY: 0,
   };
 }
