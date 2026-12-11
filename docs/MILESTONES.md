@@ -66,7 +66,7 @@
 - [x] **M4.1** Implementasikan definisi dan lifecycle serangan `windup → active → recovery`, hitbox terkunci, dan telegraph. _(Module murni `AttackInstance` dengan hitbox terkunci di awal windup per arah hadap, fase berbasis waktu simulasi, dan state `cancelled` untuk parry; bentuk telegraph mengikuti `telegraph` pada definisi serangan.)_
 - [x] **M4.2** Implementasikan kalkulasi damage deterministik dengan RNG terinjeksi dan pengujian. _(Formula PRD `max(1, atk-def)` dengan variasi dari RNG terinjeksi; seeded RNG mulberry32 deterministik disediakan untuk gameplay.)_
 - [x] **M4.3** Implementasikan state machine pemain untuk gerak, serang, dash, hurt, dan dead. _(Komponen `health`/`stamina`/`combatant`/`playerControl`/`knockback`, `PlayerControlSystem` mengikuti diagram ARCHITECT, dan `CombatSystem` menerapkan fase serangan, damage satu kali per target, knockback, hurt, dan kematian.)_
-- [ ] **M4.4** Implementasikan threat evaluator murni untuk menilai serangan terhadap timestamp tekan input.
+- [x] **M4.4** Implementasikan threat evaluator murni untuk menilai serangan terhadap timestamp tekan input. _(Query murni berbasis `pressedAtMs`: serangan windup lawan yang hitbox-nya mengenai hurtbox dalam jendela waktu; batas inklusif diuji, press tepat saat hit sudah terlambat.)_
 - [ ] **M4.5** Implementasikan dash biasa, biaya stamina, cooldown, dan input buffer.
 - [ ] **M4.6** Implementasikan perfect dodge, i-frames, cooldown, dan slow 80% selama durasi data; slow tidak menumpuk.
 - [ ] **M4.7** Implementasikan parry, pembatalan serangan, knockback, stagger, dan serangan biasa saat tak ada ancaman valid.
