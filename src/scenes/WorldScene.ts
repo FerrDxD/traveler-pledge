@@ -31,6 +31,9 @@ import { DialogScene } from './DialogScene';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
+import { CampfireSystem } from '../systems/CampfireSystem';
+import { CookingSystem } from '../systems/CookingSystem';
+import { FoodSystem } from '../systems/FoodSystem';
 import { CameraSystem } from '../systems/CameraSystem';
 import { CombatFeedbackView } from '../ui/CombatFeedbackView';
 import { CombatSfx } from '../ui/CombatSfx';
@@ -138,10 +141,7 @@ export class WorldScene extends ScaffoldScene {
         const center = this.entityCenter(this.playerId);
         this.feedback.spawnPopupText(center.x, center.y, event, this.simTimeMs);
       },
-      campfire: () => {
-        const center = this.entityCenter(this.playerId);
-        this.feedback.spawnPopupText(center.x, center.y, 'API UNGGUN', this.simTimeMs);
-      },
+      campfire: (areaId) => this.handleCampfire(areaId),
     },
   });
   private readonly dialogSystem = new DialogSystem(
@@ -152,6 +152,13 @@ export class WorldScene extends ScaffoldScene {
       onEnded: (dialogId) => this.services.bus.emit('dialog:ended', { dialogId }),
     },
   );
+  private readonly cookingSystem = new CookingSystem();
+  private readonly foodSystem = new FoodSystem(this.statusEffectSystem);
+  private readonly campfireSystem = new CampfireSystem({
+    flags: this.flags,
+    cooking: this.cookingSystem,
+    food: this.foodSystem,
+  });
   private readonly questLog = new QuestLog();
   private readonly questSystem: QuestSystem;
   private readonly visitedAreas = new Set<string>();
@@ -342,6 +349,61 @@ export class WorldScene extends ScaffoldScene {
     }
   }
 
+  /** Placeholder campfire menu cycle until the M6 panels exist: light → cook → eat → rest. */
+  private handleCampfire(areaId: string): void {
+    const center = this.entityCenter(this.playerId);
+    const popup = (text: string) =>
+      this.feedback.spawnPopupText(center.x, center.y, text, this.simTimeMs);
+    let areaDef;
+    try {
+      areaDef = this.content.area(areaId);
+    } catch {
+      popup('BUKAN TEMPAT AMAN');
+      return;
+    }
+    const result = this.campfireSystem.interact(areaDef);
+    if (result.kind === 'denied') {
+      popup('BUKAN TEMPAT AMAN');
+      return;
+    }
+    if (result.kind === 'lit') {
+      this.services.bus.emit('campfire:lit', { areaId: result.areaId });
+      popup('API MENYALA');
+      this.sfx.play('hit');
+      return;
+    }
+    // Menu actions, in a fixed placeholder priority order.
+    if (this.cookingSystem.isCooking) {
+      popup(`MEMASAK ${Math.ceil(this.cookingSystem.remainingMs(this.simTimeMs) / 1000)}s`);
+      return;
+    }
+    const recipe = this.content.recipes().find((candidate) => candidate.station === 'campfire');
+    if (recipe && this.bag.countOf(recipe.input.itemId) >= recipe.input.qty) {
+      if (this.campfireSystem.startCooking(recipe, this.bag, this.simTimeMs)) {
+        popup('MEMASAK…');
+        this.sfx.play('swing');
+        return;
+      }
+    }
+    const health = this.world.get<Health>(this.playerId, 'health');
+    const cookedDef = recipe ? this.content.item(recipe.output.itemId) : undefined;
+    if (cookedDef && health && health.hp < health.maxHp && this.bag.countOf(cookedDef.id) > 0) {
+      const eaten = this.campfireSystem.eat(
+        this.world,
+        this.playerId,
+        this.bag,
+        cookedDef,
+        this.simTimeMs,
+      );
+      if (eaten.used) {
+        popup(`+${eaten.healed} HP`);
+        return;
+      }
+    }
+    this.campfireSystem.rest(this.world, this.playerId);
+    popup('ISTIRAHAT');
+  }
+
   private consumePress(action: InputAction): BufferedPress | undefined {
     if (this.services.inputBuffer) {
       return this.services.inputBuffer.consume(
@@ -458,6 +520,26 @@ export class WorldScene extends ScaffoldScene {
       for (const tick of this.statusEffectSystem.update(this.world, nowMs)) {
         const center = this.entityCenter(tick.entityId);
         this.feedback.spawnDamageNumber(center.x, center.y, tick.damage, nowMs);
+      }
+
+      const cookingDone = this.campfireSystem.updateCooking(this.bag, nowMs);
+      if (cookingDone.completed) {
+        this.services.bus.emit('food:cooked', { itemId: cookingDone.outputItemId });
+        const center = this.entityCenter(this.playerId);
+        if (cookingDone.leftoverQty > 0) {
+          const transform = this.world.get<Transform>(this.playerId, 'transform');
+          if (transform) {
+            createPickup(
+              this.world,
+              cookingDone.outputItemId,
+              cookingDone.leftoverQty,
+              transform.x,
+              transform.y,
+            );
+          }
+        }
+        this.feedback.spawnPopupText(center.x, center.y, `+${cookingDone.addedQty} MASAKAN`, nowMs);
+        this.sfx.play('perfectDodge');
       }
 
       const overlappingPickups = this.pickupSystem.findOverlapping(this.world, this.playerId);

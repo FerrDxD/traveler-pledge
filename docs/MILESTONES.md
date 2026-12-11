@@ -87,7 +87,7 @@
 - [x] **M5.6** Implementasikan quest log dan `QuestSystem` berbasis event untuk objective kill/reach/talk/collect_note. _(Quest diterima otomatis saat dialog giver berakhir; kill/reach/talk/collect_note/collect/deliver diproses dari event bus dengan xp/item rewards dan event quest terpisah. `area:entered` kini dipancarkan `WorldScene`.)_
 - [x] **M5.7** Implementasikan journal dan empat catatan yang terkunci sampai flag `cave_found` aktif. _(Keempat note konten mensyaratkan `cave_found` yang disetel saat pertama memasuki gua; journal mencatat urutan koleksi dan mengembalikan sisa entri, ditampilkan sebagai popup saat catatan gua diambil.)_
 - [x] **M5.8** Implementasikan makanan mentah (efek poison), makanan matang (pemulihan), resep, dan proses memasak di campfire. _(Makan memakai efek `use` dari data — heal ter-clamp dan poison via status system, hanya terkonsumsi bila efeknya berlaku; memasak memakai timer resep dengan input terpotong di awal dan overflow output dilaporkan untuk menjadi pickup.)_
-- [ ] **M5.9** Implementasikan api unggun hanya di area aman, termasuk interaksi pertama untuk menyalakan.
+- [x] **M5.9** Implementasikan api unggun hanya di area aman, termasuk interaksi pertama untuk menyalakan. _(Interaksi pertama menyetel flag `campfire_lit:<area>` hanya di area `safe`; siklus menu placeholder sesudahnya: masak bila membawa bahan, makan bila lapar, lalu istirahat pulih penuh.)_
 - [ ] **M5.10** Uji alur prolog: misi berburu slime, eksplorasi, menemukan gua, dan membuka catatan sesuai prasyarat.
 
 **Selesai bila:** alur konten dapat dimainkan dengan pickup, tas, quest, dialog, jurnal, dan memasak yang sesuai aturan data.
