@@ -1456,6 +1456,21 @@
           "y": 112,
           "width": 0,
           "height": 0
+        },
+        {
+          "id": 5,
+          "type": "note",
+          "x": 160,
+          "y": 112,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "noteId",
+              "type": "string",
+              "value": "note_cave_01"
+            }
+          ]
         }
       ]
     }

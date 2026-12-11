@@ -82,7 +82,7 @@
 - [x] **M5.1** Implementasikan `Bag` tiga slot, stack maksimum dari data, penambahan parsial, penghapusan, dan tes tas penuh. _(Isi stack yang ada dulu lalu slot kosong; nilai kembali jumlah yang tersimpan sehingga pickup parsial bisa disisakan di dunia.)_
 - [x] **M5.2** Implementasikan equipment weapon/armor pada slot khusus dan perhitungan stat pemain. _(Slot khusus terpisah dari tas; stat akhir = base + bonus equipment disinkronkan ke komponen combatant pemain, starter set provisional terpasang di `WorldScene`.)_
 - [x] **M5.3** Implementasikan pickup dunia; item yang gagal masuk tas tetap berada di dunia dan memberi umpan balik. _(Drop musuh di-roll dari data saat mati, pickup disentuh untuk diambil sebagian/penuh ke tas dengan sisa tetap di dunia, event `item:picked`/`item:pickupFailed` + popup `TAS PENUH` tanpa spam.)_
-- [ ] **M5.4** Implementasikan `InteractionSystem` untuk NPC, pintu, trigger, pickup, catatan, peti, dan campfire.
+- [x] **M5.4** Implementasikan `InteractionSystem` untuk NPC, pintu, trigger, pickup, catatan, peti, dan campfire. _(Interactable terdekat dalam jangkauan merutekan tiap jenis ke hook/pickup/journal; objek peta diselaraskan dengan konten — trigger guildmaster + monolog Regara dan empat note pada area kontennya. Pintu tetap tersentuh-jalan seperti M3.10.)_
 - [ ] **M5.5** Implementasikan dialog/monolog, pilihan, efek flag, dan panel teks Bahasa Indonesia yang mendukung string dinamis.
 - [ ] **M5.6** Implementasikan quest log dan `QuestSystem` berbasis event untuk objective kill/reach/talk/collect_note.
 - [ ] **M5.7** Implementasikan journal dan empat catatan yang terkunci sampai flag `cave_found` aktif.

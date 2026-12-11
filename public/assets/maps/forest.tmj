@@ -2337,16 +2337,17 @@
         },
         {
           "id": 8,
-          "type": "note",
+          "name": "regara_monologue",
+          "type": "trigger",
           "x": 256,
           "y": 128,
           "width": 16,
           "height": 16,
           "properties": [
             {
-              "name": "noteId",
+              "name": "event",
               "type": "string",
-              "value": "placeholder:note_forest_1"
+              "value": "dialog:dlg_regara_monologue"
             }
           ]
         },

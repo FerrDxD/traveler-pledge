@@ -203,9 +203,13 @@ describe('MVP area navigation validation', () => {
     const maps = await loadAreaMaps();
     const expectations: Array<[string, string]> = [
       ['area_cave', 'campfire_spot'],
+      ['area_cave', 'note'],
       ['area_guild', 'chest'],
-      ['area_forest', 'note'],
+      ['area_guild', 'trigger'],
+      ['area_forest', 'trigger'],
+      ['area_demon_1', 'note'],
       ['area_demon_2', 'chest'],
+      ['area_demon_2', 'note'],
       ['area_demon_2', 'trigger'],
     ];
     for (const [areaId, objectType] of expectations) {

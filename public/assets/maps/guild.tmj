@@ -1067,6 +1067,22 @@
         },
         {
           "id": 4,
+          "name": "guildmaster",
+          "type": "trigger",
+          "x": 48,
+          "y": 96,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "event",
+              "type": "string",
+              "value": "dialog:dlg_guild_intro"
+            }
+          ]
+        },
+        {
+          "id": 5,
           "type": "chest",
           "x": 48,
           "y": 32,

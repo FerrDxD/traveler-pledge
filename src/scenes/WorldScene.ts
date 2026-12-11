@@ -17,7 +17,11 @@ import { CombatSystem } from '../systems/CombatSystem';
 import { EnemyAISystem, getEngagedEnemyIds } from '../systems/EnemyAISystem';
 import { MovementSystem, type MovementInput } from '../systems/MovementSystem';
 import { PickupSystem } from '../systems/PickupSystem';
+import { InteractionSystem } from '../systems/InteractionSystem';
 import { Bag } from '../game/Bag';
+import { FlagStore } from '../game/FlagStore';
+import { Journal } from '../game/Journal';
+import { createInteractable } from '../entities/createInteractable';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
@@ -111,6 +115,26 @@ export class WorldScene extends ScaffoldScene {
   private readonly pickupSystem = new PickupSystem();
   private readonly dropRng = createSeededRng(7);
   private readonly fullPickupNotified = new Set<number>();
+  private readonly flags = new FlagStore();
+  private readonly journal = new Journal();
+  private readonly interactionSystem = new InteractionSystem({
+    flags: this.flags,
+    journal: this.journal,
+    bag: this.bag,
+    pickups: this.pickupSystem,
+    notesById: new Map(this.content.notes().map((note) => [note.id, note])),
+    hooks: {
+      openDialog: () => this.openDialog(),
+      trigger: (event) => {
+        const center = this.entityCenter(this.playerId);
+        this.feedback.spawnPopupText(center.x, center.y, event, this.simTimeMs);
+      },
+      campfire: () => {
+        const center = this.entityCenter(this.playerId);
+        this.feedback.spawnPopupText(center.x, center.y, 'API UNGGUN', this.simTimeMs);
+      },
+    },
+  });
   private simTimeMs = 0;
   private playerDiedEmitted = false;
   private deathLabel?: Text;
@@ -183,6 +207,7 @@ export class WorldScene extends ScaffoldScene {
     for (const pickup of this.world.query(['pickup'], ['pickup'])) this.world.destroy(pickup.id);
     this.fullPickupNotified.clear();
     this.spawnEnemies(loaded.map);
+    this.spawnInteractables(loaded.map, loaded.areaId);
     this.camera = new Camera(
       loaded.map.width * loaded.map.tileWidth,
       loaded.map.height * loaded.map.tileHeight,
@@ -224,6 +249,56 @@ export class WorldScene extends ScaffoldScene {
     }
   }
 
+  private spawnInteractables(map: WorldMapData, areaId: string): void {
+    for (const entity of this.world.query(['interactable'], ['interactable']))
+      this.world.destroy(entity.id);
+    for (const object of map.objects) {
+      switch (object.objectType) {
+        case 'note':
+          createInteractable(
+            this.world,
+            'note',
+            String(object.properties.noteId),
+            object.x,
+            object.y,
+            { areaId },
+          );
+          break;
+        case 'chest':
+          createInteractable(
+            this.world,
+            'chest',
+            String(object.properties.lootTable),
+            object.x,
+            object.y,
+            { areaId },
+          );
+          break;
+        case 'campfire_spot':
+          createInteractable(this.world, 'campfire', areaId, object.x, object.y, { areaId });
+          break;
+        case 'trigger': {
+          const event = String(object.properties.event);
+          if (event.startsWith('dialog:')) {
+            createInteractable(
+              this.world,
+              'npc',
+              event.slice('dialog:'.length),
+              object.x,
+              object.y,
+              { areaId },
+            );
+          } else {
+            createInteractable(this.world, 'trigger', event, object.x, object.y, { areaId });
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+
   private consumePress(action: InputAction): BufferedPress | undefined {
     if (this.services.inputBuffer) {
       return this.services.inputBuffer.consume(
@@ -245,7 +320,6 @@ export class WorldScene extends ScaffoldScene {
 
   override update(dtSec = 1 / 60): void {
     if (this.services.input?.wasPressed('pause')) this.openPause();
-    if (this.services.input?.wasPressed('interact')) this.openDialog();
     if (this.services.input?.wasPressed('bag')) this.returnToMenu();
     if (!this.worldView || !this.currentMap || !this.collisionGrid) return;
     this.simTimeMs += Number.isFinite(dtSec) && dtSec > 0 ? dtSec * 1000 : 1000 / 60;
@@ -359,6 +433,37 @@ export class WorldScene extends ScaffoldScene {
       }
       for (const notifiedId of [...this.fullPickupNotified]) {
         if (!overlappingPickups.includes(notifiedId)) this.fullPickupNotified.delete(notifiedId);
+      }
+
+      if (this.services.input?.wasPressed('interact')) {
+        const result = this.interactionSystem.interact(this.world, this.playerId);
+        const center = this.entityCenter(this.playerId);
+        switch (result.kind) {
+          case 'note':
+            if (result.collected) {
+              this.services.bus.emit('note:collected', { noteId: result.noteId });
+              this.feedback.spawnPopupText(center.x, center.y, 'CATATAN', nowMs);
+            } else {
+              this.feedback.spawnPopupText(center.x, center.y, 'TERKUNCI', nowMs);
+            }
+            break;
+          case 'chest':
+            this.feedback.spawnPopupText(center.x, center.y, 'PETI', nowMs);
+            for (const grant of result.grants) {
+              if (grant.addedQty > 0) {
+                this.services.bus.emit('item:picked', {
+                  itemId: grant.itemId,
+                  qty: grant.addedQty,
+                });
+              }
+            }
+            break;
+          case 'none':
+            this.openDialog();
+            break;
+          default:
+            break;
+        }
       }
 
       for (const enemy of this.world.query(['enemyAi', 'health'], ['enemy'])) {

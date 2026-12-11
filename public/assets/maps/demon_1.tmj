@@ -1991,6 +1991,21 @@
               "value": true
             }
           ]
+        },
+        {
+          "id": 9,
+          "type": "note",
+          "x": 224,
+          "y": 160,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "noteId",
+              "type": "string",
+              "value": "note_demon1_02"
+            }
+          ]
         }
       ]
     }
