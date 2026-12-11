@@ -202,6 +202,9 @@ export class TileChunkView extends Container {
   }
 }
 
+/** Provisional placeholder tile colours by GID offset; final palettes are undecided (DESIGN.md). */
+export const PLACEHOLDER_TILE_PALETTE = [0x66845a, 0x7a7353, 0x586d78, 0x75616f] as const;
+
 function colorForGid(
   gid: number,
   tilesets: readonly TiledTilesetReference[],
@@ -209,7 +212,6 @@ function colorForGid(
 ): number {
   const tileset = [...tilesets].reverse().find((candidate) => candidate.firstGid <= gid);
   if (!tileset) return fallback;
-  const palette = [0x66845a, 0x7a7353, 0x586d78, 0x75616f];
   const tileId = gid - tileset.firstGid;
-  return palette[tileId % palette.length] ?? fallback;
+  return PLACEHOLDER_TILE_PALETTE[tileId % PLACEHOLDER_TILE_PALETTE.length] ?? fallback;
 }

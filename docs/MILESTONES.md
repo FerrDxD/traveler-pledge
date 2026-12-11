@@ -73,7 +73,7 @@
 - [x] **M4.8** Implementasikan status effect system (modifier dan DoT) berdasarkan data. _(Helper murni stack `ignore`/`refresh` plus `StatusEffectSystem` ECS: tick DoT menghormati i-frames, multiplier kecepatan modifier tersedia untuk konsumen gerak, dan timing serangan tidak diubah status.)_
 - [x] **M4.9** Implementasikan AI musuh: idle/patrol/chase/windup/attack/recover/stagger/dead, target pemain, dan musuh engaged. _(State machine mengikuti diagram ARCHITECT dengan steering langsung + collision sistem; engaged = menarget pemain dalam chase/windup/attack/recover/stagger. Geometri hitbox `reach` ditafsirkan sebagai jarak tepi pemilik ke pusat hitbox agar serangan jarak dekat mengenai target.)_
 - [x] **M4.10** Tambahkan telegraph yang jelas serta umpan balik visual/audio untuk serang, parry, dodge, dan menerima damage. _(Loop combat terhubung di `WorldScene` dengan spawn musuh dari objek peta; telegraph windup pulsing/active solid per bentuk data, damage number dan hit flash ter-pool, outline lambat untuk musuh slowed, serta blip synth WebAudio untuk serang/hit/parry/dodge/hurt.)_
-- [ ] **M4.11** Uji combat di latar terang/gelap dan sesuaikan keterbacaan efek tanpa mengubah nilai gameplay yang belum disepakati.
+- [x] **M4.11** Uji combat di latar terang/gelap dan sesuaikan keterbacaan efek tanpa mengubah nilai gameplay yang belum disepakati. _(Kontras WCAG outline telegraph ≥3:1 di semua warna placeholder terang/gelap teruji otomatis; telegraph kini ber-outline hitam+putih dan pulse lebih kuat — hanya presentasi yang berubah, nilai gameplay tidak. Bukti browser di `docs/implement/M4-validation.md`.)_
 
 **Selesai bila:** loop combat dapat dimainkan, telegraph terbaca, dodge/parry ditentukan timestamp simulasi, dan aturan penting memiliki tes.
 

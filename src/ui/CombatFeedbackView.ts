@@ -4,7 +4,9 @@ import type { World } from '../ecs/World';
 import type { StatusEffects } from '../ecs/components/StatusEffects';
 import { ObjectPool } from '../utils/ObjectPool';
 
-const TELEGRAPH_COLORS = { enemy: 0xff4d4d, player: 0xffe066 } as const;
+export const TELEGRAPH_COLORS = { enemy: 0xff4d4d, player: 0xffe066 } as const;
+/** Telegraph outline colours carried on every telegraph, independent of fill colour. */
+export const TELEGRAPH_OUTLINE_COLORS = { outer: 0x000000, inner: 0xffffff } as const;
 const ACTIVE_ALPHA = 0.55;
 const DAMAGE_NUMBER_MS = 600;
 const HIT_FLASH_MS = 150;
@@ -99,10 +101,10 @@ export class CombatFeedbackView {
       const elapsed = nowMs - attack.startedAtMs;
       const alpha =
         phase === 'windup'
-          ? 0.3 + 0.2 * (0.5 + 0.5 * Math.sin(elapsed / 90))
+          ? 0.35 + 0.3 * (0.5 + 0.5 * Math.sin(elapsed / 90))
           : phase === 'active'
             ? ACTIVE_ALPHA
-            : 0.3 *
+            : 0.35 *
               Math.max(
                 0,
                 1 -
@@ -113,12 +115,20 @@ export class CombatFeedbackView {
       const color =
         attack.ownerTeam === 'player' ? TELEGRAPH_COLORS.player : TELEGRAPH_COLORS.enemy;
       node.clear();
+      // Dark outer outline + white inner outline: readable on light and dark
+      // placeholder grounds regardless of the fill colour (DESIGN.md §9).
       node
         .rect(attack.hitbox.x, attack.hitbox.y, attack.hitbox.width, attack.hitbox.height)
         .fill({ color, alpha: 1 });
       node
         .rect(attack.hitbox.x, attack.hitbox.y, attack.hitbox.width, attack.hitbox.height)
-        .stroke({ color: 0xffffff, width: attack.def.telegraph === 'line' ? 2 : 1 });
+        .stroke({ color: TELEGRAPH_OUTLINE_COLORS.outer, width: 3 });
+      node
+        .rect(attack.hitbox.x, attack.hitbox.y, attack.hitbox.width, attack.hitbox.height)
+        .stroke({
+          color: TELEGRAPH_OUTLINE_COLORS.inner,
+          width: attack.def.telegraph === 'line' ? 2 : 1,
+        });
     }
     for (const [attackId, node] of [...this.telegraphs]) {
       if (!seen.has(attackId)) {
