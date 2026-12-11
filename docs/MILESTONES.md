@@ -63,7 +63,7 @@
 
 ## M4 — Combat dan AI
 
-- [ ] **M4.1** Implementasikan definisi dan lifecycle serangan `windup → active → recovery`, hitbox terkunci, dan telegraph.
+- [x] **M4.1** Implementasikan definisi dan lifecycle serangan `windup → active → recovery`, hitbox terkunci, dan telegraph. _(Module murni `AttackInstance` dengan hitbox terkunci di awal windup per arah hadap, fase berbasis waktu simulasi, dan state `cancelled` untuk parry; bentuk telegraph mengikuti `telegraph` pada definisi serangan.)_
 - [ ] **M4.2** Implementasikan kalkulasi damage deterministik dengan RNG terinjeksi dan pengujian.
 - [ ] **M4.3** Implementasikan state machine pemain untuk gerak, serang, dash, hurt, dan dead.
 - [ ] **M4.4** Implementasikan threat evaluator murni untuk menilai serangan terhadap timestamp tekan input.
