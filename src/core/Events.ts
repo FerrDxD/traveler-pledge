@@ -9,6 +9,9 @@ export interface GameEvents {
   'player:perfectDodge': { enemiesSlowed: number };
   'player:parry': { attackerId: string };
   'player:died': Record<string, never>;
+  'quest:accepted': { questId: string };
+  'quest:progress': { questId: string; objectiveIndex: number; progress: number; required: number };
+  'quest:completed': { questId: string };
   'campfire:lit': { areaId: string };
   'food:cooked': { itemId: string };
   'save:written': { slot: number };

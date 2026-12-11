@@ -23,6 +23,10 @@ import { FlagStore } from '../game/FlagStore';
 import { Journal } from '../game/Journal';
 import { createInteractable } from '../entities/createInteractable';
 import { DialogSystem } from '../game/DialogSystem';
+import { QuestLog } from '../game/QuestLog';
+import { QuestSystem } from '../systems/QuestSystem';
+import type { Progression } from '../ecs/components/Progression';
+import { createPickup } from '../entities/createPickup';
 import { DialogScene } from './DialogScene';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
@@ -148,6 +152,9 @@ export class WorldScene extends ScaffoldScene {
       onEnded: (dialogId) => this.services.bus.emit('dialog:ended', { dialogId }),
     },
   );
+  private readonly questLog = new QuestLog();
+  private readonly questSystem: QuestSystem;
+  private readonly visitedAreas = new Set<string>();
   private simTimeMs = 0;
   private playerDiedEmitted = false;
   private deathLabel?: Text;
@@ -178,6 +185,26 @@ export class WorldScene extends ScaffoldScene {
       atk: PLAYER_BASE_ATK,
       def: PLAYER_BASE_DEF,
     });
+    this.questSystem = new QuestSystem({
+      defsById: new Map(this.content.quests().map((def) => [def.id, def])),
+      log: this.questLog,
+      bus: services.bus,
+      flags: this.flags,
+      bag: this.bag,
+      onReward: (def) => {
+        const progression = this.world.get<Progression>(this.playerId, 'progression');
+        if (progression && def.rewards.xp) progression.xp += def.rewards.xp;
+        const transform = this.world.get<Transform>(this.playerId, 'transform');
+        for (const rewardItem of def.rewards.items ?? []) {
+          const added = this.bag.add(rewardItem.itemId, rewardItem.qty);
+          const leftover = rewardItem.qty - added;
+          if (leftover > 0 && transform) {
+            createPickup(this.world, rewardItem.itemId, leftover, transform.x, transform.y);
+          }
+        }
+      },
+    });
+    this.questSystem.attach();
 
     this.areaManager = new AreaManager({
       areas: this.content.areas(),
@@ -232,6 +259,9 @@ export class WorldScene extends ScaffoldScene {
       transform.x = spawnX;
       transform.y = spawnY;
     }
+    const firstEntry = !this.visitedAreas.has(loaded.areaId);
+    this.visitedAreas.add(loaded.areaId);
+    this.services.bus.emit('area:entered', { areaId: loaded.areaId, first: firstEntry });
     this.renderSync.sync(this.world, this.worldView.entityLayer);
   }
 

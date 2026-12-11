@@ -39,5 +39,6 @@ export function createPlayer(world: World, x: number, y: number): EntityId {
     invulnerableUntilMs: 0,
   });
   world.add(id, 'playerControl', createPlayerControlState());
+  world.add(id, 'progression', { level: 1, xp: 0 });
   return id;
 }
