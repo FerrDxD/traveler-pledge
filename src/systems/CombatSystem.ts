@@ -58,6 +58,10 @@ export class CombatSystem {
     return this.attacks;
   }
 
+  clearAttacks(): void {
+    this.attacks = [];
+  }
+
   startAttack(
     world: World,
     ownerId: EntityId,

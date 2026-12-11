@@ -27,6 +27,10 @@ export interface StatusTickEvent {
 export class StatusEffectSystem {
   constructor(private readonly defsById: ReadonlyMap<string, StatusEffectDef>) {}
 
+  get statusesById(): ReadonlyMap<string, StatusEffectDef> {
+    return this.defsById;
+  }
+
   apply(
     world: World,
     entityId: EntityId,

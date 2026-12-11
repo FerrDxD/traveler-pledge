@@ -11,7 +11,7 @@ export interface RenderableEntity {
   footY: number;
 }
 
-function createPlaceholderSprite(width: number, height: number): Graphics {
+function createPlaceholderSprite(width: number, height: number, assetId = ''): Graphics {
   const sprite = new Graphics();
   const headHeight = Math.max(4, Math.floor(height / 3));
   const bodyTop = headHeight - 1;
@@ -20,12 +20,20 @@ function createPlaceholderSprite(width: number, height: number): Graphics {
   const legWidth = Math.max(2, Math.floor(width / 4));
   const inset = Math.max(2, Math.floor(width / 4));
 
-  sprite.rect(inset, 0, width - inset * 2, headHeight).fill(0x765047);
-  sprite.rect(inset - 1, bodyTop, width - (inset - 1) * 2, bodyHeight).fill(0x547c68);
-  sprite.rect(inset, legTop, legWidth, Math.max(1, height - legTop)).fill(0x495266);
+  // Placeholder palettes only (final sprites arrive with the asset pipeline):
+  // demons read hostile red-brown, slime green, the player teal.
+  const palette = assetId.includes('demon')
+    ? { head: 0x5a2e35, body: 0x8c3b34, legs: 0x3a2430 }
+    : assetId.includes('slime')
+      ? { head: 0x7fae4c, body: 0x9cc46a, legs: 0x6b8f3e }
+      : { head: 0x765047, body: 0x547c68, legs: 0x495266 };
+
+  sprite.rect(inset, 0, width - inset * 2, headHeight).fill(palette.head);
+  sprite.rect(inset - 1, bodyTop, width - (inset - 1) * 2, bodyHeight).fill(palette.body);
+  sprite.rect(inset, legTop, legWidth, Math.max(1, height - legTop)).fill(palette.legs);
   sprite
     .rect(width - inset - legWidth, legTop, legWidth, Math.max(1, height - legTop))
-    .fill(0x495266);
+    .fill(palette.legs);
   return sprite;
 }
 
@@ -53,7 +61,12 @@ export class RenderSyncSystem {
     for (const entity of entities) {
       const child = children.get(entity.id);
       const view =
-        child ?? createPlaceholderSprite(entity.spriteView.width, entity.spriteView.height);
+        child ??
+        createPlaceholderSprite(
+          entity.spriteView.width,
+          entity.spriteView.height,
+          entity.spriteView.assetId,
+        );
       view.label = `entity:${entity.id}`;
       view.position.set(Math.round(entity.transform.x), Math.round(entity.transform.y));
       if (!child) entityLayer.addChild(view);

@@ -59,6 +59,7 @@ async function startGame(): Promise<void> {
     bus: new EventBus<GameEvents>(),
     clock: new GameClock({ startTimeMs: 0, dayLengthMs: 24 * 60 * 60 * 1000 }),
     input,
+    inputBuffer,
   };
   const game = new Game(app.stage, services, (simTimeMs) => keyboard.applyQueuedEvents(simTimeMs));
   const makeMenu = (): MenuScene =>

@@ -1,16 +1,29 @@
 import { Container, Text } from 'pixi.js';
-import type { AreaDef } from '../content/schema';
+import type { AreaDef, AttackDef, StatusEffectDef } from '../content/schema';
 import { loadContent } from '../content/loadContent';
 import type { Services } from '../core/Services';
 import { World } from '../ecs/World';
 import type { SpriteView } from '../ecs/components/SpriteView';
 import type { Collider } from '../ecs/components/Collider';
+import type { EnemyAi } from '../ecs/components/EnemyAi';
+import type { Health } from '../ecs/components/Health';
+import type { PlayerControl } from '../ecs/components/PlayerControl';
 import type { Transform } from '../ecs/components/Transform';
+import { createEnemy } from '../entities/createEnemy';
 import { createPlayer } from '../entities/createPlayer';
 import { CollisionSystem } from '../systems/CollisionSystem';
+import { CombatSystem } from '../systems/CombatSystem';
+import { EnemyAISystem, getEngagedEnemyIds } from '../systems/EnemyAISystem';
 import { MovementSystem, type MovementInput } from '../systems/MovementSystem';
+import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
+import { StatusEffectSystem } from '../systems/StatusEffectSystem';
 import { CameraSystem } from '../systems/CameraSystem';
+import { CombatFeedbackView } from '../ui/CombatFeedbackView';
+import { CombatSfx } from '../ui/CombatSfx';
+import { createSeededRng } from '../utils/Rng';
+import type { BufferedPress } from '../input/InputBuffer';
+import type { InputAction } from '../input/bindings';
 import { AreaFadeTransition } from '../world/AreaTransition';
 import {
   AreaManager,
@@ -72,6 +85,27 @@ export class WorldScene extends ScaffoldScene {
   private camera = new Camera(320, 192, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
   private readonly areaManager: AreaManager;
   private readonly fade: AreaFadeTransition;
+  private readonly content = loadContent();
+  private readonly combatSystem = new CombatSystem({
+    rng: createSeededRng(1),
+    variance: this.content.combat.damage.variance,
+  });
+  private readonly playerControlSystem = new PlayerControlSystem();
+  private readonly statusEffectSystem = new StatusEffectSystem(
+    new Map<string, StatusEffectDef>(this.content.statuses().map((s) => [s.id, s])),
+  );
+  private readonly enemyAiSystem = new EnemyAISystem({
+    combat: this.combatSystem,
+    enemyDefs: new Map(this.content.enemies().map((e) => [e.id, e])),
+    attackDefs: new Map<string, AttackDef>(this.content.attacks().map((a) => [a.id, a])),
+    statuses: this.statusEffectSystem,
+  });
+  private readonly weaponDef: AttackDef = this.resolveWeaponDef();
+  private readonly feedback = new CombatFeedbackView();
+  private readonly sfx = new CombatSfx();
+  private simTimeMs = 0;
+  private playerDiedEmitted = false;
+  private deathLabel?: Text;
   private currentMap?: WorldMapData;
   private collisionGrid?: TileCollisionGrid;
   private worldView?: WorldView;
@@ -94,7 +128,7 @@ export class WorldScene extends ScaffoldScene {
     });
 
     this.areaManager = new AreaManager({
-      areas: loadContent().areas(),
+      areas: this.content.areas(),
       loadArea: async (area) => {
         const map = await loadAreaMap(area);
         const view = new WorldView(map);
@@ -111,17 +145,27 @@ export class WorldScene extends ScaffoldScene {
     });
     void this.areaManager.enter('area_guild', 'start');
     addLabel(this.view, 'PROTOTIPE — TILE/CHARACTER PLACEHOLDER', 8, 8);
+    this.deathLabel = addLabel(this.view, 'REGARA TUMBANG — tekan I untuk ke menu', 150, 120);
+    this.deathLabel.visible = false;
   }
 
   private applyArea(loaded: LoadedArea, spawnX: number, spawnY: number): void {
     const nextView = loaded.view as WorldView;
-    if (this.worldView) this.view.removeChild(this.worldView);
+    if (this.worldView) {
+      this.worldView.decorLayer.removeChild(this.feedback.groundLayer);
+      this.worldView.aboveLayer.removeChild(this.feedback.popupLayer);
+      this.view.removeChild(this.worldView);
+    }
     this.worldView = nextView;
     this.worldView.scale.set(PREVIEW_SCALE);
+    this.worldView.decorLayer.addChild(this.feedback.groundLayer);
+    this.worldView.aboveLayer.addChild(this.feedback.popupLayer);
     this.view.addChild(this.worldView);
     this.fade.bringToFront();
     this.currentMap = loaded.map;
     this.collisionGrid = buildCollisionGrid(loaded.map);
+    this.combatSystem.clearAttacks();
+    this.spawnEnemies(loaded.map);
     this.camera = new Camera(
       loaded.map.width * loaded.map.tileWidth,
       loaded.map.height * loaded.map.tileHeight,
@@ -136,19 +180,148 @@ export class WorldScene extends ScaffoldScene {
     this.renderSync.sync(this.world, this.worldView.entityLayer);
   }
 
+  private resolveWeaponDef(): AttackDef {
+    const weapon = this.content
+      .equipmentList()
+      .find((item) => item.slot === 'weapon' && item.attackId);
+    return this.content.attack(weapon?.attackId ?? 'attack_player_slash');
+  }
+
+  private spawnEnemies(map: WorldMapData): void {
+    for (const entity of this.world.query(['enemyAi'], ['enemy'])) this.world.destroy(entity.id);
+    for (const object of map.objects) {
+      if (object.objectType !== 'enemy_spawn') continue;
+      let def;
+      try {
+        def = this.content.enemy(String(object.properties.enemyId));
+      } catch {
+        continue; // Unknown enemy ids in a map must not break the area transition.
+      }
+      const enemyId = createEnemy(this.world, def, object.x, object.y);
+      this.world.add<SpriteView>(enemyId, 'spriteView', {
+        assetId: `placeholder:${def.sprite}`,
+        width: 16,
+        height: 24,
+        footOffsetY: 22,
+      });
+    }
+  }
+
+  private consumePress(action: InputAction): BufferedPress | undefined {
+    if (this.services.inputBuffer) {
+      return this.services.inputBuffer.consume(
+        action,
+        this.simTimeMs,
+        this.content.combat.inputBufferMs,
+      );
+    }
+    if (this.services.input?.wasPressed(action)) {
+      return { action, pressedAtMs: this.simTimeMs };
+    }
+    return undefined;
+  }
+
+  private entityCenter(entityId: number): { x: number; y: number } {
+    const transform = this.world.get<Transform>(entityId, 'transform');
+    return transform ? { x: transform.x + 8, y: transform.y + 12 } : { x: 0, y: 0 };
+  }
+
   override update(dtSec = 1 / 60): void {
     if (this.services.input?.wasPressed('pause')) this.openPause();
     if (this.services.input?.wasPressed('interact')) this.openDialog();
     if (this.services.input?.wasPressed('bag')) this.returnToMenu();
     if (!this.worldView || !this.currentMap || !this.collisionGrid) return;
+    this.simTimeMs += Number.isFinite(dtSec) && dtSec > 0 ? dtSec * 1000 : 1000 / 60;
+    const nowMs = this.simTimeMs;
 
     if (!this.areaManager.isTransitioning) {
       const input = this.services.input;
-      const x = (input?.isDown('move_right') ? 1 : 0) - (input?.isDown('move_left') ? 1 : 0);
-      const y = (input?.isDown('move_down') ? 1 : 0) - (input?.isDown('move_up') ? 1 : 0);
-      this.movementInputs.set(this.playerId, { x, y });
+      const moveInput = {
+        x: (input?.isDown('move_right') ? 1 : 0) - (input?.isDown('move_left') ? 1 : 0),
+        y: (input?.isDown('move_down') ? 1 : 0) - (input?.isDown('move_up') ? 1 : 0),
+      };
+
+      const attackPress = this.consumePress('attack');
+      if (attackPress) {
+        const result = this.playerControlSystem.tryAttackPress(
+          this.world,
+          this.playerId,
+          attackPress,
+          nowMs,
+          this.content.combat,
+          this.combatSystem.activeAttacks,
+          this.weaponDef,
+          this.combatSystem,
+        );
+        if (result.parried) {
+          for (const attackerId of result.attackerIds) {
+            this.services.bus.emit('player:parry', { attackerId: String(attackerId) });
+          }
+          const center = this.entityCenter(this.playerId);
+          this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0xffe066);
+          this.sfx.play('parry');
+        } else if (result.startedAttack) {
+          this.sfx.play('swing');
+        }
+      }
+
+      const dashPress = this.consumePress('dash');
+      if (dashPress) {
+        const result = this.playerControlSystem.tryPerfectDodge(
+          this.world,
+          this.playerId,
+          dashPress,
+          nowMs,
+          this.content.combat,
+          moveInput,
+          this.combatSystem.activeAttacks,
+          getEngagedEnemyIds(this.world, this.playerId),
+          this.statusEffectSystem.statusesById,
+        );
+        if (result.perfect) {
+          this.services.bus.emit('player:perfectDodge', { enemiesSlowed: result.enemiesSlowed });
+          const center = this.entityCenter(this.playerId);
+          this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0x66ccff);
+          this.sfx.play('perfectDodge');
+        }
+      }
+
+      this.movementInputs.set(this.playerId, moveInput);
       this.movementSystem.update(this.world, this.movementInputs);
+      this.playerControlSystem.update(this.world, this.playerId, nowMs, moveInput);
+      this.enemyAiSystem.update(this.world, nowMs, this.playerId);
       this.collisionSystem.update(this.world, this.collisionGrid, dtSec);
+
+      for (const hit of this.combatSystem.update(this.world, nowMs)) {
+        const center = this.entityCenter(hit.targetId);
+        this.feedback.spawnDamageNumber(center.x, center.y, hit.damage, nowMs);
+        this.feedback.spawnHitFlash(center.x, center.y, nowMs);
+        if (hit.targetId === this.playerId) this.sfx.play('hurt');
+        else this.sfx.play('hit');
+        if (hit.killed && hit.targetId !== this.playerId) {
+          const ai = this.world.get<EnemyAi>(hit.targetId, 'enemyAi');
+          this.services.bus.emit('enemy:killed', {
+            enemyId: String(hit.targetId),
+            defId: ai?.defId ?? '',
+          });
+        }
+      }
+      for (const tick of this.statusEffectSystem.update(this.world, nowMs)) {
+        const center = this.entityCenter(tick.entityId);
+        this.feedback.spawnDamageNumber(center.x, center.y, tick.damage, nowMs);
+      }
+
+      for (const enemy of this.world.query(['enemyAi', 'health'], ['enemy'])) {
+        if ((enemy.components.get('health') as Health).hp <= 0) this.world.destroy(enemy.id);
+      }
+
+      const control = this.world.get<PlayerControl>(this.playerId, 'playerControl');
+      const dead = control?.mode === 'dead';
+      if (this.deathLabel) this.deathLabel.visible = dead;
+      if (dead && !this.playerDiedEmitted) {
+        this.playerDiedEmitted = true;
+        this.services.bus.emit('player:died', {});
+      }
     }
 
     this.cameraSystem.update(this.world, this.playerId, this.camera, dtSec);
@@ -163,6 +336,7 @@ export class WorldScene extends ScaffoldScene {
       this.camera.viewportHeight,
     );
     this.renderSync.sync(this.world, this.worldView.entityLayer);
+    this.feedback.sync(this.combatSystem.activeAttacks, nowMs, this.world);
 
     if (!this.areaManager.isTransitioning) {
       const transform = this.world.get<Transform>(this.playerId, 'transform');
