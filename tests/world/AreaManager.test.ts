@@ -3,6 +3,7 @@ import type { AreaDef } from '../../src/content/schema';
 import {
   AreaManager,
   findDoorAtPosition,
+  findDoorOverlappingRect,
   findSpawn,
   type LoadedArea,
 } from '../../src/world/AreaManager';
@@ -260,6 +261,18 @@ describe('area map helpers', () => {
     expect(findSpawn(map, 'from_b')).toEqual({ id: 'from_b', x: 48, y: 48 });
     expect(findSpawn(map, 'door-area_a')).toBeUndefined();
     expect(findSpawn(map, 'missing')).toBeUndefined();
+  });
+
+  it('finds a door overlapping a collider-sized rect, including partial overlap at the door edge', () => {
+    const map = makeMap('area_a', ['start']);
+    // Door rect is (48, 16, 16, 16). A 10x8 rect just overlapping its bottom
+    // edge still counts; a rect merely touching the edge or fully clear of it does not.
+    expect(
+      findDoorOverlappingRect(map, { x: 52, y: 28, width: 10, height: 8 })?.properties.toArea,
+    ).toBe('area_b');
+    expect(findDoorOverlappingRect(map, { x: 52, y: 32, width: 10, height: 8 })).toBeUndefined();
+    expect(findDoorOverlappingRect(map, { x: 0, y: 48, width: 10, height: 8 })).toBeUndefined();
+    expect(findDoorOverlappingRect(map, { x: 52, y: 20, width: 0, height: 8 })).toBeUndefined();
   });
 
   it('finds a door containing a world position', () => {

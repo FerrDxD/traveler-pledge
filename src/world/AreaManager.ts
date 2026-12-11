@@ -46,6 +46,41 @@ export function findSpawn(map: WorldMapData, spawnId: string): AreaSpawn | undef
   return object ? { id: spawnId, x: object.x, y: object.y } : undefined;
 }
 
+export interface WorldRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Door whose rectangle overlaps the given rect (typically the player collider), edges touching excluded. */
+export function findDoorOverlappingRect(
+  map: WorldMapData,
+  rect: WorldRect,
+): WorldObject | undefined {
+  if (
+    !Number.isFinite(rect.x) ||
+    !Number.isFinite(rect.y) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height) ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  ) {
+    return undefined;
+  }
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  return map.objects.find(
+    (object) =>
+      object.objectType === 'door' &&
+      object.visible !== false &&
+      right > object.x &&
+      rect.x < object.x + object.width &&
+      bottom > object.y &&
+      rect.y < object.y + object.height,
+  );
+}
+
 export function findDoorAtPosition(
   map: WorldMapData,
   x: number,

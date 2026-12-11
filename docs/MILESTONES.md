@@ -57,7 +57,7 @@
 - [x] **M3.7** Implementasikan culling/chunk untuk tile yang terlihat kamera dan pooling efek yang berulang. _(Tile digabung per chunk 8×8 dan chunk di luar range kamera disembunyikan; `ObjectPool` dipakai untuk Graphics tile placeholder dengan kapasitas eksplisit.)_
 - [x] **M3.8** Implementasikan `AreaManager` dengan fade, spawn tujuan, dan cleanup view/texture. _(Transisi terserialisasi: fade-out → load bundle/peta → validasi spawn → swap view → dispose/unload lama → fade-in; kegagalan load/spawn mengembalikan area sebelumnya. Terhubung ke pintu placeholder `WorldScene`.)_
 - [x] **M3.9** Buat lima peta MVP: guild, hutan, demon_1, demon_2 dengan dungeon kecil, dan gua aman. _(Lima peta placeholder di `public/assets/maps/` lolos parse/interpretasi Tiled, terhubung lewat pintu timbal-balik guild↔forest↔demon_1↔demon_2 dan forest↔gua, dengan campfire di gua dan sub-area dungeon di demon_2; dimuat lazy per area oleh `WorldScene`.)_
-- [ ] **M3.10** Validasi jalur, tile solid, pintu, objek interaktif, dan keterbacaan siluet pada tiap area.
+- [x] **M3.10** Validasi jalur, tile solid, pintu, objek interaktif, dan keterbacaan siluet pada tiap area. _(Validasi otomatis BFS footprint pemain melintasi kelima area plus inspeksi browser berjalan kaki menembus pintu guild→forest→gua/demon_1→demon_2/dungeon; dua defect pintu ditemukan dan diperbaiki — lihat `docs/implement/M3-validation.md`. M3.3–M3.10 selesai.)_
 
 **Selesai bila:** pemain bisa bergerak dan berpindah area di lima peta; collision dan kedalaman visual terbaca.
 

@@ -4,6 +4,7 @@ import { loadContent } from '../content/loadContent';
 import type { Services } from '../core/Services';
 import { World } from '../ecs/World';
 import type { SpriteView } from '../ecs/components/SpriteView';
+import type { Collider } from '../ecs/components/Collider';
 import type { Transform } from '../ecs/components/Transform';
 import { createPlayer } from '../entities/createPlayer';
 import { CollisionSystem } from '../systems/CollisionSystem';
@@ -11,7 +12,12 @@ import { MovementSystem, type MovementInput } from '../systems/MovementSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { CameraSystem } from '../systems/CameraSystem';
 import { AreaFadeTransition } from '../world/AreaTransition';
-import { AreaManager, findDoorAtPosition, type LoadedArea } from '../world/AreaManager';
+import {
+  AreaManager,
+  findDoorAtPosition,
+  findDoorOverlappingRect,
+  type LoadedArea,
+} from '../world/AreaManager';
 import { Camera } from '../world/Camera';
 import { interpretWorldMap, type WorldMapData } from '../world/interpretWorldMap';
 import { parseTiledMap } from '../world/parseTiledMap';
@@ -160,8 +166,17 @@ export class WorldScene extends ScaffoldScene {
 
     if (!this.areaManager.isTransitioning) {
       const transform = this.world.get<Transform>(this.playerId, 'transform');
-      if (transform) {
-        const door = findDoorAtPosition(this.currentMap, transform.x + 8, transform.y + 12);
+      const collider = this.world.get<Collider>(this.playerId, 'collider');
+      if (transform && collider) {
+        // Overlap covers approaches along a wall; the center-point check
+        // covers spawns aligned exactly on a tile boundary with the door.
+        const door =
+          findDoorOverlappingRect(this.currentMap, {
+            x: transform.x + collider.offsetX,
+            y: transform.y + collider.offsetY,
+            width: collider.width,
+            height: collider.height,
+          }) ?? findDoorAtPosition(this.currentMap, transform.x + 8, transform.y + 12);
         if (door) {
           void this.areaManager.transitionTo(
             String(door.properties.toArea),
