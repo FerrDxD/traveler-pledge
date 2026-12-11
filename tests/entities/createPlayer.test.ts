@@ -15,5 +15,19 @@ describe('createPlayer', () => {
       width: expect.any(Number),
       height: expect.any(Number),
     });
+    expect(world.get(playerId, 'health')).toMatchObject({
+      hp: expect.any(Number),
+      maxHp: expect.any(Number),
+    });
+    expect(world.get(playerId, 'stamina')).toMatchObject({
+      value: expect.any(Number),
+      max: expect.any(Number),
+    });
+    expect(world.get(playerId, 'combatant')).toMatchObject({
+      team: 'player',
+      atk: expect.any(Number),
+      def: expect.any(Number),
+    });
+    expect(world.get(playerId, 'playerControl')).toMatchObject({ mode: 'idle' });
   });
 });
