@@ -1,7 +1,9 @@
+import { resolveParry } from '../combat/Parry';
 import { applyStatus } from '../combat/StatusEffects';
 import { queryThreats } from '../combat/ThreatEvaluator';
 import type { AttackInstance } from '../combat/AttackInstance';
-import type { CombatConfig, StatusEffectDef } from '../content/schema';
+import type { AttackDef, CombatConfig, StatusEffectDef } from '../content/schema';
+import type { CombatSystem } from './CombatSystem';
 import type { EntityId } from '../ecs/Entity';
 import type { Collider } from '../ecs/components/Collider';
 import type { Combatant } from '../ecs/components/Combatant';
@@ -18,6 +20,12 @@ export interface PerfectDodgeResult {
   dashed: boolean;
   perfect: boolean;
   enemiesSlowed: number;
+}
+
+export interface AttackPressResult {
+  parried: boolean;
+  startedAttack: boolean;
+  attackerIds: EntityId[];
 }
 
 /** Provisional hurt stun duration; tune after the combat prototype is playable. */
@@ -63,13 +71,59 @@ export class PlayerControlSystem {
     return canAct(control);
   }
 
-  startAttack(world: World, playerId: EntityId, nowMs: number, durationMs: number): boolean {
+  startAttack(
+    world: World,
+    playerId: EntityId,
+    nowMs: number,
+    durationMs: number,
+    options: { parry?: boolean; attackDefId?: string } = {},
+  ): boolean {
     const control = world.get<PlayerControl>(playerId, 'playerControl');
     if (!control || !canAct(control) || !validTiming(nowMs, durationMs)) return false;
     control.mode = 'attack';
     control.modeEndsAtMs = nowMs + durationMs;
-    control.parry = false;
+    control.parry = options.parry ?? false;
+    control.attackDefId = options.attackDefId;
     return true;
+  }
+
+  /**
+   * Buffered attack press (ARCHITECT §11.6): inside the parry window this
+   * parries instead of attacking; otherwise it starts the weapon attack.
+   */
+  tryAttackPress(
+    world: World,
+    playerId: EntityId,
+    press: BufferedPress,
+    nowMs: number,
+    config: CombatConfig,
+    attacks: Iterable<AttackInstance>,
+    weaponDef: AttackDef,
+    combat: CombatSystem,
+  ): AttackPressResult {
+    const rejected: AttackPressResult = { parried: false, startedAttack: false, attackerIds: [] };
+    const control = world.get<PlayerControl>(playerId, 'playerControl');
+    if (!control || !canAct(control)) return rejected;
+    const totalDurationMs = weaponDef.windupMs + weaponDef.activeMs + weaponDef.recoveryMs;
+    if (!Number.isFinite(totalDurationMs) || totalDurationMs < 0) {
+      throw new RangeError(
+        `Weapon attack "${weaponDef.id}" timings must be finite and non-negative.`,
+      );
+    }
+
+    const parry = resolveParry(world, playerId, press, nowMs, config.parry, attacks);
+    if (parry.parried) {
+      this.startAttack(world, playerId, nowMs, totalDurationMs, {
+        parry: true,
+        attackDefId: weaponDef.id,
+      });
+      return { parried: true, startedAttack: false, attackerIds: parry.attackerIds };
+    }
+
+    const instance = combat.startAttack(world, playerId, weaponDef, nowMs);
+    if (!instance) return rejected;
+    this.startAttack(world, playerId, nowMs, totalDurationMs, { attackDefId: weaponDef.id });
+    return { parried: false, startedAttack: true, attackerIds: [] };
   }
 
   startDash(
@@ -274,6 +328,7 @@ export class PlayerControlSystem {
       control.mode = 'idle';
       control.perfect = false;
       control.parry = false;
+      control.attackDefId = undefined;
     }
     if (control.mode === 'idle' || control.mode === 'move') {
       const moving =

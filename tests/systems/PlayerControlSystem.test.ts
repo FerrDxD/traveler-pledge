@@ -7,7 +7,9 @@ import type { PlayerControl } from '../../src/ecs/components/PlayerControl';
 import type { Stamina } from '../../src/ecs/components/Stamina';
 import { World } from '../../src/ecs/World';
 import { createPlayer } from '../../src/entities/createPlayer';
+import { CombatSystem } from '../../src/systems/CombatSystem';
 import { PlayerControlSystem } from '../../src/systems/PlayerControlSystem';
+import { createStubRng } from '../../src/utils/Rng';
 
 function setup() {
   const world = new World();
@@ -319,6 +321,198 @@ describe('PlayerControlSystem state machine', () => {
     expect(result).toEqual({ dashed: true, perfect: false, enemiesSlowed: 0 });
     expect(control().perfect).toBe(false);
     expect(control().perfectDodgeReadyAtMs).toBe(0);
+  });
+
+  it('parries an in-window attack: cancels it, knockbacks and staggers the attacker, and starts no player attack', () => {
+    const { world, playerId, system, control } = setup();
+    const combat = new CombatSystem({ rng: createStubRng([0.5]), variance: 0 });
+    const config: CombatConfig = {
+      dash: { distancePx: 48, durationMs: 120, staminaCost: 20, cooldownMs: 400 },
+      perfectDodge: {
+        windowMs: 160,
+        iframesMs: 350,
+        cooldownMs: 15000,
+        slow: { statusId: 'slow', durationMs: 2000 },
+      },
+      parry: { windowMs: 120, knockbackPx: 64, enemyStaggerMs: 600 },
+      damage: { variance: 0.1 },
+      inputBufferMs: 100,
+    };
+    const slash = {
+      id: 'attack_player_slash',
+      windupMs: 180,
+      activeMs: 100,
+      recoveryMs: 250,
+      power: 1,
+      knockbackPx: 12,
+      hitbox: { w: 24, h: 20, reach: 12 },
+      telegraph: 'flash' as const,
+    };
+    const demonSlash = {
+      id: 'attack_demon_slash',
+      windupMs: 450,
+      activeMs: 120,
+      recoveryMs: 400,
+      power: 2,
+      knockbackPx: 24,
+      hitbox: { w: 28, h: 20, reach: 16 },
+      telegraph: 'line' as const,
+    };
+
+    const enemyId = world.create(['enemy']);
+    world.add(enemyId, 'transform', { x: -8, y: -40, facing: 'down' });
+    world.add(enemyId, 'collider', { width: 10, height: 8, offsetX: 3, offsetY: 16, solid: true });
+    world.add(enemyId, 'combatant', {
+      atk: 5,
+      def: 0,
+      team: 'demon' as const,
+      invulnerableUntilMs: 0,
+    });
+    world.add(enemyId, 'health', { hp: 24, maxHp: 24 });
+    // Player hurtbox (3,16,10,8); enemy hitbox from its collider facing down overlaps it. hitAt = 1450.
+    const enemyAttack = combat.startAttack(world, enemyId, demonSlash, 1000)!;
+    expect(enemyAttack).not.toBeNull();
+
+    // Player faces down by default.
+    const result = system.tryAttackPress(
+      world,
+      playerId,
+      { action: 'attack', pressedAtMs: 1400 },
+      1400,
+      config,
+      combat.activeAttacks,
+      slash,
+      combat,
+    );
+    expect(result).toEqual({ parried: true, startedAttack: false, attackerIds: [enemyId] });
+    expect(enemyAttack.phase).toBe('cancelled');
+    expect(control().mode).toBe('attack');
+    expect(control().parry).toBe(true);
+    expect(combat.activeAttacks.filter((a) => a.ownerId === playerId)).toHaveLength(0);
+
+    const knockback = world.get<{ velocityX: number; velocityY: number; endsAtMs: number }>(
+      enemyId,
+      'knockback',
+    )!;
+    // Attacker is above the player; knockback pushes it further up (-y).
+    expect(knockback.velocityY).toBeLessThan(0);
+    expect(Math.hypot(knockback.velocityX, knockback.velocityY)).toBeCloseTo(64 / 0.15, 5);
+    expect(knockback.endsAtMs).toBe(1550);
+
+    const ai = world.get<{ state: string; stateEndsAtMs: number }>(enemyId, 'enemyAi')!;
+    expect(ai.state).toBe('stagger');
+    expect(ai.stateEndsAtMs).toBe(2000);
+
+    // The cancelled attack never damages the player.
+    expect(combat.update(world, 1450)).toEqual([]);
+    expect(world.get<{ hp: number }>(playerId, 'health')!.hp).toBe(70);
+  });
+
+  it('starts a normal attack when the press is outside the parry window or no threat exists', () => {
+    const { world, playerId, system, control } = setup();
+    const combat = new CombatSystem({ rng: createStubRng([0.5]), variance: 0 });
+    const config: CombatConfig = {
+      dash: { distancePx: 48, durationMs: 120, staminaCost: 20, cooldownMs: 400 },
+      perfectDodge: {
+        windowMs: 160,
+        iframesMs: 350,
+        cooldownMs: 15000,
+        slow: { statusId: 'slow', durationMs: 2000 },
+      },
+      parry: { windowMs: 120, knockbackPx: 64, enemyStaggerMs: 600 },
+      damage: { variance: 0.1 },
+      inputBufferMs: 100,
+    };
+    const slash = {
+      id: 'attack_player_slash',
+      windupMs: 180,
+      activeMs: 100,
+      recoveryMs: 250,
+      power: 1,
+      knockbackPx: 12,
+      hitbox: { w: 24, h: 20, reach: 12 },
+      telegraph: 'flash' as const,
+    };
+    const demonSlash = {
+      id: 'attack_demon_slash',
+      windupMs: 450,
+      activeMs: 120,
+      recoveryMs: 400,
+      power: 2,
+      knockbackPx: 24,
+      hitbox: { w: 28, h: 20, reach: 16 },
+      telegraph: 'line' as const,
+    };
+
+    const enemyId = world.create(['enemy']);
+    world.add(enemyId, 'transform', { x: -8, y: -40, facing: 'down' });
+    world.add(enemyId, 'collider', { width: 10, height: 8, offsetX: 3, offsetY: 16, solid: true });
+    world.add(enemyId, 'combatant', {
+      atk: 5,
+      def: 0,
+      team: 'demon' as const,
+      invulnerableUntilMs: 0,
+    });
+    world.add(enemyId, 'health', { hp: 24, maxHp: 24 });
+    const enemyAttack = combat.startAttack(world, enemyId, demonSlash, 1000)!;
+
+    // 130ms before the hit: outside the 120ms parry window.
+    const result = system.tryAttackPress(
+      world,
+      playerId,
+      { action: 'attack', pressedAtMs: 1320 },
+      1320,
+      config,
+      combat.activeAttacks,
+      slash,
+      combat,
+    );
+    expect(result.parried).toBe(false);
+    expect(result.startedAttack).toBe(true);
+    expect(enemyAttack.phase).not.toBe('cancelled');
+    expect(control().parry).toBe(false);
+    expect(control().attackDefId).toBe('attack_player_slash');
+    expect(combat.activeAttacks.some((a) => a.ownerId === playerId)).toBe(true);
+  });
+
+  it('cannot parry or attack while already attacking', () => {
+    const { world, playerId, system } = setup();
+    const combat = new CombatSystem({ rng: createStubRng([0.5]), variance: 0 });
+    const config: CombatConfig = {
+      dash: { distancePx: 48, durationMs: 120, staminaCost: 20, cooldownMs: 400 },
+      perfectDodge: {
+        windowMs: 160,
+        iframesMs: 350,
+        cooldownMs: 15000,
+        slow: { statusId: 'slow', durationMs: 2000 },
+      },
+      parry: { windowMs: 120, knockbackPx: 64, enemyStaggerMs: 600 },
+      damage: { variance: 0.1 },
+      inputBufferMs: 100,
+    };
+    const slash = {
+      id: 'attack_player_slash',
+      windupMs: 180,
+      activeMs: 100,
+      recoveryMs: 250,
+      power: 1,
+      knockbackPx: 12,
+      hitbox: { w: 24, h: 20, reach: 12 },
+      telegraph: 'flash' as const,
+    };
+
+    system.startAttack(world, playerId, 0, 530);
+    const result = system.tryAttackPress(
+      world,
+      playerId,
+      { action: 'attack', pressedAtMs: 100 },
+      100,
+      config,
+      [],
+      slash,
+      combat,
+    );
+    expect(result).toEqual({ parried: false, startedAttack: false, attackerIds: [] });
   });
 
   it('canAct only in idle/move', () => {
