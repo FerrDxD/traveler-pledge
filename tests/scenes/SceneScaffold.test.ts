@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Container, Text } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { BootScene } from '../../src/scenes/BootScene';
@@ -9,6 +11,15 @@ import type { Services } from '../../src/core/Services';
 import { EventBus } from '../../src/core/EventBus';
 import { GameClock } from '../../src/core/GameClock';
 import { InputManager } from '../../src/input/InputManager';
+import { interpretWorldMap } from '../../src/world/interpretWorldMap';
+import { parseTiledMap } from '../../src/world/parseTiledMap';
+
+const loadTestAreaMap = async (area: { map: string }) =>
+  interpretWorldMap(
+    parseTiledMap(
+      JSON.parse(await readFile(join(process.cwd(), 'public', area.map), 'utf8')) as unknown,
+    ),
+  );
 
 describe('scene scaffolds', () => {
   it('exposes five minimal scenes and disposes their view on exit', async () => {
@@ -35,19 +46,21 @@ describe('scene scaffolds', () => {
     }
   });
 
-  it('shows the provisional world tile and character renderer', () => {
+  it('shows the provisional world tile and character renderer', async () => {
     const services: Services = {
       bus: new EventBus(),
       clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
       input: new InputManager(),
     };
-    const scene = new WorldScene(services);
+    const scene = new WorldScene(services, undefined, undefined, undefined, loadTestAreaMap);
+    await vi.waitFor(() => {
+      expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
+    });
     const labels = scene.view.children
       .filter((child): child is Text => child instanceof Text)
       .map((child) => child.text);
 
     expect(labels).toContain('PROTOTIPE — TILE/CHARACTER PLACEHOLDER');
-    expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
   });
 
   it('moves the player into the placeholder door and transitions to the forest spawn', async () => {
@@ -56,7 +69,10 @@ describe('scene scaffolds', () => {
       clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
       input: new InputManager(),
     };
-    const scene = new WorldScene(services);
+    const scene = new WorldScene(services, undefined, undefined, undefined, loadTestAreaMap);
+    await vi.waitFor(() => {
+      expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
+    });
     const findEntityView = (root: Container): Container | undefined => {
       if (root.label?.startsWith('entity:')) return root;
       for (const child of root.children) {
@@ -69,12 +85,13 @@ describe('scene scaffolds', () => {
     services.input?.press('KeyD');
     for (let frame = 0; frame < 300; frame += 1) scene.update(1 / 60);
     services.input?.release('KeyD');
-    for (let tick = 0; tick < 50; tick += 1) await Promise.resolve();
-    scene.update(1 / 60);
+    // Forest `from_guild` spawn is tile (2, 9).
+    await vi.waitFor(() => {
+      scene.update(1 / 60);
+      expect(findEntityView(scene.view)?.position.x).toBe(32);
+      expect(findEntityView(scene.view)?.position.y).toBe(144);
+    });
     services.input?.endFrame();
-
-    expect(findEntityView(scene.view)?.position.x).toBe(24);
-    expect(findEntityView(scene.view)?.position.y).toBe(72);
   });
 
   it('closes dialog and pause overlays using an action that is reachable from each overlay', async () => {
