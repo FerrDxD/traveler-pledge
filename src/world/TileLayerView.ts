@@ -1,5 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
+import type { ObjectPool } from '../utils/ObjectPool';
 import type { TiledTileLayer, TiledTilesetReference } from './parseTiledMap';
+import { TileChunkView } from './TileChunkView';
 
 export interface VisibleTileRange {
   startX: number;
@@ -51,37 +53,45 @@ export function getTileGid(
 
 /** A deliberately provisional colour renderer until licensed tileset textures are supplied. */
 export class TileLayerView extends Container {
+  private readonly chunkView: TileChunkView;
+
   constructor(
     readonly layer: TiledTileLayer,
     tileWidth: number,
     tileHeight: number,
     tilesets: readonly TiledTilesetReference[],
     emptyColor: number,
+    chunkTiles = 8,
+    tilePool?: ObjectPool<Graphics>,
   ) {
     super();
     this.label = `tiles:${layer.name}`;
-    for (let y = 0; y < layer.height; y += 1) {
-      for (let x = 0; x < layer.width; x += 1) {
-        const gid = getTileGid(layer, x, y);
-        if (gid === 0) continue;
-        const position = getTileWorldPosition(x, y, tileWidth, tileHeight);
-        const color = colorForGid(gid, tilesets, emptyColor);
-        const tile = new Graphics().rect(0, 0, tileWidth, tileHeight).fill(color);
-        tile.position.set(position.x, position.y);
-        this.addChild(tile);
-      }
-    }
+    this.chunkView = new TileChunkView(
+      layer,
+      tileWidth,
+      tileHeight,
+      tilesets,
+      emptyColor,
+      chunkTiles,
+      tilePool,
+    );
+    this.addChild(this.chunkView);
   }
-}
 
-function colorForGid(
-  gid: number,
-  tilesets: readonly TiledTilesetReference[],
-  fallback: number,
-): number {
-  const tileset = [...tilesets].reverse().find((candidate) => candidate.firstGid <= gid);
-  if (!tileset) return fallback;
-  const palette = [0x66845a, 0x7a7353, 0x586d78, 0x75616f];
-  const tileId = gid - tileset.firstGid;
-  return palette[tileId % palette.length] ?? fallback;
+  get chunks(): readonly Container[] {
+    return this.chunkView.chunks;
+  }
+
+  setVisibleRange(range: VisibleTileRange): VisibleTileRange {
+    return this.chunkView.setVisibleRange(range);
+  }
+
+  updateForCamera(
+    cameraX: number,
+    cameraY: number,
+    viewportWidth: number,
+    viewportHeight: number,
+  ): VisibleTileRange {
+    return this.chunkView.updateForCamera(cameraX, cameraY, viewportWidth, viewportHeight);
+  }
 }

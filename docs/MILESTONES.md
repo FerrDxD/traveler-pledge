@@ -54,7 +54,7 @@
 - [x] **M3.4** Implementasikan `MovementSystem`, collision AABB berbasis grid, serta tes tabrakan batas dan tile solid.
 - [x] **M3.5** Implementasikan `Camera` dan `CameraSystem`, mengikuti pemain dengan posisi piksel bulat dan batas peta.
 - [x] **M3.6** Implementasikan render tile dan entity; urutkan entity berdasar posisi kaki/Y. _(Renderer tile/entity sementara terhubung ke `WorldScene`; urutan kedalaman memakai posisi kaki/Y dengan ID stabil untuk tie-break. Peta, warna, dan siluet tetap placeholder.)_
-- [ ] **M3.7** Implementasikan culling/chunk untuk tile yang terlihat kamera dan pooling efek yang berulang.
+- [x] **M3.7** Implementasikan culling/chunk untuk tile yang terlihat kamera dan pooling efek yang berulang. _(Tile digabung per chunk 8×8 dan chunk di luar range kamera disembunyikan; `ObjectPool` dipakai untuk Graphics tile placeholder dengan kapasitas eksplisit.)_
 - [ ] **M3.8** Implementasikan `AreaManager` dengan fade, spawn tujuan, dan cleanup view/texture.
 - [ ] **M3.9** Buat lima peta MVP: guild, hutan, demon_1, demon_2 dengan dungeon kecil, dan gua aman.
 - [ ] **M3.10** Validasi jalur, tile solid, pintu, objek interaktif, dan keterbacaan siluet pada tiap area.

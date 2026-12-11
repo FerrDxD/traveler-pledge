@@ -98,6 +98,12 @@ export class WorldScene extends ScaffoldScene {
       -this.camera.position.x * PREVIEW_SCALE,
       -this.camera.position.y * PREVIEW_SCALE,
     );
+    this.worldView.updateCulling(
+      this.camera.position.x,
+      this.camera.position.y,
+      this.camera.viewportWidth,
+      this.camera.viewportHeight,
+    );
     this.renderSync.sync(this.world, this.worldView.entityLayer);
     if (this.services.input?.wasPressed('pause')) this.openPause();
     if (this.services.input?.wasPressed('interact')) this.openDialog();
