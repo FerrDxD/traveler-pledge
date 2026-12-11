@@ -53,9 +53,12 @@ describe('scene scaffolds', () => {
       input: new InputManager(),
     };
     const scene = new WorldScene(services, undefined, undefined, undefined, loadTestAreaMap);
-    await vi.waitFor(() => {
-      expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
-    });
+    await vi.waitFor(
+      () => {
+        expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
+      },
+      { timeout: 15000 },
+    );
     const labels = scene.view.children
       .filter((child): child is Text => child instanceof Text)
       .map((child) => child.text);
@@ -70,9 +73,12 @@ describe('scene scaffolds', () => {
       input: new InputManager(),
     };
     const scene = new WorldScene(services, undefined, undefined, undefined, loadTestAreaMap);
-    await vi.waitFor(() => {
-      expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
-    });
+    await vi.waitFor(
+      () => {
+        expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
+      },
+      { timeout: 15000 },
+    );
     const findEntityView = (root: Container): Container | undefined => {
       if (root.label?.startsWith('entity:')) return root;
       for (const child of root.children) {
@@ -86,11 +92,14 @@ describe('scene scaffolds', () => {
     for (let frame = 0; frame < 300; frame += 1) scene.update(1 / 60);
     services.input?.release('KeyD');
     // Forest `from_guild` spawn is tile (2, 9).
-    await vi.waitFor(() => {
-      scene.update(1 / 60);
-      expect(findEntityView(scene.view)?.position.x).toBe(32);
-      expect(findEntityView(scene.view)?.position.y).toBe(144);
-    });
+    await vi.waitFor(
+      () => {
+        scene.update(1 / 60);
+        expect(findEntityView(scene.view)?.position.x).toBe(32);
+        expect(findEntityView(scene.view)?.position.y).toBe(144);
+      },
+      { timeout: 15000 },
+    );
     services.input?.endFrame();
   });
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CombatConfig } from '../../src/content/schema';
+import { createAttackInstance } from '../../src/combat/AttackInstance';
+import type { CombatConfig, StatusEffectDef } from '../../src/content/schema';
+import type { Combatant } from '../../src/ecs/components/Combatant';
 import type { Mover } from '../../src/ecs/components/Mover';
 import type { PlayerControl } from '../../src/ecs/components/PlayerControl';
 import type { Stamina } from '../../src/ecs/components/Stamina';
@@ -179,6 +181,144 @@ describe('PlayerControlSystem state machine', () => {
     system.update(world, playerId, 260, { x: 0, y: 0 });
     expect(mover.velocityY).toBe(0);
     expect(control().mode).toBe('hurt');
+  });
+
+  it('perfect dodge grants iframes from press time, slows only engaged enemies, and respects its cooldown', () => {
+    const { world, playerId, system, control } = setup();
+    const config: CombatConfig = {
+      dash: { distancePx: 48, durationMs: 120, staminaCost: 20, cooldownMs: 400 },
+      perfectDodge: {
+        windowMs: 160,
+        iframesMs: 350,
+        cooldownMs: 15000,
+        slow: { statusId: 'slow', durationMs: 2000 },
+      },
+      parry: { windowMs: 120, knockbackPx: 64, enemyStaggerMs: 600 },
+      damage: { variance: 0.1 },
+      inputBufferMs: 100,
+    };
+    const slowDef: StatusEffectDef = {
+      id: 'slow',
+      kind: 'modifier',
+      stack: 'ignore',
+      durationMs: 2000,
+      speedMult: 0.2,
+      affectsAttackTiming: false,
+    };
+    const statuses = new Map([[slowDef.id, slowDef]]);
+
+    const enemyId = world.create(['enemy']);
+    world.add(enemyId, 'transform', { x: 100, y: 60, facing: 'down' });
+    world.add(enemyId, 'collider', { width: 10, height: 8, offsetX: 3, offsetY: 16, solid: true });
+    world.add(enemyId, 'combatant', {
+      atk: 5,
+      def: 0,
+      team: 'demon' as const,
+      invulnerableUntilMs: 0,
+    });
+    const bystanderId = world.create(['enemy']);
+    world.add(bystanderId, 'combatant', {
+      atk: 5,
+      def: 0,
+      team: 'demon' as const,
+      invulnerableUntilMs: 0,
+    });
+
+    // Player at (0,0): hurtbox (3,16,10,8). Enemy attack hitbox reaching it:
+    const attack = createAttackInstance({
+      ownerId: enemyId,
+      ownerTeam: 'demon',
+      def: {
+        id: 'attack_demon_slash',
+        windupMs: 450,
+        activeMs: 120,
+        recoveryMs: 400,
+        power: 2,
+        knockbackPx: 24,
+        hitbox: { w: 28, h: 20, reach: 16 },
+        telegraph: 'line',
+      },
+      facing: 'down',
+      ownerRect: { x: -8, y: -40, width: 16, height: 24 },
+      startedAtMs: 1000,
+    });
+    // hitAt = 1450; press at 1400 is 50ms before the hit -> inside the 160ms window.
+
+    const result = system.tryPerfectDodge(
+      world,
+      playerId,
+      { action: 'dash', pressedAtMs: 1400 },
+      1400,
+      config,
+      { x: 0, y: 1 },
+      [attack],
+      [enemyId],
+      statuses,
+    );
+    expect(result).toEqual({ dashed: true, perfect: true, enemiesSlowed: 1 });
+    expect(control().mode).toBe('dash');
+    expect(control().perfect).toBe(true);
+    expect(world.get<Combatant>(playerId, 'combatant')!.invulnerableUntilMs).toBe(1400 + 350);
+    expect(control().perfectDodgeReadyAtMs).toBe(1400 + 15000);
+    expect(world.get(playerId, 'stamina')).toMatchObject({ value: 80 });
+
+    const enemyStatuses = world.get<{ active: Array<{ defId: string }> }>(enemyId, 'statusEffects');
+    expect(enemyStatuses?.active.map((s) => s.defId)).toEqual(['slow']);
+    expect(world.get(bystanderId, 'statusEffects')).toBeUndefined();
+
+    // During the 15s perfect-dodge cooldown the same press is a plain dash.
+    system.update(world, playerId, 1520, { x: 0, y: 0 }); // dash ends
+    const attack2 = createAttackInstance({
+      ownerId: enemyId,
+      ownerTeam: 'demon',
+      def: attack.def,
+      facing: 'down',
+      ownerRect: { x: -8, y: -40, width: 16, height: 24 },
+      startedAtMs: 2000,
+    });
+    const second = system.tryPerfectDodge(
+      world,
+      playerId,
+      { action: 'dash', pressedAtMs: 2400 },
+      2400,
+      config,
+      { x: 0, y: 1 },
+      [attack2],
+      [enemyId],
+      statuses,
+    );
+    expect(second).toEqual({ dashed: true, perfect: false, enemiesSlowed: 0 });
+    expect(world.get<Combatant>(playerId, 'combatant')!.invulnerableUntilMs).toBe(1750);
+  });
+
+  it('perfect dodge without a qualifying threat is a plain dash', () => {
+    const { world, playerId, system, control } = setup();
+    const config: CombatConfig = {
+      dash: { distancePx: 48, durationMs: 120, staminaCost: 20, cooldownMs: 400 },
+      perfectDodge: {
+        windowMs: 160,
+        iframesMs: 350,
+        cooldownMs: 15000,
+        slow: { statusId: 'slow', durationMs: 2000 },
+      },
+      parry: { windowMs: 120, knockbackPx: 64, enemyStaggerMs: 600 },
+      damage: { variance: 0.1 },
+      inputBufferMs: 100,
+    };
+    const result = system.tryPerfectDodge(
+      world,
+      playerId,
+      { action: 'dash', pressedAtMs: 0 },
+      0,
+      config,
+      { x: 1, y: 0 },
+      [],
+      [],
+      new Map(),
+    );
+    expect(result).toEqual({ dashed: true, perfect: false, enemiesSlowed: 0 });
+    expect(control().perfect).toBe(false);
+    expect(control().perfectDodgeReadyAtMs).toBe(0);
   });
 
   it('canAct only in idle/move', () => {

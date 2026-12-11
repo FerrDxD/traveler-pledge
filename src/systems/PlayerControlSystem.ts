@@ -1,12 +1,24 @@
-import type { CombatConfig } from '../content/schema';
+import { applyStatus } from '../combat/StatusEffects';
+import { queryThreats } from '../combat/ThreatEvaluator';
+import type { AttackInstance } from '../combat/AttackInstance';
+import type { CombatConfig, StatusEffectDef } from '../content/schema';
 import type { EntityId } from '../ecs/Entity';
+import type { Collider } from '../ecs/components/Collider';
+import type { Combatant } from '../ecs/components/Combatant';
 import { KNOCKBACK_DURATION_MS, type Knockback } from '../ecs/components/Knockback';
 import type { Mover } from '../ecs/components/Mover';
 import type { PlayerControl } from '../ecs/components/PlayerControl';
 import type { Stamina } from '../ecs/components/Stamina';
+import { createStatusEffects, type StatusEffects } from '../ecs/components/StatusEffects';
 import type { Transform } from '../ecs/components/Transform';
 import type { World } from '../ecs/World';
 import type { BufferedPress } from '../input/InputBuffer';
+
+export interface PerfectDodgeResult {
+  dashed: boolean;
+  perfect: boolean;
+  enemiesSlowed: number;
+}
 
 /** Provisional hurt stun duration; tune after the combat prototype is playable. */
 export const DEFAULT_HURT_DURATION_MS = 300;
@@ -101,17 +113,50 @@ export class PlayerControlSystem {
     ) {
       throw new RangeError('Dash config must be finite and valid.');
     }
+    return this.performDash(world, playerId, press, nowMs, config, moveInput, false);
+  }
+
+  private canDash(
+    world: World,
+    playerId: EntityId,
+    press: BufferedPress,
+    staminaCost: number,
+  ): boolean {
     const control = world.get<PlayerControl>(playerId, 'playerControl');
     const stamina = world.get<Stamina>(playerId, 'stamina');
     if (!control || !stamina || !canAct(control)) return false;
     if (!Number.isFinite(press.pressedAtMs) || press.pressedAtMs < 0) return false;
     if (press.pressedAtMs < control.dashReadyAtMs) return false;
-    if (!Number.isFinite(stamina.value) || stamina.value < staminaCost) return false;
+    return Number.isFinite(stamina.value) && stamina.value >= staminaCost;
+  }
+
+  private performDash(
+    world: World,
+    playerId: EntityId,
+    press: BufferedPress,
+    nowMs: number,
+    config: CombatConfig['dash'],
+    moveInput: PlayerMoveInput,
+    perfect: boolean,
+  ): boolean {
+    const { distancePx, durationMs, staminaCost, cooldownMs } = config;
+    if (
+      ![distancePx, durationMs, staminaCost, cooldownMs].every(Number.isFinite) ||
+      distancePx <= 0 ||
+      durationMs <= 0 ||
+      staminaCost < 0 ||
+      cooldownMs < 0
+    ) {
+      throw new RangeError('Dash config must be finite and valid.');
+    }
+    const control = world.get<PlayerControl>(playerId, 'playerControl');
+    const stamina = world.get<Stamina>(playerId, 'stamina');
+    if (!control || !stamina || !this.canDash(world, playerId, press, staminaCost)) return false;
 
     const direction = dashDirection(world, playerId, moveInput);
     const speed = distancePx / (durationMs / 1000);
     const velocity = { velocityX: direction.x * speed, velocityY: direction.y * speed };
-    if (!this.startDash(world, playerId, nowMs, durationMs, false, velocity)) return false;
+    if (!this.startDash(world, playerId, nowMs, durationMs, perfect, velocity)) return false;
     stamina.value -= staminaCost;
     control.dashReadyAtMs = press.pressedAtMs + cooldownMs;
     const mover = world.get<Mover>(playerId, 'mover');
@@ -120,6 +165,85 @@ export class PlayerControlSystem {
       mover.velocityY = velocity.velocityY;
     }
     return true;
+  }
+
+  /**
+   * Dash press judged against enemy threats (ARCHITECT §11.5): a qualifying
+   * press inside the perfect-dodge window and off cooldown becomes a perfect
+   * dodge — iframes from press time, engaged enemies slowed (stack rule from
+   * data), 15s-class cooldown from press time. Otherwise a plain dash.
+   */
+  tryPerfectDodge(
+    world: World,
+    playerId: EntityId,
+    press: BufferedPress,
+    nowMs: number,
+    config: CombatConfig,
+    moveInput: PlayerMoveInput,
+    attacks: Iterable<AttackInstance>,
+    engagedEnemyIds: readonly EntityId[],
+    statusesById: ReadonlyMap<string, StatusEffectDef>,
+  ): PerfectDodgeResult {
+    const { perfectDodge } = config;
+    if (
+      ![
+        perfectDodge.windowMs,
+        perfectDodge.iframesMs,
+        perfectDodge.cooldownMs,
+        perfectDodge.slow.durationMs,
+      ].every(Number.isFinite) ||
+      perfectDodge.windowMs < 0 ||
+      perfectDodge.iframesMs < 0 ||
+      perfectDodge.cooldownMs < 0 ||
+      perfectDodge.slow.durationMs <= 0
+    ) {
+      throw new RangeError('Perfect dodge config must be finite and valid.');
+    }
+    const rejected: PerfectDodgeResult = { dashed: false, perfect: false, enemiesSlowed: 0 };
+    const control = world.get<PlayerControl>(playerId, 'playerControl');
+    const transform = world.get<Transform>(playerId, 'transform');
+    const collider = world.get<Collider>(playerId, 'collider');
+    if (!control || !transform || !collider) return rejected;
+    if (!this.canDash(world, playerId, press, config.dash.staminaCost)) return rejected;
+
+    const hurtbox = {
+      x: transform.x + collider.offsetX,
+      y: transform.y + collider.offsetY,
+      width: collider.width,
+      height: collider.height,
+    };
+    const threats = queryThreats(
+      attacks,
+      hurtbox,
+      'player',
+      press.pressedAtMs,
+      perfectDodge.windowMs,
+    );
+    const perfect = threats.length > 0 && press.pressedAtMs >= control.perfectDodgeReadyAtMs;
+
+    const slowDef = perfect ? statusesById.get(perfectDodge.slow.statusId) : undefined;
+    if (perfect && engagedEnemyIds.length > 0 && !slowDef) {
+      throw new Error(`Unknown perfect-dodge slow status "${perfectDodge.slow.statusId}".`);
+    }
+
+    if (!this.performDash(world, playerId, press, nowMs, config.dash, moveInput, perfect))
+      return rejected;
+    if (!perfect) return { dashed: true, perfect: false, enemiesSlowed: 0 };
+
+    const combatant = world.get<Combatant>(playerId, 'combatant');
+    if (combatant) combatant.invulnerableUntilMs = press.pressedAtMs + perfectDodge.iframesMs;
+    control.perfectDodgeReadyAtMs = press.pressedAtMs + perfectDodge.cooldownMs;
+
+    let enemiesSlowed = 0;
+    if (slowDef) {
+      for (const enemyId of new Set(engagedEnemyIds)) {
+        const effects = world.get<StatusEffects>(enemyId, 'statusEffects') ?? createStatusEffects();
+        if (!world.has(enemyId, 'statusEffects')) world.add(enemyId, 'statusEffects', effects);
+        if (applyStatus(effects.active, slowDef, nowMs, perfectDodge.slow.durationMs))
+          enemiesSlowed += 1;
+      }
+    }
+    return { dashed: true, perfect: true, enemiesSlowed };
   }
 
   startHurt(world: World, playerId: EntityId, nowMs: number): boolean {
