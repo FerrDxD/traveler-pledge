@@ -241,7 +241,7 @@ describe('PlayerControlSystem state machine', () => {
         telegraph: 'line',
       },
       facing: 'down',
-      ownerRect: { x: -8, y: -40, width: 16, height: 24 },
+      ownerRect: { x: -8, y: -36, width: 16, height: 24 },
       startedAtMs: 1000,
     });
     // hitAt = 1450; press at 1400 is 50ms before the hit -> inside the 160ms window.
@@ -275,7 +275,7 @@ describe('PlayerControlSystem state machine', () => {
       ownerTeam: 'demon',
       def: attack.def,
       facing: 'down',
-      ownerRect: { x: -8, y: -40, width: 16, height: 24 },
+      ownerRect: { x: -8, y: -36, width: 16, height: 24 },
       startedAtMs: 2000,
     });
     const second = system.tryPerfectDodge(
@@ -360,7 +360,7 @@ describe('PlayerControlSystem state machine', () => {
     };
 
     const enemyId = world.create(['enemy']);
-    world.add(enemyId, 'transform', { x: -8, y: -40, facing: 'down' });
+    world.add(enemyId, 'transform', { x: -8, y: -36, facing: 'down' });
     world.add(enemyId, 'collider', { width: 10, height: 8, offsetX: 3, offsetY: 16, solid: true });
     world.add(enemyId, 'combatant', {
       atk: 5,
@@ -445,7 +445,7 @@ describe('PlayerControlSystem state machine', () => {
     };
 
     const enemyId = world.create(['enemy']);
-    world.add(enemyId, 'transform', { x: -8, y: -40, facing: 'down' });
+    world.add(enemyId, 'transform', { x: -8, y: -36, facing: 'down' });
     world.add(enemyId, 'collider', { width: 10, height: 8, offsetX: 3, offsetY: 16, solid: true });
     world.add(enemyId, 'combatant', {
       atk: 5,

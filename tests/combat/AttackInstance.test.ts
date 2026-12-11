@@ -32,8 +32,8 @@ describe('createAttackInstance hitbox locking', () => {
       startedAtMs: 1000,
     });
 
-    // Near edge at owner right (116) + reach (12); height h centered on the owner.
-    expect(attack.hitbox).toEqual({ x: 128, y: 102, width: 24, height: 20 });
+    // Hitbox centre at owner right (116) + reach (12); height h centered on the owner.
+    expect(attack.hitbox).toEqual({ x: 116, y: 102, width: 24, height: 20 });
     expect(attack.hitAtMs).toBe(1180);
     expect(attack.phase).toBe('windup');
     expect(attack.alreadyHit.size).toBe(0);
@@ -48,7 +48,7 @@ describe('createAttackInstance hitbox locking', () => {
       ownerRect: OWNER,
       startedAtMs: 0,
     });
-    expect(down.hitbox).toEqual({ x: 98, y: 136, width: 20, height: 24 });
+    expect(down.hitbox).toEqual({ x: 98, y: 124, width: 20, height: 24 });
 
     const left = createAttackInstance({
       ownerId: 1,
@@ -58,7 +58,7 @@ describe('createAttackInstance hitbox locking', () => {
       ownerRect: OWNER,
       startedAtMs: 0,
     });
-    expect(left.hitbox).toEqual({ x: 100 - 12 - 24, y: 102, width: 24, height: 20 });
+    expect(left.hitbox).toEqual({ x: 100 - 12 - 12, y: 102, width: 24, height: 20 });
 
     const up = createAttackInstance({
       ownerId: 1,
@@ -68,7 +68,7 @@ describe('createAttackInstance hitbox locking', () => {
       ownerRect: OWNER,
       startedAtMs: 0,
     });
-    expect(up.hitbox).toEqual({ x: 98, y: 100 - 12 - 24, height: 24, width: 20 });
+    expect(up.hitbox).toEqual({ x: 98, y: 100 - 12 - 12, height: 24, width: 20 });
   });
 
   it('does not move the locked hitbox when the owner rect later changes', () => {
@@ -82,7 +82,7 @@ describe('createAttackInstance hitbox locking', () => {
       startedAtMs: 0,
     });
     rect.x = 500;
-    expect(attack.hitbox.x).toBe(128);
+    expect(attack.hitbox.x).toBe(116);
   });
 
   it('rejects invalid timings and owner rects', () => {

@@ -45,8 +45,8 @@ describe('CombatSystem', () => {
 
     const attack = combat.startAttack(world, enemyId, DEMON_SLASH, 1000);
     expect(attack).not.toBeNull();
-    // Enemy collider rect is (103,146,10,8); hitbox above it: y = 146-16-28 = 102, x centred on 108.
-    expect(attack!.hitbox).toEqual({ x: 98, y: 102, width: 20, height: 28 });
+    // Enemy collider rect is (103,146,10,8); hitbox centre 16px above it: y = 146-16-14 = 116, x centred on 108.
+    expect(attack!.hitbox).toEqual({ x: 98, y: 116, width: 20, height: 28 });
 
     expect(combat.update(world, 1200)).toEqual([]); // windup
     const events = combat.update(world, 1450); // active begins at 1450

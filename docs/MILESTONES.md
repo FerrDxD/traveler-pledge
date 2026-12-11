@@ -71,7 +71,7 @@
 - [x] **M4.6** Implementasikan perfect dodge, i-frames, cooldown, dan slow 80% selama durasi data; slow tidak menumpuk. _(Press dash terbuffer di dalam jendela ancaman menjadi perfect dodge: i-frames dari timestamp tekan, cooldown sempurna dari timestamp tekan, dan slow `ignore`-stack hanya ke musuh engaged yang diteruskan pemanggil.)_
 - [x] **M4.7** Implementasikan parry, pembatalan serangan, knockback, stagger, dan serangan biasa saat tak ada ancaman valid. _(Press attack terbuffer di jendela parry membatalkan serangan lawan, knockback penyerang menjauhi pemain, dan men-stagger musuh; di luar jendela press yang sama memulai serangan biasa.)_
 - [x] **M4.8** Implementasikan status effect system (modifier dan DoT) berdasarkan data. _(Helper murni stack `ignore`/`refresh` plus `StatusEffectSystem` ECS: tick DoT menghormati i-frames, multiplier kecepatan modifier tersedia untuk konsumen gerak, dan timing serangan tidak diubah status.)_
-- [ ] **M4.9** Implementasikan AI musuh: idle/patrol/chase/windup/attack/recover/stagger/dead, target pemain, dan musuh engaged.
+- [x] **M4.9** Implementasikan AI musuh: idle/patrol/chase/windup/attack/recover/stagger/dead, target pemain, dan musuh engaged. _(State machine mengikuti diagram ARCHITECT dengan steering langsung + collision sistem; engaged = menarget pemain dalam chase/windup/attack/recover/stagger. Geometri hitbox `reach` ditafsirkan sebagai jarak tepi pemilik ke pusat hitbox agar serangan jarak dekat mengenai target.)_
 - [ ] **M4.10** Tambahkan telegraph yang jelas serta umpan balik visual/audio untuk serang, parry, dodge, dan menerima damage.
 - [ ] **M4.11** Uji combat di latar terang/gelap dan sesuaikan keterbacaan efek tanpa mengubah nilai gameplay yang belum disepakati.
 

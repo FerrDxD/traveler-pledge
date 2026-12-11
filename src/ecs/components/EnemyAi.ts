@@ -5,6 +5,7 @@ export type EnemyAiState =
 
 export interface EnemyAi {
   state: EnemyAiState;
+  defId?: string;
   targetId?: EntityId;
   homeX: number;
   homeY: number;

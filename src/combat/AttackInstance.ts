@@ -51,9 +51,11 @@ function validateDef(def: AttackDef): void {
 }
 
 /**
- * Locked hitbox geometry: the near edge sits `reach` px beyond the owner's
- * edge in the facing direction; `w` is the extent along the facing axis and
- * `h` the perpendicular extent, centred on the owner.
+ * Locked hitbox geometry: the hitbox centre sits `reach` px beyond the
+ * owner's edge in the facing direction (so `reach ≈ w/2` starts the hitbox
+ * right at the owner, matching the content data where reach is roughly half
+ * the along-axis extent); `w` is the extent along the facing axis and `h`
+ * the perpendicular extent, centred on the owner.
  */
 export function lockHitbox(def: AttackDef, facing: Facing, owner: Rect): Rect {
   const { w, h, reach } = def.hitbox;
@@ -61,13 +63,13 @@ export function lockHitbox(def: AttackDef, facing: Facing, owner: Rect): Rect {
   const centerY = owner.y + owner.height / 2;
   switch (facing) {
     case 'right':
-      return { x: owner.x + owner.width + reach, y: centerY - h / 2, width: w, height: h };
+      return { x: owner.x + owner.width + reach - w / 2, y: centerY - h / 2, width: w, height: h };
     case 'left':
-      return { x: owner.x - reach - w, y: centerY - h / 2, width: w, height: h };
+      return { x: owner.x - reach - w / 2, y: centerY - h / 2, width: w, height: h };
     case 'down':
-      return { x: centerX - h / 2, y: owner.y + owner.height + reach, width: h, height: w };
+      return { x: centerX - h / 2, y: owner.y + owner.height + reach - w / 2, width: h, height: w };
     case 'up':
-      return { x: centerX - h / 2, y: owner.y - reach - w, width: h, height: w };
+      return { x: centerX - h / 2, y: owner.y - reach - w / 2, width: h, height: w };
   }
 }
 
