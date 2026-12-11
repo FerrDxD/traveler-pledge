@@ -2,6 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Container, Text } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
+import { loadContent } from '../../src/content/loadContent';
+import { DialogSystem } from '../../src/game/DialogSystem';
+import { FlagStore } from '../../src/game/FlagStore';
 import { BootScene } from '../../src/scenes/BootScene';
 import { DialogScene } from '../../src/scenes/DialogScene';
 import { MenuScene } from '../../src/scenes/MenuScene';
@@ -111,7 +114,7 @@ describe('scene scaffolds', () => {
     };
     let dialogClosed = false;
     let pauseClosed = false;
-    const dialog = new DialogScene(services, () => (dialogClosed = true));
+    const dialog = new DialogScene(services, { onClose: () => (dialogClosed = true) });
     const pause = new PauseScene(services, () => (pauseClosed = true));
 
     expect((dialog.view.children[2] as Text).text).toBe('E: tutup dialog');
@@ -127,6 +130,46 @@ describe('scene scaffolds', () => {
 
     expect(dialogClosed).toBe(true);
     expect(pauseClosed).toBe(true);
+  });
+
+  it('advances an active dialog with interact and chooses options with number keys', () => {
+    const services: Services = {
+      bus: new EventBus(),
+      clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
+      input: new InputManager(),
+    };
+    const content = loadContent();
+    const flags = new FlagStore();
+    flags.set('guild_open');
+    const ended: string[] = [];
+    const dialogSystem = new DialogSystem(new Map(content.dialogs().map((d) => [d.id, d])), flags, {
+      onEnded: (id) => ended.push(id),
+    });
+    dialogSystem.start('dlg_guild_intro');
+    let closed = false;
+    const dialog = new DialogScene(services, {
+      dialog: dialogSystem,
+      onClose: () => (closed = true),
+    });
+    const detail = () => (dialog.view.children[2] as Text).text;
+
+    dialog.update();
+    expect(detail()).toContain('Selamat datang');
+    expect(detail()).toContain('1) Saya siap.');
+
+    services.input?.press('Digit1');
+    dialog.update();
+    services.input?.endFrame();
+    services.input?.release('Digit1');
+    services.input?.endFrame();
+    expect(detail()).toContain('Semoga berhasil');
+    expect(flags.has('quest_started')).toBe(true);
+
+    services.input?.press('KeyE');
+    dialog.update();
+    services.input?.endFrame();
+    expect(closed).toBe(true);
+    expect(ended).toEqual(['dlg_guild_intro']);
   });
 
   it('keeps boot visible and shows actionable text when startup fails', () => {

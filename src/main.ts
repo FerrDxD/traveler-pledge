@@ -10,7 +10,6 @@ import { AssetLoader, pixiAssetBackend } from './assets/AssetLoader';
 import { assetManifest, validateAssetManifest } from './assets/manifest';
 import { loadContent } from './content/loadContent';
 import { BootScene } from './scenes/BootScene';
-import { DialogScene } from './scenes/DialogScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PauseScene } from './scenes/PauseScene';
 import { WorldScene } from './scenes/WorldScene';
@@ -70,12 +69,13 @@ async function startGame(): Promise<void> {
     new WorldScene(
       services,
       () => void game.sceneManager.push(makePause()),
-      () => void game.sceneManager.push(makeDialog()),
+      (scene) => {
+        scene.onCloseRequest = () => void game.sceneManager.pop();
+        void game.sceneManager.push(scene);
+      },
       () => void game.sceneManager.replace(makeMenu()),
     );
   const makePause = (): PauseScene => new PauseScene(services, () => void game.sceneManager.pop());
-  const makeDialog = (): DialogScene =>
-    new DialogScene(services, () => void game.sceneManager.pop());
 
   const keyboard = new KeyboardInputAdapter(window, input, inputBuffer, () => gameTime());
   const gameTime = (): number => game?.services.clock.elapsedMs ?? 0;

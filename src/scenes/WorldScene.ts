@@ -22,6 +22,8 @@ import { Bag } from '../game/Bag';
 import { FlagStore } from '../game/FlagStore';
 import { Journal } from '../game/Journal';
 import { createInteractable } from '../entities/createInteractable';
+import { DialogSystem } from '../game/DialogSystem';
+import { DialogScene } from './DialogScene';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
@@ -124,7 +126,10 @@ export class WorldScene extends ScaffoldScene {
     pickups: this.pickupSystem,
     notesById: new Map(this.content.notes().map((note) => [note.id, note])),
     hooks: {
-      openDialog: () => this.openDialog(),
+      openDialog: (dialogId) => {
+        this.dialogSystem.start(dialogId);
+        this.openDialog(new DialogScene(this.services, { dialog: this.dialogSystem }));
+      },
       trigger: (event) => {
         const center = this.entityCenter(this.playerId);
         this.feedback.spawnPopupText(center.x, center.y, event, this.simTimeMs);
@@ -135,6 +140,14 @@ export class WorldScene extends ScaffoldScene {
       },
     },
   });
+  private readonly dialogSystem = new DialogSystem(
+    new Map(this.content.dialogs().map((def) => [def.id, def])),
+    this.flags,
+    {
+      bag: this.bag,
+      onEnded: (dialogId) => this.services.bus.emit('dialog:ended', { dialogId }),
+    },
+  );
   private simTimeMs = 0;
   private playerDiedEmitted = false;
   private deathLabel?: Text;
@@ -145,7 +158,7 @@ export class WorldScene extends ScaffoldScene {
   constructor(
     services: Services,
     private readonly openPause: () => void = () => {},
-    private readonly openDialog: () => void = () => {},
+    private readonly openDialog: (scene: DialogScene) => void = () => {},
     private readonly returnToMenu: () => void = () => {},
     loadAreaMap: AreaMapLoader = fetchAreaMap,
   ) {
@@ -459,7 +472,7 @@ export class WorldScene extends ScaffoldScene {
             }
             break;
           case 'none':
-            this.openDialog();
+            this.openDialog(new DialogScene(this.services));
             break;
           default:
             break;
