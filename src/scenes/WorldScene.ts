@@ -16,6 +16,8 @@ import { CollisionSystem } from '../systems/CollisionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { EnemyAISystem, getEngagedEnemyIds } from '../systems/EnemyAISystem';
 import { MovementSystem, type MovementInput } from '../systems/MovementSystem';
+import { PickupSystem } from '../systems/PickupSystem';
+import { Bag } from '../game/Bag';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
@@ -105,6 +107,10 @@ export class WorldScene extends ScaffoldScene {
   private readonly equipment = new Equipment();
   private readonly feedback = new CombatFeedbackView();
   private readonly sfx = new CombatSfx();
+  private readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
+  private readonly pickupSystem = new PickupSystem();
+  private readonly dropRng = createSeededRng(7);
+  private readonly fullPickupNotified = new Set<number>();
   private simTimeMs = 0;
   private playerDiedEmitted = false;
   private deathLabel?: Text;
@@ -174,6 +180,8 @@ export class WorldScene extends ScaffoldScene {
     this.currentMap = loaded.map;
     this.collisionGrid = buildCollisionGrid(loaded.map);
     this.combatSystem.clearAttacks();
+    for (const pickup of this.world.query(['pickup'], ['pickup'])) this.world.destroy(pickup.id);
+    this.fullPickupNotified.clear();
     this.spawnEnemies(loaded.map);
     this.camera = new Camera(
       loaded.map.width * loaded.map.tileWidth,
@@ -313,11 +321,44 @@ export class WorldScene extends ScaffoldScene {
             enemyId: String(hit.targetId),
             defId: ai?.defId ?? '',
           });
+          const transform = this.world.get<Transform>(hit.targetId, 'transform');
+          if (transform && ai?.defId) {
+            try {
+              const def = this.content.enemy(ai.defId);
+              this.pickupSystem.spawnEnemyDrops(
+                this.world,
+                def,
+                transform.x,
+                transform.y,
+                this.dropRng,
+              );
+            } catch {
+              // Unknown enemy defs simply drop nothing.
+            }
+          }
         }
       }
       for (const tick of this.statusEffectSystem.update(this.world, nowMs)) {
         const center = this.entityCenter(tick.entityId);
         this.feedback.spawnDamageNumber(center.x, center.y, tick.damage, nowMs);
+      }
+
+      const overlappingPickups = this.pickupSystem.findOverlapping(this.world, this.playerId);
+      for (const pickupId of overlappingPickups) {
+        const result = this.pickupSystem.tryPickup(this.world, pickupId, this.bag);
+        if (!result) continue;
+        const center = this.entityCenter(this.playerId);
+        if (result.pickedQty > 0) {
+          this.services.bus.emit('item:picked', { itemId: result.itemId, qty: result.pickedQty });
+          this.feedback.spawnPopupText(center.x, center.y, `+${result.pickedQty}`, nowMs);
+        } else if (!this.fullPickupNotified.has(pickupId)) {
+          this.fullPickupNotified.add(pickupId);
+          this.services.bus.emit('item:pickupFailed', { itemId: result.itemId });
+          this.feedback.spawnPopupText(center.x, center.y, 'TAS PENUH', nowMs);
+        }
+      }
+      for (const notifiedId of [...this.fullPickupNotified]) {
+        if (!overlappingPickups.includes(notifiedId)) this.fullPickupNotified.delete(notifiedId);
       }
 
       for (const enemy of this.world.query(['enemyAi', 'health'], ['enemy'])) {

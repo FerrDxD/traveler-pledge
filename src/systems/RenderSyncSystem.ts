@@ -26,7 +26,13 @@ function createPlaceholderSprite(width: number, height: number, assetId = ''): G
     ? { head: 0x5a2e35, body: 0x8c3b34, legs: 0x3a2430 }
     : assetId.includes('slime')
       ? { head: 0x7fae4c, body: 0x9cc46a, legs: 0x6b8f3e }
-      : { head: 0x765047, body: 0x547c68, legs: 0x495266 };
+      : assetId.includes('strange_meat')
+        ? { head: 0x8c4a3a, body: 0xb05a44, legs: 0x6e3a2c }
+        : assetId.includes('cooked')
+          ? { head: 0x9a6a3a, body: 0xc08a4e, legs: 0x74522c }
+          : assetId.startsWith('placeholder:item:')
+            ? { head: 0xd2a85c, body: 0xe0bc74, legs: 0xa8823e }
+            : { head: 0x765047, body: 0x547c68, legs: 0x495266 };
 
   sprite.rect(inset, 0, width - inset * 2, headHeight).fill(palette.head);
   sprite.rect(inset - 1, bodyTop, width - (inset - 1) * 2, bodyHeight).fill(palette.body);

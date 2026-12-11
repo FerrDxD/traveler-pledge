@@ -65,11 +65,19 @@ export class CombatFeedbackView {
   }
 
   spawnDamageNumber(x: number, y: number, damage: number, nowMs: number): void {
+    this.spawnPopup(x, y, `${damage}`, nowMs, `damage:${damage}`);
+  }
+
+  spawnPopupText(x: number, y: number, text: string, nowMs: number): void {
+    this.spawnPopup(x, y, text, nowMs, `popup:${text}`);
+  }
+
+  private spawnPopup(x: number, y: number, text: string, nowMs: number, label: string): void {
     const node =
       this.textPool.acquire() ??
       new Text({ text: '', style: { fill: 0xffffff, fontFamily: 'monospace', fontSize: 8 } });
-    node.text = `${damage}`;
-    node.label = `damage:${damage}`;
+    node.text = text;
+    node.label = label;
     node.anchor.set(0.5);
     node.position.set(x, y - 16);
     node.alpha = 1;
