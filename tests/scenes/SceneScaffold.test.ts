@@ -50,6 +50,33 @@ describe('scene scaffolds', () => {
     expect(scene.view.children.some((child) => child.label === 'world-view')).toBe(true);
   });
 
+  it('moves the player into the placeholder door and transitions to the forest spawn', async () => {
+    const services: Services = {
+      bus: new EventBus(),
+      clock: new GameClock({ startTimeMs: 0, dayLengthMs: 1000 }),
+      input: new InputManager(),
+    };
+    const scene = new WorldScene(services);
+    const findEntityView = (root: Container): Container | undefined => {
+      if (root.label?.startsWith('entity:')) return root;
+      for (const child of root.children) {
+        const found = findEntityView(child as Container);
+        if (found) return found;
+      }
+      return undefined;
+    };
+
+    services.input?.press('KeyD');
+    for (let frame = 0; frame < 300; frame += 1) scene.update(1 / 60);
+    services.input?.release('KeyD');
+    for (let tick = 0; tick < 50; tick += 1) await Promise.resolve();
+    scene.update(1 / 60);
+    services.input?.endFrame();
+
+    expect(findEntityView(scene.view)?.position.x).toBe(24);
+    expect(findEntityView(scene.view)?.position.y).toBe(72);
+  });
+
   it('closes dialog and pause overlays using an action that is reachable from each overlay', async () => {
     const services: Services = {
       bus: new EventBus(),
