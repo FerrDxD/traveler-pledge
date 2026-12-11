@@ -2,7 +2,7 @@
   {
     "id": "quest_first_hunt",
     "title": "Berburu Slime",
-    "description": "Misi awal provisional: kalahkan slime di hutan.",
+    "description": "Bukti pertama seorang petualang: kalahkan 3 slime di Hutan dan pulanglah hidup-hidup. Serang dengan J, dash dengan K.",
     "giver": "dlg_guild_intro",
     "objectives": [{ "type": "kill", "enemyId": "enemy_slime", "count": 3 }],
     "rewards": { "xp": 20 }
@@ -10,7 +10,7 @@
   {
     "id": "quest_find_safe_place",
     "title": "Tempat Berlindung",
-    "description": "Bertahan hidup dan temukan tempat yang aman.",
+    "description": "Celah teleportasi hutan melemparmu ke dunia iblis. Bertahanlah, dan temukan gua aman di selatan Hutan.",
     "objectives": [{ "type": "reach", "areaId": "area_cave" }],
     "rewards": {}
   },

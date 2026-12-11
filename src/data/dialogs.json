@@ -6,19 +6,55 @@
       {
         "id": "welcome",
         "speaker": "Guildmaster",
-        "lines": ["Selamat datang di guild. Dialog ini masih provisional."],
+        "lines": [
+          "Berhenti di situ, Nak. Guild ini bukan tempat bermain.",
+          "Namamu siapa? Dan jangan bilang kau datang sendirian."
+        ],
         "choices": [
           {
-            "text": "Saya siap.",
-            "next": "accepted",
-            "if": [{ "type": "flag", "flag": "guild_open" }]
+            "text": "Namaku Regara. Aku datang untuk mendaftar jadi petualang.",
+            "next": "name_confirmed"
+          },
+          {
+            "text": "Aku... hanya ingin melihat-lihat.",
+            "next": "hesitant"
           }
         ]
       },
       {
+        "id": "hesitant",
+        "speaker": "Guildmaster",
+        "lines": [
+          "Hanya melihat? Pintu guild bukan panggung untuk anak hilang.",
+          "Kalau kau tidak berani mencatat namamu sendiri, pergilah — sebelum slime hutan yang datang kemari."
+        ],
+        "next": "name_confirmed"
+      },
+      {
+        "id": "name_confirmed",
+        "speaker": "Guildmaster",
+        "lines": [
+          "Regara... Baiklah. Kuakui, nyalimu lebih besar dari ukuranmu.",
+          "Tapi dengar: lencana tidak membuat seseorang kuat. Misi pertamamu sederhana — kalahkan tiga slime di Hutan, lalu pulanglah hidup-hidup."
+        ],
+        "choices": [
+          {
+            "text": "Saya siap. Berangkat.",
+            "next": "accepted"
+          }
+        ],
+        "effects": [{ "type": "setFlag", "flag": "guild_open" }]
+      },
+      {
         "id": "accepted",
-        "lines": ["Semoga berhasil."],
-        "effects": [{ "type": "setFlag", "flag": "quest_started" }]
+        "speaker": "Guildmaster",
+        "lines": [
+          "Semoga berhasil, Regara. Hutan menunggumu — dan ingat, yang pulang selalu lebih berharga daripada yang menang."
+        ],
+        "effects": [
+          { "type": "setFlag", "flag": "guild_open" },
+          { "type": "setFlag", "flag": "quest_started" }
+        ]
       }
     ]
   },
@@ -29,10 +65,67 @@
       {
         "id": "start",
         "speaker": "Regara",
-        "lines": ["Aku harus mencari tempat aman."],
+        "lines": [
+          "Hutan... Slime-nya pasti mudah. Tiga saja. Lalu lencana pertamaku benar-benar milikku.",
+          "Langkah pertama menuju mimpiku. Ayo, Regara—"
+        ],
+        "next": "portal"
+      },
+      {
+        "id": "portal",
+        "speaker": "Regara",
+        "lines": ["Langitnya... robek? Cahaya itu—", "Ia menyedotku! TIDAK—!"],
         "next": "end"
       },
-      { "id": "end", "lines": ["(Monolog provisional)"] }
+      {
+        "id": "end",
+        "speaker": "Regara",
+        "lines": ["Gelap. Lalu panas. Dan bau daging mentah... Di mana aku?"]
+      }
+    ]
+  },
+  {
+    "id": "dlg_demon_arrival",
+    "start": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "speaker": "Regara",
+        "lines": [
+          "Langit merah. Tanahnya terasa hidup di bawah sepatuku.",
+          "Ini bukan hutan. Bukan slime biasa. Ini... dunia para iblis."
+        ],
+        "next": "resolve"
+      },
+      {
+        "id": "resolve",
+        "speaker": "Regara",
+        "lines": [
+          "Bertahan. Cari tempat aman. Lalu cari jalan pulang — celah itu pasti bisa terbuka lagi."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_cave_monologue",
+    "start": "start",
+    "nodes": [
+      {
+        "id": "start",
+        "speaker": "Regara",
+        "lines": [
+          "Aku... masih hidup.",
+          "Tidak ada iblis yang mau masuk ke tempat ini. Untuk pertama kalinya sejak cahaya itu, aku bisa bernapas."
+        ],
+        "next": "resolve"
+      },
+      {
+        "id": "resolve",
+        "speaker": "Regara",
+        "lines": [
+          "Kalau celah bisa membawaku masuk... mungkin ada jalan pulang. Catatan-catatan lama ini — aku akan membacanya. Semuanya."
+        ]
+      }
     ]
   }
 ]

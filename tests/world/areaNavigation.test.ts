@@ -204,10 +204,12 @@ describe('MVP area navigation validation', () => {
     const expectations: Array<[string, string]> = [
       ['area_cave', 'campfire_spot'],
       ['area_cave', 'note'],
+      ['area_cave', 'trigger'],
       ['area_guild', 'chest'],
       ['area_guild', 'trigger'],
       ['area_forest', 'trigger'],
       ['area_demon_1', 'note'],
+      ['area_demon_1', 'trigger'],
       ['area_demon_2', 'chest'],
       ['area_demon_2', 'note'],
       ['area_demon_2', 'trigger'],

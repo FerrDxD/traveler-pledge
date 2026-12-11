@@ -24,8 +24,11 @@ describe('DialogSystem', () => {
       nodeId: 'start',
       speaker: 'Regara',
     });
-    expect(start?.line).toContain('tempat aman');
+    expect(start?.line).toContain('Slime-nya pasti mudah');
 
+    expect(dialog.advance()?.nodeId).toBe('start');
+    expect(dialog.advance()?.nodeId).toBe('portal');
+    expect(dialog.advance()?.nodeId).toBe('portal');
     const end = dialog.advance();
     expect(end?.nodeId).toBe('end');
     expect(dialog.advance()).toBeUndefined();
@@ -33,30 +36,38 @@ describe('DialogSystem', () => {
     expect(onEnded).toHaveBeenCalledWith('dlg_regara_monologue');
   });
 
-  it('hides choices whose flag condition is unmet and ends instead of choosing', () => {
-    const { dialog, onEnded } = setup();
+  it('offers the registration choices at the guild welcome', () => {
+    const { dialog } = setup();
     const view = dialog.start('dlg_guild_intro');
-    expect(view?.choices).toEqual([]);
-    // No next node and no available choice: advancing ends the dialog.
+    expect(view?.choices).toEqual([
+      { text: 'Namaku Regara. Aku datang untuk mendaftar jadi petualang.', index: 0 },
+      { text: 'Aku... hanya ingin melihat-lihat.', index: 1 },
+    ]);
+  });
+
+  it('walks registration -> hesitant -> confirmed -> accepted and applies node effects on entry', () => {
+    const { dialog, flags, onEnded } = setup();
+    dialog.start('dlg_guild_intro');
+
+    const hesitant = dialog.choose(1);
+    expect(hesitant?.nodeId).toBe('hesitant');
+    expect(hesitant?.line).toContain('bukan panggung');
+
+    expect(dialog.advance()?.nodeId).toBe('hesitant'); // second hesitant line
+    const confirmed = dialog.advance();
+    expect(confirmed?.nodeId).toBe('name_confirmed');
+    expect(flags.has('guild_open')).toBe(true);
+    expect(confirmed?.choices).toEqual([{ text: 'Saya siap. Berangkat.', index: 0 }]);
+
+    const accepted = dialog.choose(0);
+    expect(accepted?.nodeId).toBe('accepted');
+    expect(flags.has('quest_started')).toBe(true);
     expect(dialog.advance()).toBeUndefined();
     expect(onEnded).toHaveBeenCalledWith('dlg_guild_intro');
   });
 
-  it('shows conditional choices when flags allow and applies node effects on entry', () => {
-    const { dialog, flags } = setup();
-    flags.set('guild_open');
-    const view = dialog.start('dlg_guild_intro');
-    expect(view?.choices).toEqual([{ text: 'Saya siap.', index: 0 }]);
-
-    const chosen = dialog.choose(0);
-    expect(chosen?.nodeId).toBe('accepted');
-    expect(flags.has('quest_started')).toBe(true);
-    expect(dialog.advance()).toBeUndefined();
-  });
-
   it('advancing stays on a choice node while choices remain unchosen', () => {
-    const { dialog, flags } = setup();
-    flags.set('guild_open');
+    const { dialog } = setup();
     dialog.start('dlg_guild_intro');
     const again = dialog.advance();
     expect(again?.nodeId).toBe('welcome');
@@ -66,7 +77,9 @@ describe('DialogSystem', () => {
   it('interpolates dynamic string parameters and leaves unknown tokens intact', () => {
     const { dialog } = setup();
     const view = dialog.start('dlg_regara_monologue', { name: 'Regara' });
-    expect(view?.line).toBe('Aku harus mencari tempat aman.');
+    expect(view?.line).toBe(
+      'Hutan... Slime-nya pasti mudah. Tiga saja. Lalu lencana pertamaku benar-benar milikku.',
+    );
 
     const custom = new DialogSystem(
       new Map([
@@ -126,8 +139,7 @@ describe('DialogSystem', () => {
   });
 
   it('rejects unknown dialogs, unknown nodes reached by choice, and invalid choice indexes', () => {
-    const { dialog, flags } = setup();
-    flags.set('guild_open');
+    const { dialog } = setup();
     expect(() => dialog.start('dlg_missing')).toThrow();
     dialog.start('dlg_guild_intro');
     expect(() => dialog.choose(5)).toThrow();

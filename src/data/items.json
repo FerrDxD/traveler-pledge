@@ -2,7 +2,7 @@
   {
     "id": "item_strange_meat",
     "name": "Daging aneh",
-    "description": "Daging mentah dari makhluk dunia iblis. Nilai pemulihan/efek masih provisional.",
+    "description": "Daging mentah dari makhluk dunia iblis. Mentah ia meracuni; dibakar di api unggun ia jinak.",
     "type": "ingredient",
     "stackMax": 12,
     "icon": "item_strange_meat",
@@ -11,7 +11,7 @@
   {
     "id": "item_cooked_meat",
     "name": "Daging matang",
-    "description": "Daging aneh yang dimasak di api unggun. Nilai pemulihan masih provisional.",
+    "description": "Daging iblis yang dibakar di api unggun. Hangat, asin, dan — ajaibnya — aman dimakan.",
     "type": "food",
     "stackMax": 12,
     "icon": "item_cooked_meat",

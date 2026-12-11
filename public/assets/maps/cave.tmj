@@ -474,7 +474,7 @@
         0,
         0,
         0,
-        1,
+        0,
         0,
         0,
         0,
@@ -1451,6 +1451,22 @@
         },
         {
           "id": 4,
+          "name": "regara_cave",
+          "type": "trigger",
+          "x": 192,
+          "y": 64,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "event",
+              "type": "string",
+              "value": "dialog:dlg_cave_monologue"
+            }
+          ]
+        },
+        {
+          "id": 5,
           "type": "campfire_spot",
           "x": 192,
           "y": 112,
@@ -1458,7 +1474,7 @@
           "height": 0
         },
         {
-          "id": 5,
+          "id": 6,
           "type": "note",
           "x": 160,
           "y": 112,

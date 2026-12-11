@@ -1894,6 +1894,22 @@
         },
         {
           "id": 4,
+          "name": "regara_arrival",
+          "type": "trigger",
+          "x": 48,
+          "y": 128,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "event",
+              "type": "string",
+              "value": "dialog:dlg_demon_arrival"
+            }
+          ]
+        },
+        {
+          "id": 5,
           "type": "door",
           "x": 0,
           "y": 128,
@@ -1913,7 +1929,7 @@
           ]
         },
         {
-          "id": 5,
+          "id": 6,
           "type": "door",
           "x": 432,
           "y": 128,
@@ -1933,7 +1949,7 @@
           ]
         },
         {
-          "id": 6,
+          "id": 7,
           "type": "enemy_spawn",
           "x": 160,
           "y": 128,
@@ -1953,7 +1969,7 @@
           ]
         },
         {
-          "id": 7,
+          "id": 8,
           "type": "enemy_spawn",
           "x": 288,
           "y": 128,
@@ -1973,7 +1989,7 @@
           ]
         },
         {
-          "id": 8,
+          "id": 9,
           "type": "enemy_spawn",
           "x": 352,
           "y": 192,
@@ -1993,7 +2009,7 @@
           ]
         },
         {
-          "id": 9,
+          "id": 10,
           "type": "note",
           "x": 224,
           "y": 160,

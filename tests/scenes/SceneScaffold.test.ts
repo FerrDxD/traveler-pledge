@@ -140,7 +140,6 @@ describe('scene scaffolds', () => {
     };
     const content = loadContent();
     const flags = new FlagStore();
-    flags.set('guild_open');
     const ended: string[] = [];
     const dialogSystem = new DialogSystem(new Map(content.dialogs().map((d) => [d.id, d])), flags, {
       onEnded: (id) => ended.push(id),
@@ -154,15 +153,30 @@ describe('scene scaffolds', () => {
     const detail = () => (dialog.view.children[2] as Text).text;
 
     dialog.update();
-    expect(detail()).toContain('Selamat datang');
-    expect(detail()).toContain('1) Saya siap.');
+    expect(detail()).toContain('Guild ini bukan tempat bermain');
+    expect(detail()).toContain('1) Namaku Regara');
 
     services.input?.press('Digit1');
     dialog.update();
     services.input?.endFrame();
     services.input?.release('Digit1');
     services.input?.endFrame();
-    expect(detail()).toContain('Semoga berhasil');
+    expect(detail()).toContain('Regara... Baiklah');
+    expect(flags.has('guild_open')).toBe(true);
+
+    services.input?.press('KeyE');
+    dialog.update();
+    services.input?.endFrame();
+    services.input?.release('KeyE');
+    services.input?.endFrame();
+    expect(detail()).toContain('kalahkan tiga slime');
+
+    services.input?.press('Digit1');
+    dialog.update();
+    services.input?.endFrame();
+    services.input?.release('Digit1');
+    services.input?.endFrame();
+    expect(detail()).toContain('Semoga berhasil, Regara');
     expect(flags.has('quest_started')).toBe(true);
 
     services.input?.press('KeyE');

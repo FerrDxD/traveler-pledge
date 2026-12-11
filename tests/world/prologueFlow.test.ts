@@ -47,14 +47,15 @@ describe('prologue flow', () => {
     });
     quests.attach();
 
-    // 1. Guild intro dialog: the accept choice is gated on the guild_open story flag.
+    // 1. Guild registration dialog: register the name, accept the slime hunt.
     const dialog = new DialogSystem(new Map(content.dialogs().map((d) => [d.id, d])), flags, {
       bag,
       onEnded: (dialogId) => bus.emit('dialog:ended', { dialogId }),
     });
-    flags.set('guild_open');
     dialog.start('dlg_guild_intro');
-    dialog.choose(0);
+    dialog.choose(0); // register the name -> guild_open
+    dialog.advance(); // second line of the assignment
+    dialog.choose(0); // "Saya siap. Berangkat." -> accepted node
     expect(flags.has('quest_started')).toBe(true);
     dialog.advance(); // ends -> bus -> quest accepted via giver
     expect(questLog.has('quest_first_hunt')).toBe(true);

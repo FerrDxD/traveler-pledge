@@ -29,6 +29,8 @@ export class DialogScene extends ScaffoldScene {
     const texts = this.view.children.filter((child): child is Text => child instanceof Text);
     this.headingText = texts[0]!;
     this.detailText = texts[1]!;
+    this.detailText.style.wordWrap = true;
+    this.detailText.style.wordWrapWidth = 340;
     this.refresh();
   }
 
