@@ -11,8 +11,10 @@ const PLAYER_SPEED = 72;
 // level bonuses are not integrated yet, so atk/def stay base-only for now.
 const PLAYER_MAX_HP = 70;
 const PLAYER_MAX_STAMINA = 100;
-const PLAYER_ATK = 3;
-const PLAYER_DEF = 0;
+export const PLAYER_BASE_ATK = 3;
+export const PLAYER_BASE_DEF = 0;
+const PLAYER_ATK = PLAYER_BASE_ATK;
+const PLAYER_DEF = PLAYER_BASE_DEF;
 const PLAYER_COLLIDER: Collider = {
   width: 10,
   height: 8,

@@ -80,7 +80,7 @@
 ## M5 — Inventori, interaksi, quest, dan narasi
 
 - [x] **M5.1** Implementasikan `Bag` tiga slot, stack maksimum dari data, penambahan parsial, penghapusan, dan tes tas penuh. _(Isi stack yang ada dulu lalu slot kosong; nilai kembali jumlah yang tersimpan sehingga pickup parsial bisa disisakan di dunia.)_
-- [ ] **M5.2** Implementasikan equipment weapon/armor pada slot khusus dan perhitungan stat pemain.
+- [x] **M5.2** Implementasikan equipment weapon/armor pada slot khusus dan perhitungan stat pemain. _(Slot khusus terpisah dari tas; stat akhir = base + bonus equipment disinkronkan ke komponen combatant pemain, starter set provisional terpasang di `WorldScene`.)_
 - [ ] **M5.3** Implementasikan pickup dunia; item yang gagal masuk tas tetap berada di dunia dan memberi umpan balik.
 - [ ] **M5.4** Implementasikan `InteractionSystem` untuk NPC, pintu, trigger, pickup, catatan, peti, dan campfire.
 - [ ] **M5.5** Implementasikan dialog/monolog, pilihan, efek flag, dan panel teks Bahasa Indonesia yang mendukung string dinamis.

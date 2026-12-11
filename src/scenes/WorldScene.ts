@@ -10,7 +10,8 @@ import type { Health } from '../ecs/components/Health';
 import type { PlayerControl } from '../ecs/components/PlayerControl';
 import type { Transform } from '../ecs/components/Transform';
 import { createEnemy } from '../entities/createEnemy';
-import { createPlayer } from '../entities/createPlayer';
+import { createPlayer, PLAYER_BASE_ATK, PLAYER_BASE_DEF } from '../entities/createPlayer';
+import { Equipment, syncPlayerCombatant } from '../game/Equipment';
 import { CollisionSystem } from '../systems/CollisionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { EnemyAISystem, getEngagedEnemyIds } from '../systems/EnemyAISystem';
@@ -101,6 +102,7 @@ export class WorldScene extends ScaffoldScene {
     statuses: this.statusEffectSystem,
   });
   private readonly weaponDef: AttackDef = this.resolveWeaponDef();
+  private readonly equipment = new Equipment();
   private readonly feedback = new CombatFeedbackView();
   private readonly sfx = new CombatSfx();
   private simTimeMs = 0;
@@ -125,6 +127,13 @@ export class WorldScene extends ScaffoldScene {
       width: 16,
       height: 24,
       footOffsetY: 22,
+    });
+    // Provisional starter set: every current equipment def starts equipped.
+    const equipmentDefs = new Map(this.content.equipmentList().map((def) => [def.id, def]));
+    for (const def of this.content.equipmentList()) this.equipment.equip(def);
+    syncPlayerCombatant(this.world, this.playerId, this.equipment, equipmentDefs, {
+      atk: PLAYER_BASE_ATK,
+      def: PLAYER_BASE_DEF,
     });
 
     this.areaManager = new AreaManager({
