@@ -1,12 +1,14 @@
-import { Container, Text } from 'pixi.js';
+import { Container } from 'pixi.js';
 import type { AreaDef, AttackDef, StatusEffectDef } from '../content/schema';
 import { loadContent } from '../content/loadContent';
 import type { Services } from '../core/Services';
+import type { Scene } from '../core/Scene';
 import { World } from '../ecs/World';
 import type { SpriteView } from '../ecs/components/SpriteView';
 import type { Collider } from '../ecs/components/Collider';
 import type { EnemyAi } from '../ecs/components/EnemyAi';
 import type { Health } from '../ecs/components/Health';
+import type { Stamina } from '../ecs/components/Stamina';
 import type { PlayerControl } from '../ecs/components/PlayerControl';
 import type { Transform } from '../ecs/components/Transform';
 import { createEnemy } from '../entities/createEnemy';
@@ -28,6 +30,10 @@ import { QuestSystem } from '../systems/QuestSystem';
 import type { Progression } from '../ecs/components/Progression';
 import { createPickup } from '../entities/createPickup';
 import { DialogScene } from './DialogScene';
+import { GameOverScene } from './GameOverScene';
+import { InventoryScene } from './InventoryScene';
+import { NoteReaderScene } from './NoteReaderScene';
+import type { OverlayScene } from './UiScene';
 import { PlayerControlSystem } from '../systems/PlayerControlSystem';
 import { RenderSyncSystem } from '../systems/RenderSyncSystem';
 import { StatusEffectSystem } from '../systems/StatusEffectSystem';
@@ -36,7 +42,11 @@ import { CookingSystem } from '../systems/CookingSystem';
 import { FoodSystem } from '../systems/FoodSystem';
 import { CameraSystem } from '../systems/CameraSystem';
 import { CombatFeedbackView } from '../ui/CombatFeedbackView';
-import { CombatSfx } from '../ui/CombatSfx';
+import { HudView } from '../ui/HudView';
+import { bagSlotHudModel, dodgeIndicatorModel, interactionPromptLabel } from '../ui/hudModel';
+import { REDUCED_SHAKE_FACTOR, screenShakeOffset } from '../ui/screenShake';
+import { bindingLabel } from '../input/keyLabels';
+import { trackForArea } from '../audio/AudioManager';
 import { createSeededRng } from '../utils/Rng';
 import type { BufferedPress } from '../input/InputBuffer';
 import type { InputAction } from '../input/bindings';
@@ -52,11 +62,21 @@ import { interpretWorldMap, type WorldMapData } from '../world/interpretWorldMap
 import { parseTiledMap } from '../world/parseTiledMap';
 import { TileCollisionGrid } from '../world/TileCollisionGrid';
 import { WorldView } from '../world/WorldView';
-import { ScaffoldScene } from './ScaffoldScene';
 
 const PREVIEW_SCALE = 1;
 const VIEWPORT_WIDTH = 480;
 const VIEWPORT_HEIGHT = 270;
+const SHAKE_DURATION_MS = 220;
+
+/** HUD prompt wording per interactable kind (mock copy: "E — Api Unggun"). */
+const PROMPT_TARGETS: Readonly<Record<string, string>> = {
+  npc: 'Bicara',
+  door: 'Pintu',
+  trigger: 'Periksa',
+  note: 'Baca catatan',
+  chest: 'Buka peti',
+  campfire: 'Api Unggun',
+};
 
 export type AreaMapLoader = (area: AreaDef) => Promise<WorldMapData>;
 
@@ -78,17 +98,8 @@ function buildCollisionGrid(map: WorldMapData): TileCollisionGrid {
   );
 }
 
-function addLabel(view: Container, text: string, x: number, y: number): Text {
-  const label = new Text({
-    text,
-    style: { fill: 0xc8c0b4, fontFamily: 'monospace', fontSize: 8 },
-  });
-  label.position.set(x, y);
-  view.addChild(label);
-  return label;
-}
-
-export class WorldScene extends ScaffoldScene {
+export class WorldScene implements Scene {
+  readonly view = new Container();
   readonly blocksUpdate = true;
   readonly blocksRender = true;
   private readonly world = new World();
@@ -101,7 +112,7 @@ export class WorldScene extends ScaffoldScene {
   private camera = new Camera(320, 192, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
   private readonly areaManager: AreaManager;
   private readonly fade: AreaFadeTransition;
-  private readonly content = loadContent();
+  readonly content = loadContent();
   private readonly combatSystem = new CombatSystem({
     rng: createSeededRng(1),
     variance: this.content.combat.damage.variance,
@@ -117,10 +128,10 @@ export class WorldScene extends ScaffoldScene {
     statuses: this.statusEffectSystem,
   });
   private readonly weaponDef: AttackDef = this.resolveWeaponDef();
-  private readonly equipment = new Equipment();
+  readonly equipment = new Equipment();
   private readonly feedback = new CombatFeedbackView();
-  private readonly sfx = new CombatSfx();
-  private readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
+  private readonly hud = new HudView();
+  readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
   private readonly pickupSystem = new PickupSystem();
   private readonly dropRng = createSeededRng(7);
   private readonly fullPickupNotified = new Set<number>();
@@ -135,7 +146,9 @@ export class WorldScene extends ScaffoldScene {
     hooks: {
       openDialog: (dialogId) => {
         this.dialogSystem.start(dialogId);
-        this.openDialog(new DialogScene(this.services, { dialog: this.dialogSystem }));
+        // The mock hides the interaction prompt while a dialog is open (FIX 6).
+        this.hud.hidePrompt();
+        this.openOverlay(new DialogScene(this.services, { dialog: this.dialogSystem }));
       },
       trigger: (event) => {
         const center = this.entityCenter(this.playerId);
@@ -159,24 +172,25 @@ export class WorldScene extends ScaffoldScene {
     cooking: this.cookingSystem,
     food: this.foodSystem,
   });
-  private readonly questLog = new QuestLog();
+  readonly questLog = new QuestLog();
   private readonly questSystem: QuestSystem;
   private readonly visitedAreas = new Set<string>();
+  private readonly disposers: Array<() => void> = [];
   private simTimeMs = 0;
   private playerDiedEmitted = false;
-  private deathLabel?: Text;
+  private shakeStartedAtMs = 0;
+  private shakeAmplitude = 0;
   private currentMap?: WorldMapData;
   private collisionGrid?: TileCollisionGrid;
   private worldView?: WorldView;
 
   constructor(
-    services: Services,
+    private readonly services: Services,
     private readonly openPause: () => void = () => {},
-    private readonly openDialog: (scene: DialogScene) => void = () => {},
+    private readonly openOverlay: (scene: OverlayScene) => void = () => {},
     private readonly returnToMenu: () => void = () => {},
     loadAreaMap: AreaMapLoader = fetchAreaMap,
   ) {
-    super(services, 'World — Placeholder', 'ESC: jeda  •  E: dialog  •  I: menu');
     this.fade = new AreaFadeTransition(this.view, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 200);
     this.playerId = createPlayer(this.world, 0, 0);
     this.world.add<SpriteView>(this.playerId, 'spriteView', {
@@ -229,10 +243,68 @@ export class WorldScene extends ScaffoldScene {
       transition: this.fade,
       onAreaChanged: (loaded, spawn) => this.applyArea(loaded, spawn.x, spawn.y),
     });
+    this.view.addChild(this.hud.view);
+    this.disposers.push(
+      services.bus.on('item:pickupFailed', () => {
+        this.hud.showToast('warning', 'Tas penuh! Buang item.', this.simTimeMs);
+      }),
+      services.bus.on('note:collected', () => {
+        this.hud.showToast('info', 'Catatan jurnal tersimpan.', this.simTimeMs);
+      }),
+    );
     void this.areaManager.enter('area_guild', 'start');
-    addLabel(this.view, 'PROTOTIPE — TILE/CHARACTER PLACEHOLDER', 8, 8);
-    this.deathLabel = addLabel(this.view, 'REGARA TUMBANG — tekan I untuk ke menu', 150, 120);
-    this.deathLabel.visible = false;
+  }
+
+  enter(): void {}
+
+  exit(): void {
+    for (const dispose of this.disposers.splice(0)) dispose();
+    this.view.destroy({ children: true });
+  }
+
+  render(): void {}
+
+  /** Starts a decaying shake; reduced-motion keeps a quarter of the amplitude. */
+  private startShake(amplitudePx: number): void {
+    const reduced = this.services.settings?.get().reduceScreenShake ?? false;
+    this.shakeStartedAtMs = this.simTimeMs;
+    this.shakeAmplitude = reduced ? amplitudePx * REDUCED_SHAKE_FACTOR : amplitudePx;
+  }
+
+  private syncHud(nowMs: number): void {
+    const health = this.world.get<Health>(this.playerId, 'health');
+    const stamina = this.world.get<Stamina>(this.playerId, 'stamina');
+    const control = this.world.get<PlayerControl>(this.playerId, 'playerControl');
+    const clock = this.services.clock;
+    const bagSlots = this.bag.slots.map((slot) =>
+      bagSlotHudModel(slot, slot ? this.content.item(slot.itemId).stackMax : 1),
+    );
+    const dodge = dodgeIndicatorModel(
+      nowMs,
+      control?.perfectDodgeReadyAtMs ?? 0,
+      this.content.combat.perfectDodge.cooldownMs,
+    );
+    const nearby = this.interactionSystem.findNearby(this.world, this.playerId);
+    let prompt: string | undefined;
+    if (nearby) {
+      const key = bindingLabel(this.services.input?.bindings.interact ?? []);
+      const target = nearby.interactable
+        ? (PROMPT_TARGETS[nearby.interactable.kind] ?? 'Periksa')
+        : 'Ambil';
+      prompt = interactionPromptLabel(key, target);
+    }
+    this.hud.update({
+      hp: health?.hp ?? 0,
+      maxHp: health?.maxHp ?? 0,
+      stamina: stamina?.value ?? 0,
+      maxStamina: stamina?.max ?? 0,
+      timeOfDayMs: clock.timeOfDayMs,
+      day: clock.day,
+      bagSlots,
+      dodge,
+      prompt,
+    });
+    this.hud.updateTimers(nowMs);
   }
 
   private applyArea(loaded: LoadedArea, spawnX: number, spawnY: number): void {
@@ -247,6 +319,8 @@ export class WorldScene extends ScaffoldScene {
     this.worldView.decorLayer.addChild(this.feedback.groundLayer);
     this.worldView.aboveLayer.addChild(this.feedback.popupLayer);
     this.view.addChild(this.worldView);
+    // HUD sits above the world; the transition fade sits above both.
+    this.view.addChild(this.hud.view);
     this.fade.bringToFront();
     this.currentMap = loaded.map;
     this.collisionGrid = buildCollisionGrid(loaded.map);
@@ -269,6 +343,7 @@ export class WorldScene extends ScaffoldScene {
     const firstEntry = !this.visitedAreas.has(loaded.areaId);
     this.visitedAreas.add(loaded.areaId);
     this.services.bus.emit('area:entered', { areaId: loaded.areaId, first: firstEntry });
+    this.services.audio?.playMusic(trackForArea(loaded.areaId));
     this.renderSync.sync(this.world, this.worldView.entityLayer);
   }
 
@@ -369,7 +444,7 @@ export class WorldScene extends ScaffoldScene {
     if (result.kind === 'lit') {
       this.services.bus.emit('campfire:lit', { areaId: result.areaId });
       popup('API MENYALA');
-      this.sfx.play('hit');
+      this.services.audio?.playSfx('hit');
       return;
     }
     // Menu actions, in a fixed placeholder priority order.
@@ -381,7 +456,7 @@ export class WorldScene extends ScaffoldScene {
     if (recipe && this.bag.countOf(recipe.input.itemId) >= recipe.input.qty) {
       if (this.campfireSystem.startCooking(recipe, this.bag, this.simTimeMs)) {
         popup('MEMASAK…');
-        this.sfx.play('swing');
+        this.services.audio?.playSfx('swing');
         return;
       }
     }
@@ -423,9 +498,17 @@ export class WorldScene extends ScaffoldScene {
     return transform ? { x: transform.x + 8, y: transform.y + 12 } : { x: 0, y: 0 };
   }
 
-  override update(dtSec = 1 / 60): void {
+  update(dtSec = 1 / 60): void {
     if (this.services.input?.wasPressed('pause')) this.openPause();
-    if (this.services.input?.wasPressed('bag')) this.returnToMenu();
+    if (this.services.input?.wasPressed('bag')) {
+      this.openOverlay(
+        new InventoryScene(this.services, {
+          bag: this.bag,
+          equipment: this.equipment,
+          content: this.content,
+        }),
+      );
+    }
     if (!this.worldView || !this.currentMap || !this.collisionGrid) return;
     this.simTimeMs += Number.isFinite(dtSec) && dtSec > 0 ? dtSec * 1000 : 1000 / 60;
     const nowMs = this.simTimeMs;
@@ -455,9 +538,9 @@ export class WorldScene extends ScaffoldScene {
           }
           const center = this.entityCenter(this.playerId);
           this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0xffe066);
-          this.sfx.play('parry');
+          this.services.audio?.playSfx('parry');
         } else if (result.startedAttack) {
-          this.sfx.play('swing');
+          this.services.audio?.playSfx('swing');
         }
       }
 
@@ -478,7 +561,8 @@ export class WorldScene extends ScaffoldScene {
           this.services.bus.emit('player:perfectDodge', { enemiesSlowed: result.enemiesSlowed });
           const center = this.entityCenter(this.playerId);
           this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0x66ccff);
-          this.sfx.play('perfectDodge');
+          this.services.audio?.playSfx('perfectDodge');
+          this.startShake(1.5);
         }
       }
 
@@ -492,8 +576,12 @@ export class WorldScene extends ScaffoldScene {
         const center = this.entityCenter(hit.targetId);
         this.feedback.spawnDamageNumber(center.x, center.y, hit.damage, nowMs);
         this.feedback.spawnHitFlash(center.x, center.y, nowMs);
-        if (hit.targetId === this.playerId) this.sfx.play('hurt');
-        else this.sfx.play('hit');
+        if (hit.targetId === this.playerId) {
+          this.services.audio?.playSfx('hurt');
+          this.startShake(3);
+        } else {
+          this.services.audio?.playSfx('hit');
+        }
         if (hit.killed && hit.targetId !== this.playerId) {
           const ai = this.world.get<EnemyAi>(hit.targetId, 'enemyAi');
           this.services.bus.emit('enemy:killed', {
@@ -539,7 +627,7 @@ export class WorldScene extends ScaffoldScene {
           }
         }
         this.feedback.spawnPopupText(center.x, center.y, `+${cookingDone.addedQty} MASAKAN`, nowMs);
-        this.sfx.play('perfectDodge');
+        this.services.audio?.playSfx('perfectDodge');
       }
 
       const overlappingPickups = this.pickupSystem.findOverlapping(this.world, this.playerId);
@@ -567,12 +655,20 @@ export class WorldScene extends ScaffoldScene {
           case 'note':
             if (result.collected) {
               this.services.bus.emit('note:collected', { noteId: result.noteId });
+              // Reader and dialog both take over the input, so the prompt hides.
+              this.hud.hidePrompt();
               const remaining = this.journal.remainingCount(this.content.notes());
               this.feedback.spawnPopupText(
                 center.x,
                 center.y,
                 result.noteId === 'note_cave_01' ? `CATATAN ${remaining} LAGI` : 'CATATAN',
                 nowMs,
+              );
+              this.openOverlay(
+                new NoteReaderScene(this.services, {
+                  journal: this.journal,
+                  notes: this.content.notes(),
+                }),
               );
             } else {
               this.feedback.spawnPopupText(center.x, center.y, 'TERKUNCI', nowMs);
@@ -590,7 +686,6 @@ export class WorldScene extends ScaffoldScene {
             }
             break;
           case 'none':
-            this.openDialog(new DialogScene(this.services));
             break;
           default:
             break;
@@ -603,17 +698,25 @@ export class WorldScene extends ScaffoldScene {
 
       const control = this.world.get<PlayerControl>(this.playerId, 'playerControl');
       const dead = control?.mode === 'dead';
-      if (this.deathLabel) this.deathLabel.visible = dead;
       if (dead && !this.playerDiedEmitted) {
         this.playerDiedEmitted = true;
         this.services.bus.emit('player:died', {});
+        this.openOverlay(
+          new GameOverScene(this.services, { onExitToMenu: this.returnToMenu }),
+        );
       }
     }
 
     this.cameraSystem.update(this.world, this.playerId, this.camera, dtSec);
+    const shake = screenShakeOffset(
+      nowMs,
+      this.shakeStartedAtMs,
+      SHAKE_DURATION_MS,
+      this.shakeAmplitude,
+    );
     this.worldView.position.set(
-      -this.camera.position.x * PREVIEW_SCALE,
-      -this.camera.position.y * PREVIEW_SCALE,
+      -this.camera.position.x * PREVIEW_SCALE + shake.x,
+      -this.camera.position.y * PREVIEW_SCALE + shake.y,
     );
     this.worldView.updateCulling(
       this.camera.position.x,
@@ -623,6 +726,7 @@ export class WorldScene extends ScaffoldScene {
     );
     this.renderSync.sync(this.world, this.worldView.entityLayer);
     this.feedback.sync(this.combatSystem.activeAttacks, nowMs, this.world);
+    this.syncHud(nowMs);
 
     if (!this.areaManager.isTransitioning) {
       const transform = this.world.get<Transform>(this.playerId, 'transform');

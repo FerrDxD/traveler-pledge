@@ -25,6 +25,15 @@ export class GameClock {
     return this.timeOfDay;
   }
 
+  get dayLengthMs(): number {
+    return this.dayLength;
+  }
+
+  /** 1-based in-game day counter used by the HUD clock. */
+  get day(): number {
+    return Math.floor(this.elapsed / this.dayLength) + 1;
+  }
+
   advance(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs < 0) {
       throw new RangeError('Game clock delta must be a finite non-negative number.');
