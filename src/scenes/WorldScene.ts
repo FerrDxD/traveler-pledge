@@ -47,6 +47,7 @@ import { bagSlotHudModel, dodgeIndicatorModel, interactionPromptLabel } from '..
 import { REDUCED_SHAKE_FACTOR, screenShakeOffset } from '../ui/screenShake';
 import { bindingLabel } from '../input/keyLabels';
 import { trackForArea } from '../audio/AudioManager';
+import type { GameSnapshot } from '../save/saveState';
 import { createSeededRng } from '../utils/Rng';
 import type { BufferedPress } from '../input/InputBuffer';
 import type { InputAction } from '../input/bindings';
@@ -183,6 +184,7 @@ export class WorldScene implements Scene {
   private currentMap?: WorldMapData;
   private collisionGrid?: TileCollisionGrid;
   private worldView?: WorldView;
+  private currentAreaId = '';
 
   constructor(
     private readonly services: Services,
@@ -257,6 +259,49 @@ export class WorldScene implements Scene {
 
   enter(): void {}
 
+  /**
+   * Current progress as a pure snapshot for the save layer. World lists
+   * (opened chests, defeated bosses, taken pickups) stay empty until the
+   * world-state restore lands; everything else is live state.
+   */
+  snapshot(): GameSnapshot {
+    const health = this.world.get<Health>(this.playerId, 'health');
+    const stamina = this.world.get<Stamina>(this.playerId, 'stamina');
+    const progression = this.world.get<Progression>(this.playerId, 'progression');
+    const transform = this.world.get<Transform>(this.playerId, 'transform');
+    const campfires = this.flags
+      .snapshot()
+      .filter((flag) => flag.startsWith('campfire_lit:'))
+      .map((flag) => flag.slice('campfire_lit:'.length));
+
+    return {
+      areaId: this.currentAreaId,
+      x: transform?.x ?? 0,
+      y: transform?.y ?? 0,
+      hp: health?.hp ?? 0,
+      stamina: stamina?.value ?? 0,
+      level: progression?.level ?? 1,
+      xp: progression?.xp ?? 0,
+      weaponId: this.equipment.equippedId('weapon'),
+      armorId: this.equipment.equippedId('armor'),
+      bagSlots: this.bag.slots,
+      journal: this.journal.collectedIds(),
+      flags: this.flags.snapshot(),
+      quests: this.questLog.entriesList().map((entry) => ({
+        defId: entry.defId,
+        completed: entry.completed,
+        progress: entry.objectives.map((objective) => objective.progress),
+      })),
+      openedChests: [],
+      defeatedBosses: [],
+      takenPickups: [],
+      litCampfires: campfires,
+      day: this.services.clock.day,
+      timeOfDayMs: this.services.clock.timeOfDayMs,
+      playTimeSec: Math.round(this.simTimeMs / 1000),
+    };
+  }
+
   exit(): void {
     for (const dispose of this.disposers.splice(0)) dispose();
     this.view.destroy({ children: true });
@@ -319,6 +364,7 @@ export class WorldScene implements Scene {
     this.worldView.decorLayer.addChild(this.feedback.groundLayer);
     this.worldView.aboveLayer.addChild(this.feedback.popupLayer);
     this.view.addChild(this.worldView);
+    this.currentAreaId = loaded.areaId;
     // HUD sits above the world; the transition fade sits above both.
     this.view.addChild(this.hud.view);
     this.fade.bringToFront();

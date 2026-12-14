@@ -15,4 +15,7 @@ export interface GameEvents {
   'campfire:lit': { areaId: string };
   'food:cooked': { itemId: string };
   'save:written': { slot: number };
+  'save:deleted': { slot: number };
+  'save:failed': { slot: number; reason: string };
+  'save:loaded': { slot: number };
 }

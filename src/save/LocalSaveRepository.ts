@@ -26,7 +26,8 @@ function assertSlot(slot: number): void {
   }
 }
 
-function summarize(data: SaveData, slot: number): SaveSummary {
+/** Builds the UI summary for a stored save; shared with `SaveService`. */
+export function summarizeSave(data: SaveData, slot: number): SaveSummary {
   return {
     slot,
     savedAt: data.meta.savedAt,
@@ -34,6 +35,10 @@ function summarize(data: SaveData, slot: number): SaveSummary {
     level: data.player.level,
     playTimeSec: data.meta.playTimeSec,
   };
+}
+
+function summarize(data: SaveData, slot: number): SaveSummary {
+  return summarizeSave(data, slot);
 }
 
 /** Parses stored text into a validated save; both failure modes throw. */

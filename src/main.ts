@@ -14,6 +14,11 @@ import {
   SettingsStore,
   createBrowserSettingsStorage,
 } from './save/SettingsStore';
+import { resolveSaveStorage } from './save/KeyValueStore';
+import { LocalSaveRepository } from './save/LocalSaveRepository';
+import { SaveService } from './save/SaveService';
+import { buildSaveData } from './save/saveState';
+import { SaveSlotsScene } from './scenes/SaveSlotsScene';
 import { BootScene } from './scenes/BootScene';
 import { InventoryScene } from './scenes/InventoryScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -27,6 +32,8 @@ import './style.css';
 const INTERNAL_WIDTH = 480;
 const INTERNAL_HEIGHT = 270;
 const DAY_LENGTH_MS = 24 * 60 * 60 * 1000;
+/** Build stamp written into save metadata so a newer/older save is identifiable. */
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
 
 async function startGame(): Promise<void> {
   const mount = document.querySelector<HTMLElement>('#game');
@@ -69,10 +76,23 @@ async function startGame(): Promise<void> {
   audio.setMusicVolume(settings.get().musicVolume);
   audio.setSfxVolume(settings.get().sfxVolume);
 
+  // One event bus for services, save flows, and the world.
+  const bus = new EventBus<GameEvents>();
+
+  // Save/load: local repository through the single `SaveService` door.
+  const { store: saveStore, kind: saveStorageKind } = resolveSaveStorage();
+  if (saveStorageKind === 'memory') {
+    console.warn('Browser storage unavailable; saves will not persist this session.');
+  }
+  const saves = new SaveService({
+    repository: new LocalSaveRepository(saveStore),
+    bus,
+  });
+
   const input = new InputManager(settings.get().bindings);
   const inputBuffer = new InputBuffer();
   const services = {
-    bus: new EventBus<GameEvents>(),
+    bus,
     clock: new GameClock({ startTimeMs: 21 * 60 * 60 * 1000, dayLengthMs: DAY_LENGTH_MS }),
     input,
     inputBuffer,
@@ -131,6 +151,19 @@ async function startGame(): Promise<void> {
       onQuestLog: () =>
         pushOverlay(new QuestLogScene(services, { questLog: world.questLog, content: world.content })),
       onSettings: () => pushOverlay(makeSettings()),
+      onSaveLoad: () => {
+        const panel = new SaveSlotsScene(services, {
+          save: saves,
+          buildSave: () =>
+            buildSaveData(world.snapshot(), {
+              savedAt: new Date().toISOString(),
+              build: APP_VERSION,
+            }),
+        });
+        panel.onCloseRequest = () => void game.sceneManager.pop();
+        void game.sceneManager.push(panel);
+      },
+      saveLoadEnabled: true,
       onExitToMenu: () => void game.sceneManager.replace(makeMenu()),
     });
 

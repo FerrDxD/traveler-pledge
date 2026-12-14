@@ -9,6 +9,10 @@ export interface PauseSceneOptions {
   onBag?: () => void;
   onQuestLog?: () => void;
   onSettings?: () => void;
+  /** Opens the S-09 save/load panel for the running world. */
+  onSaveLoad?: () => void;
+  /** Whether the world can produce a save payload; the row stays disabled otherwise. */
+  saveLoadEnabled?: boolean;
   onExitToMenu?: () => void;
 }
 
@@ -57,9 +61,9 @@ export class PauseScene extends UiScene {
       activate: () => options.onQuestLog?.(),
     });
     this.menu.add({
-      label: '⊘ Simpan — M7',
-      disabled: true,
-      activate: () => {},
+      label: options.saveLoadEnabled === false ? '⊘ Simpan — belum ada game' : 'Simpan / Muat',
+      disabled: options.saveLoadEnabled === false,
+      activate: () => options.onSaveLoad?.(),
     });
     this.menu.add({
       label: 'Pengaturan',
