@@ -94,15 +94,15 @@
 
 ## M6 — UI, HUD, audio, dan aksesibilitas
 
-- [ ] **M6.1** Bangun HUD HP, stamina, cooldown dodge sempurna, jam, dan tiga slot tas.
-- [ ] **M6.2** Bangun panel tas, quest log, menu jeda, pengaturan, dan dialog dengan grid/padding/tipografi konsisten.
-- [ ] **M6.3** Uji font, ukuran teks, tata letak HUD/panel, dan perilaku letterbox pada resolusi internal serta skala browser sasaran.
-- [ ] **M6.4** Pastikan status tidak dibedakan lewat warna saja; sertakan bentuk, ikon, teks, atau animasi pendukung.
-- [ ] **M6.5** Implementasikan remapping kontrol dan simpan pengaturan terpisah dari save permainan.
-- [ ] **M6.6** Implementasikan opsi mengurangi screen shake dan pastikan efek tidak menutupi telegraph/posisi.
-- [ ] **M6.7** Integrasikan audio manager; mulai playback setelah interaksi pengguna pertama dan sediakan volume musik/SFX.
-- [ ] **M6.8** Integrasikan target 3–4 track musik area dan SFX inti bersama kolaborator; dokumentasikan atribusi/lisensi.
-- [ ] **M6.9** Validasi keterbacaan kontras, ikon, teks, pilihan dialog, dan indikator pada area manusia, iblis, dan gua.
+- [x] **M6.1** Bangun HUD HP, stamina, cooldown dodge sempurna, jam, dan tiga slot tas. _(`HudView` menempel di atas dunia dan disegarkan tiap frame dari `hudModel`; HP/stamina memakai kolom label tetap supaya dua baris rata tanpa mengukur teks saat runtime.)_
+- [x] **M6.2** Bangun panel tas, quest log, menu jeda, pengaturan, dan dialog dengan grid/padding/tipografi konsisten. _(Satu set primitif di `src/ui/primitives.ts` dipakai semua panel; overlay memakai `blocksRender = false` supaya dunia tetap terlihat di belakang dim overlay.)_
+- [x] **M6.3** Uji font, ukuran teks, tata letak HUD/panel, dan perilaku letterbox pada resolusi internal serta skala browser sasaran. _(Diverifikasi di browser pada 480×270 dan skala integer 2×/3×; ukuran canvas selalu kelipatan buffer internal. Font `Press Start 2P`/`VT323` masih placeholder dengan lisensi belum terverifikasi (A-02) — lihat `docs/implement/M6-validation.md`.)_
+- [x] **M6.4** Pastikan status tidak dibedakan lewat warna saja; sertakan bentuk, ikon, teks, atau animasi pendukung. _(`KRITIS`/`KURANG`/`HABIS`, `DODGE SIAP`/`BARU TERPAKAI`, `⊘`/`◇`/`◆`/`✓` pada quest row, `✓`/`—` pada toggle, `⚠`/`i` pada toast — masing-masing punya glyph dan teks, bukan hanya warna.)_
+- [x] **M6.5** Implementasikan remapping kontrol dan simpan pengaturan terpisah dari save permainan. _(`atp:settings` versi 1 terpisah dari `atp:save:<slot>`; binding dimuat sebelum input dibuat, konflik ditolak dan seluruh binding jatuh ke default bila tersimpan bentrok.)_
+- [x] **M6.6** Implementasikan opsi mengurangi screen shake dan pastikan efek tidak menutupi telegraph/posisi. _(Shake deterministik dari `screenShakeOffset`, hanya offset piksel `WorldView` sehingga HUD/panel/telegraph tidak bergeser; mode kurangi menyisakan 25% amplitudo, bukan nol.)_
+- [x] **M6.7** Integrasikan audio manager; mulai playback setelah interaksi pengguna pertama dan sediakan volume musik/SFX. _(Satu `AudioManager` unlock oleh listener `pointerdown`/`keydown` sekali pakai, volume musik/SFX tersimpan di pengaturan; tanpa gesture tidak ada `AudioContext` dibuat.)_
+- [x] **M6.8** Integrasikan target 3–4 track musik area dan SFX inti bersama kolaborator; dokumentasikan atribusi/lisensi. _(4 motif area guild/forest/demon/cave via `trackForArea` + 9 SFX, **sintetis di kode** sebagai placeholder sehingga tidak ada aset pihak ketiga; motif diganti satu-per-satu saat track komposisi tiba — lisensi/atribusi dicatat di `CREDITS.md`.)_
+- [x] **M6.9** Validasi keterbacaan kontras, ikon, teks, pilihan dialog, dan indikator pada area manusia, iblis, dan gua. _(Rasio kontras dihitung dari luminance tiap token terhadap latar manusia/iblis/gua: teks 4.97–16.77, semua di atas ambang AA; detail di `docs/implement/M6-validation.md`.)_
 
 **Selesai bila:** UI inti tersedia, opsi aksesibilitas berjalan, dan informasi gameplay penting tetap terbaca tanpa mengandalkan satu indra/warna.
 

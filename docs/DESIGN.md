@@ -7,6 +7,8 @@
 
 Dokumen ini menerjemahkan kebutuhan produk dan batasan teknis menjadi arahan visual yang bisa dipakai untuk membuat sprite, tileset, UI, efek, dan audio. PRD menentukan pengalaman dan fitur; `ARCHITECT.md` menentukan batasan implementasi. Dokumen ini tidak menetapkan detail cerita atau angka gameplay baru.
 
+Untuk UI, sumber visualnya adalah mock WP-02 artefak desain: `design-wp02/gen.py` (spesifikasi) dan `design-wp02/png-wp04/` (12 layar pada resolusi internal 480×270); iterasi lebih lama di `design-wp02/png/` tidak dipakai. Folder itu **tidak dilacak git** (artefak kerja lokal), jadi spesifikasi yang mengikat di dalam repo adalah `src/ui/tokens.ts` (token/ukuran) dan `docs/implement/M6-validation.md` (catatan tata letak, kontras, dan pemeriksaan browser). Bila mock-nya tidak tersedia, pakai dua berkas itu sebagai acuan.
+
 Jika ada perbedaan, ikuti PRD untuk kebutuhan produk dan `ARCHITECT.md` untuk keputusan teknis. Nilai yang belum disepakati ditandai sebagai **perlu diputuskan** atau **nilai awal**, bukan keputusan final.
 
 ## 2. Arah Kreatif
@@ -87,6 +89,8 @@ Tampilkan informasi yang dibutuhkan selama eksplorasi/combat:
 
 Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukuran HUD, posisi final, dan warna status perlu diputuskan lewat prototipe pada resolusi internal.
 
+**Status M6:** tata letak HUD/panel mengikuti mock UI `design-wp02/png-wp04/` (12 layar, 480×270 internal) dan token di `src/ui/tokens.ts`. HP/stamina memakai kolom label tetap supaya dua baris rata; chip jam menampilkan glyph fase + `Malam · Hari 1 · 21:00`; indikator dodge menulis `DODGE SIAP` / `BARU TERPAKAI` / `DODGE <n>s`; tiga slot tas 36px dengan badge qty/maks yang memakai warna aksen + angka. Detail pemeriksaan di `docs/implement/M6-validation.md`.
+
 ### Dialog dan panel
 
 - Dialog menampilkan nama pembicara, teks dengan efek mengetik, potret opsional, dan pilihan jawaban bila tersedia.
@@ -104,7 +108,9 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 ## 7. Tipografi, Ikon, dan Palet
 
 - **Tipografi:** font piksel yang terbaca adalah arahan PRD; nama font, ukuran, dan lisensi **belum diputuskan**. Uji keterbacaan pada resolusi internal dan ukuran tampilan browser yang umum.
+  - **Status M6:** mock menamai *Press Start 2P* (display 16) dan *VT323* (body 14/meta 12/micro 10). **Kedua font belum di-bundle dan lisensinya belum diverifikasi (A-02)** — `src/ui/tokens.ts` hanya menamai keluarga tersebut dengan fallback monospace, dan tidak ada klaim lisensi sampai dicatat di `CREDITS.md`.
 - **Palet:** palet terbatas 16–32 warna merupakan acuan PRD, bukan daftar warna final. Bangun swatch terpisah untuk dunia manusia, dunia iblis, gua, UI, dan status gameplay setelah validasi visual.
+  - **Status M6:** palet UI saja yang dikunci dari mock (canvas, surface, fg, metadata, on-accent/on-danger, accent, danger, border muted, world/world-alt/world-deep; radius sudut 0). Palet bioma tetap provisional dan tidak boleh diambil dari token UI ini.
 - **Ikon:** bentuk sederhana dan konsisten; ikon slot harus terbaca pada ukuran kecil. Jangan mengandalkan warna saja untuk menyampaikan jenis item/status.
 - Catat sumber dan lisensi aset pihak ketiga di `CREDITS.md`. Aset gratis hanya placeholder prototipe, kecuali lisensi dan atribusinya sudah dipastikan.
 
@@ -140,10 +146,10 @@ Kontras warna dan ukuran minimum spesifik belum ditetapkan dalam PRD/arsitektur;
 1. Palet final dan aturan ramp warna tiap bioma.
 2. Font pixel, ukuran teks UI, dan lisensi.
 3. Ukuran sprite final Regara, NPC, musuh, serta jumlah frame animasi aksi selain acuan jalan/serang.
-4. Tata letak HUD dan panel pada resolusi 480×270 serta perilaku letterbox.
-5. Bentuk/warna telegraph dan efek combat setelah diuji dengan latar tiap area.
+4. Tata letak HUD dan panel pada resolusi 480×270 serta perilaku letterbox. _(M6: tata letak HUD/panel mengikuti mock, telah diverifikasi di browser pada 480×270 dan skala integer; tetap ditinjau ulang setelah font final masuk.)_
+5. Bentuk/warna telegraph dan efek combat setelah diuji dengan latar tiap area. _(M6: telegraph memakai outline gelap + putih dan tetap terbaca saat shake aktif/terkurangi.)_
 6. Skema penamaan, format ekspor atlas, dan pipeline Aseprite yang disepakati kolaborator.
-7. Kriteria keterbacaan/kontras praktis pada browser dan skala integer yang tersedia.
+7. Kriteria keterbacaan/kontras praktis pada browser dan skala integer yang tersedia. _(M6: rasio kontras token UI dihitung terhadap latar manusia/iblis/gua dan seluruh pasangan teks di atas ambang AA; ambang final tetap perlu playtest.)_
 
 Keputusan ini tidak menghalangi prototipe Fase 0; gunakan aset placeholder sementara dan ganti setelah pipeline visual disepakati.
 

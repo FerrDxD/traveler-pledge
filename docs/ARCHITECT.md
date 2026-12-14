@@ -704,6 +704,19 @@ export const manifest = {
 
 Bundle `boot` dan `core` dimuat di `BootScene`. Bundle `area:*` dimuat saat memasuki area dan dibongkar saat meninggalkannya.
 
+### 9.6 Lapisan UI, HUD, dan Panel (M6)
+
+UI adalah lapisan presentasi murni: tidak ada logika game di dalamnya. Token, ukuran, dan metrik bersama ada di `src/ui/tokens.ts`; komponen bersama di `src/ui/primitives.ts`.
+
+- **Token:** canvas `#0B0F0D`, surface `#101A16`, fg `#E6F2EA`, metadata `#9CB5A6`, on-accent/on-danger `#101A16`, accent `#F2C14E`, danger `#E2654F`, border muted `#6B8577`, world `#1D2D24`, world-alt `#2A4234`, world-deep `#141F19`. Radius sudut 0 di semua tempat. Tipografi: display 16, body 14, meta 12, micro 10 (nama keluarga font masih placeholder A-02, lihat `CREDITS.md`).
+- **HUD** (`src/ui/HudView.ts`) adalah turunan `Container` yang dipasang di atas `WorldView` dan di-refresh setiap frame dari `WorldScene`. Nilai tampilannya dihitung oleh `src/ui/hudModel.ts` (murni, teruji tanpa PixiJS), jadi HUD bisa diuji headless. Posisi: dua bar vital kiri-atas, chip jam kanan-atas, tiga slot tas kiri-bawah, indikator dodge kanan-bawah, prompt interaksi di tengah-bawah, toast di tengah.
+- **Overlay** memakai `src/scenes/UiScene.ts`: `blocksRender = false` + dim overlay agar dunia tetap terlihat di belakang panel; pemanggil memasang `onCloseRequest` untuk menutup panel.
+- **Teks HUD yang bergantung status** selalu memakai kata + glyph selain warna (mis. `KRITIS`, `KURANG`, `HABIS`, `DODGE SIAP`, `BARU TERPAKAI`, `⊘`/`◇`/`◆`/`✓`, `⚠`/`i`), sesuai `DESIGN.md` §9.
+- **Screen shake** (`src/ui/screenShake.ts`) adalah fungsi murni berdasarkan waktu simulasi dan hanya diterapkan sebagai offset piksel `WorldView`; HUD, panel, dan telegraph tidak ikut bergerak. Mode "kurangi guncangan" menyisakan `REDUCED_SHAKE_FACTOR` = 0.25 dari amplitudo, bukan 0.
+- **Prompt interaksi** memetakan jenis interactable ke label Indonesia (`Bicara`, `Pintu`, `Periksa`, `Baca catatan`, `Buka peti`, `Api Unggun`, `Ambil`) dan kasus terkunci memakai `⊘ Pintu terkunci — butuh kunci`.
+- **Boss HP bar** tersedia sebagai komponen HUD (`bossHudModel`) tetapi belum dipasang karena konten boss MVP belum ada; pasang `HudModel.boss` saat boss mini masuk (M8.2).
+- **Simpan/Muat** sengaja tidak ditampilkan sebagai aksi aktif di M6: baris pause/inventory diberi label eksplisit (`⊘ Simpan — M7`) hingga M7 selesai.
+
 ## 10. Input
 
 ### 10.1 Aksi dan Tombol Default
@@ -713,12 +726,14 @@ Bundle `boot` dan `core` dimuat di `BootScene`. Bundle `area:*` dimuat saat mema
 | `move_*` | WASD / panah | 4 arah |
 | `attack` | J (atau Z) | Sekaligus **parry** bila waktunya tepat |
 | `dash` | K (atau Space) | Sekaligus **dodge** bila waktunya tepat |
-| `interact` | E | NPC, catatan, api unggun, pintu |
+| `interact` | E / Enter | NPC, catatan, api unggun, pintu; Enter agar menu bisa dinavigasi penuh dengan keyboard |
 | `use_item` | 1, 2, 3 | Pakai item di slot tas |
 | `bag` | I / Tab | Buka tas |
 | `pause` | Esc | Menu jeda |
 
 Semua tombol bisa dipetakan ulang lewat pengaturan (disimpan di data pengaturan, bukan di save permainan). Gamepad opsional lewat Gamepad API dengan pemetaan aksi yang sama.
+
+Remapping memakai capture mentah (`KeyboardInputAdapter.captureNextKey()`): tombol yang ditangkap tidak ikut memicu aksi game, dan setiap `KeyboardEvent.code` bisa dipetakan (termasuk tombol yang belum ter-binding). Bentrokan ditolak di lapisan pengaturan, bukan ditimpa diam-diam.
 
 ### 10.2 Input Buffer dan Timestamp
 
@@ -1389,7 +1404,30 @@ export interface SaveRepository {
 
 - Implementasi MVP: `LocalSaveRepository` memakai `idb-keyval` (kunci `atp:save:<slot>`), dengan cadangan `localStorage` bila IndexedDB gagal.
 - Jumlah slot: 3 (sesuai PRD).
-- Pengaturan (volume, remap tombol) disimpan terpisah di kunci `atp:settings`.
+- Pengaturan (volume, remap tombol) disimpan terpisah di kunci `atp:settings` — detail di bawah.
+
+#### Pengaturan pemain (`atp:settings`, M6)
+
+`src/save/SettingsStore.ts` (M6, berjalan sebelum save/load M7):
+
+```ts
+// bentuk umum
+export interface Settings {
+  version: 1;
+  musicVolume: number;      // 0–100, di-clamp saat dibaca/ditulis
+  sfxVolume: number;
+  reduceScreenShake: boolean;
+  bindings: Readonly<Record<InputAction, readonly string[]>>;
+}
+```
+
+Aturan kontrak:
+
+- Kunci `atp:settings` **tidak** berada di namespace `atp:save:<slot>`, sehingga menghapus save tidak menghapus preferensi pemain.
+- Setiap pembacaan disanitasi: nilai di-clamp, kode tombol dinormalkan, dan binding yang bentrok dengan aksi lain **mengembalikan seluruh binding ke default** (lebih aman daripada membiarkan dua aksi berbagi satu tombol).
+- Storage yang korup atau tidak bisa dibaca hanya jatuh ke default; boot tidak gagal karena pengaturan rusak.
+- `InputManager` dibangun dari binding tersimpan sebelum frame pertama, sehingga remap langsung berlaku tanpa restart.
+- Audio manager memakai volume tersimpan; playback tetap menunggu gesture pengguna pertama (kebijakan autoplay browser).
 
 ### 14.3 Migrasi
 
@@ -1561,6 +1599,11 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 | Resep memasak | Daging mentah menjadi matang, hanya di area safe dengan api menyala |
 | `ContentRepository` | Skema valid, referensi hilang terdeteksi |
 | Save | Validasi, migrasi berurutan, save versi lebih baru ditolak, ekspor/impor |
+| `hudModel` | Label HP/stamina (`KRITIS`/`KURANG`/`HABIS`), format jam & fase, status indikator dodge, model slot tas, peringatan boss, prompt interaksi |
+| `screenShakeOffset` | Nol sebelum/sesudah jendela shake, deterministik terhadap waktu simulasi, kemerosotan, dan faktor mode kurangi |
+| `SettingsStore` | Kunci `atp:settings` terpisah dari save, clamp volume, tolak remap bentrok, jatuh ke default bila storage korup/bentrok, reset |
+| `AudioManager` | Satu track per area, tanpa `AudioContext` sebelum gesture, track yang diinginkan mulai saat unlock, aman bila audio tidak tersedia |
+| `KeyboardInputAdapter` | Capture tombol mentah untuk remap tanpa memicu aksi game |
 
 Contoh:
 
