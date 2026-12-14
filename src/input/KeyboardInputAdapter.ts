@@ -7,15 +7,37 @@ interface QueuedKeyEvent {
   readonly down: boolean;
 }
 
-export class KeyboardInputAdapter {
+/**
+ * Hands the next raw key code to a UI flow (settings remapping). While a
+ * capture is pending, bound-key handling is suspended so the new key cannot
+ * also trigger a game action.
+ */
+export interface KeyCapture {
+  captureNextKey(): Promise<string>;
+  cancelKeyCapture(): void;
+}
+
+export class KeyboardInputAdapter implements KeyCapture {
   private readonly queue: QueuedKeyEvent[] = [];
+  private captured: ((code: string) => void) | undefined;
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (this.captured) {
+      event.preventDefault();
+      const resolve = this.captured;
+      this.captured = undefined;
+      resolve(event.code);
+      return;
+    }
     if (this.inputManager.hasBinding(event.code)) {
       event.preventDefault();
       this.queue.push({ code: event.code, down: true });
     }
   };
   private readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (this.captured) {
+      event.preventDefault();
+      return;
+    }
     if (this.inputManager.hasBinding(event.code)) {
       event.preventDefault();
       this.queue.push({ code: event.code, down: false });
@@ -36,8 +58,7 @@ export class KeyboardInputAdapter {
     target.addEventListener('blur', this.onBlur);
   }
 
-  applyQueuedEvents(simulationTimeMs = this.getSimulationTimeMs()): void {
-    const simTimeMs = simulationTimeMs;
+  applyQueuedEvents(simulationTimeMs = this.getSimulationTimeMs()): void {    const simTimeMs = simulationTimeMs;
     const queue = this.queue.splice(0);
     for (const event of queue) {
       if (event.code === '*') {
@@ -53,6 +74,17 @@ export class KeyboardInputAdapter {
         this.inputManager.release(event.code);
       }
     }
+  }
+
+  captureNextKey(): Promise<string> {
+    this.cancelKeyCapture();
+    return new Promise<string>((resolve) => {
+      this.captured = resolve;
+    });
+  }
+
+  cancelKeyCapture(): void {
+    this.captured = undefined;
   }
 
   destroy(): void {

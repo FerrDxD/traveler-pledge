@@ -1,4 +1,9 @@
-import { actionForKey, DEFAULT_BINDINGS, type InputAction } from './bindings';
+import {
+  actionForKey,
+  DEFAULT_BINDINGS,
+  INPUT_ACTIONS,
+  type InputAction,
+} from './bindings';
 
 export class InputManager {
   private currentBindings: Record<InputAction, string[]> = Object.fromEntries(
@@ -8,12 +13,42 @@ export class InputManager {
   private readonly pressed = new Set<InputAction>();
   private readonly released = new Set<InputAction>();
 
+  constructor(initialBindings?: Partial<Record<InputAction, readonly string[]>>) {
+    if (initialBindings) this.replaceBindings(initialBindings);
+  }
+
   get bindings(): Readonly<Record<InputAction, readonly string[]>> {
     return this.currentBindings;
   }
 
   hasBinding(code: string): boolean {
     return actionForKey(this.currentBindings, code) !== undefined;
+  }
+
+  /**
+   * Applies a full binding set (for example persisted settings). Missing or
+   * invalid entries fall back to their defaults; conflicting keys are rejected
+   * before any action changes so controls can never become unusable.
+   */
+  replaceBindings(bindings: Partial<Record<InputAction, readonly string[]>>): void {
+    const next = {} as Record<InputAction, string[]>;
+    const seen = new Map<string, InputAction>();
+    for (const action of INPUT_ACTIONS) {
+      const provided = bindings[action];
+      const normalized =
+        provided && provided.length > 0
+          ? [...new Set(provided.filter((code) => code.length > 0))]
+          : [...DEFAULT_BINDINGS[action]];
+      if (normalized.length === 0) throw new Error(`Action ${action} needs at least one key.`);
+      for (const code of normalized) {
+        const owner = seen.get(code);
+        if (owner)
+          throw new Error(`Key ${code} is already bound to another action (${owner}).`);
+        seen.set(code, action);
+      }
+      next[action] = normalized;
+    }
+    this.currentBindings = next;
   }
 
   isCodeDown(code: string): boolean {

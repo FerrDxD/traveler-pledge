@@ -22,7 +22,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<InputAction, readonly string[]>> 
   move_right: ['KeyD', 'ArrowRight'],
   attack: ['KeyJ', 'KeyZ'],
   dash: ['KeyK', 'Space'],
-  interact: ['KeyE'],
+  interact: ['KeyE', 'Enter', 'NumpadEnter'],
   use_item_1: ['Digit1'],
   use_item_2: ['Digit2'],
   use_item_3: ['Digit3'],
