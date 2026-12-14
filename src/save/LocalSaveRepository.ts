@@ -1,5 +1,9 @@
-import { parseSaveData, type SaveData } from './schema';
-import { parseSaveText, safeParseSaveText } from './saveTransfer';
+import { parseSaveData, SaveValidationError, type SaveData } from './schema';
+import { safeParseSaveText } from './saveTransfer';
+import {
+  createMigrator,
+  type Migrate,
+} from './migrations';
 import type { KeyValueStore } from './KeyValueStore';
 import type { SaveRepository, SaveSummary } from './SaveRepository';
 
@@ -33,21 +37,6 @@ export function summarizeSave(data: SaveData, slot: number): SaveSummary {
   };
 }
 
-function summarize(data: SaveData, slot: number): SaveSummary {
-  return summarizeSave(data, slot);
-}
-
-/** Parses stored text into a validated save; both failure modes throw. */
-function parseStored(raw: string): SaveData {
-  return parseSaveText(raw);
-}
-
-/** Non-throwing twin of `parseStored` for summary listings. */
-function tryParseStored(raw: string): SaveData | null {
-  const parsed = safeParseSaveText(raw);
-  return parsed.ok ? parsed.data : null;
-}
-
 /**
  * Local implementation of `SaveRepository`: three slots under
  * `atp:save:<slot>`, stored through a `KeyValueStore` (IndexedDB with a
@@ -56,8 +45,50 @@ function tryParseStored(raw: string): SaveData | null {
  * Reads never partially apply: invalid payloads throw instead of being
  * repaired, so a corrupt save cannot be mistaken for progress.
  */
+export interface LocalSaveRepositoryOptions {
+  /** Overrides the shipped migration chain (used by tests and future builds). */
+  migrator?: Migrate;
+}
+
 export class LocalSaveRepository implements SaveRepository {
-  constructor(private readonly store: KeyValueStore) {}
+  private readonly migrate: Migrate;
+
+  constructor(
+    private readonly store: KeyValueStore,
+    options: LocalSaveRepositoryOptions = {},
+  ) {
+    this.migrate = options.migrator ?? createMigrator();
+  }
+
+  /** Parses stored text through the version chain; both failure modes throw. */
+  private parseStored(raw: string): SaveData {
+    const parsed = safeParseSaveText(raw);
+    if (parsed.ok) return parsed.data;
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      throw new SaveValidationError('Invalid JSON.', '');
+    }
+    return this.migrate(json);
+  }
+
+  /** Non-throwing twin for summary listings: unusable payloads read as empty. */
+  private tryParseStored(raw: string): SaveData | null {
+    const parsed = safeParseSaveText(raw);
+    if (parsed.ok) return parsed.data;
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    try {
+      return this.migrate(json);
+    } catch {
+      return null;
+    }
+  }
 
   async list(): Promise<(SaveSummary | null)[]> {
     const results: (SaveSummary | null)[] = [];
@@ -71,15 +102,15 @@ export class LocalSaveRepository implements SaveRepository {
     assertSlot(slot);
     const raw = await this.store.get(saveSlotKey(slot));
     if (raw === null) return null;
-    return parseStored(raw);
+    return this.parseStored(raw);
   }
 
   async readSummary(slot: number): Promise<SaveSummary | null> {
     assertSlot(slot);
     const raw = await this.store.get(saveSlotKey(slot));
     if (raw === null) return null;
-    const parsed = tryParseStored(raw);
-    return parsed === null ? null : summarize(parsed, slot);
+    const parsed = this.tryParseStored(raw);
+    return parsed === null ? null : summarizeSave(parsed, slot);
   }
 
   async write(slot: number, data: SaveData): Promise<void> {
@@ -104,7 +135,9 @@ export class LocalSaveRepository implements SaveRepository {
     assertSlot(slot);
     let parsed: SaveData;
     try {
-      parsed = parseSaveData(JSON.parse(json));
+      // Import runs the same chain as loading: migrate older versions,
+      // reject newer ones, and never accept broken payloads.
+      parsed = this.parseStored(json);
     } catch (error) {
       // Invalid JSON and invalid saves must read the same way to a player.
       throw new SaveSlotError(
