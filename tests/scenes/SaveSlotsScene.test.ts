@@ -142,6 +142,28 @@ describe('save/load panels', () => {
     expect(texts(enabled.view)).toContain('Simpan / Muat');
   });
 
+  it('shows which slot autosave will overwrite and reports a used slot', async () => {
+    const services = newServices();
+    const saves = new SaveService({
+      repository: new LocalSaveRepository(inMemoryStore()),
+      bus: services.bus,
+    });
+    const used: number[] = [];
+    const scene = new SaveSlotsScene(services, {
+      save: saves,
+      buildSave: () => save(),
+      onSlotUsed: (slot) => used.push(slot),
+      autosaveSlot: 2,
+    });
+    await scene.ready;
+
+    expect(texts(scene.view).some((label) => label.includes('Autosave'))).toBe(true);
+    expect(texts(scene.view).some((label) => label.includes('Slot 3'))).toBe(true);
+
+    await scene.saveSelectedSlot();
+    expect(used).toEqual([0]);
+  });
+
   it('keeps the main menu continue row disabled while no save exists', () => {
     const services = newServices();
     const menu = new MenuScene(services, () => {}, () => {});

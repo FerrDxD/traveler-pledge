@@ -18,6 +18,10 @@ export interface SaveSlotsSceneOptions {
    * is wired later; until then the load buttons stay disabled and say so.
    */
   onLoad?: (slot: number, data: SaveData) => void;
+  /** Slot autosave writes to, shown so the player knows what will be overwritten. */
+  autosaveSlot?: number;
+  /** Called after a successful manual save/import so autosave follows the player. */
+  onSlotUsed?: (slot: number) => void;
 }
 
 const SLOT_X = [24, 180, 336] as const;
@@ -142,7 +146,7 @@ export class SaveSlotsScene extends UiScene {
     this.detailText.position.set(24, 168);
     this.view.addChild(this.detailText);
 
-    this.hintText = uiText('← → pilih slot · ENTER simpan · ESC tutup', {
+    this.hintText = uiText('', {
       color: colors.metadata,
       size: fontSizes.meta,
     });
@@ -194,6 +198,18 @@ export class SaveSlotsScene extends UiScene {
 
   private refreshFocus(): void {
     const loadEnabled = this.options.onLoad !== undefined;
+    const autosaveSlot = this.options.autosaveSlot;
+    this.hintText.text = [
+      '← → pilih slot · ENTER simpan · ESC tutup',
+      loadEnabled
+        ? undefined
+        : 'Muat menyusul (M7.6)',
+      autosaveSlot === undefined
+        ? undefined
+        : `Autosave (pindah area / api unggun) → Slot ${autosaveSlot + 1}`,
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
     this.cards.forEach((_, slot) => {
       this.saveButtons[slot]?.setVariant(slot === this.selected ? 'focus' : 'default');
       this.deleteButtons[slot]?.setVariant('danger');
@@ -204,9 +220,6 @@ export class SaveSlotsScene extends UiScene {
     this.detailText.text = summary
       ? `Slot ${this.selected + 1}: area ${summary.areaId} · level ${summary.level}`
       : `Slot ${this.selected + 1} kosong — ENTER untuk menyimpan di sini.`;
-    if (!loadEnabled) {
-      this.hintText.text = 'Muat menyusul (M7.6) · ← → pilih · ENTER simpan · ESC tutup';
-    }
   }
 
   private async writeSlot(slot: number): Promise<void> {
@@ -224,6 +237,7 @@ export class SaveSlotsScene extends UiScene {
     }
     this.detailText.text = summary ? 'Permainan disimpan.' : 'Gagal menyimpan.';
     this.services.audio?.playSfx(summary ? 'save' : 'uiConfirm');
+    if (summary) this.options.onSlotUsed?.(slot);
   }
 
   private async deleteSlot(slot: number): Promise<void> {
@@ -278,6 +292,7 @@ export class SaveSlotsScene extends UiScene {
     this.refreshFocus();
     this.detailText.text = 'Save diimpor.';
     this.services.audio?.playSfx('save');
+    this.options.onSlotUsed?.(slot);
     return true;
   }
 }

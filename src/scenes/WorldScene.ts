@@ -48,6 +48,9 @@ import { REDUCED_SHAKE_FACTOR, screenShakeOffset } from '../ui/screenShake';
 import { bindingLabel } from '../input/keyLabels';
 import { trackForArea } from '../audio/AudioManager';
 import type { GameSnapshot } from '../save/saveState';
+import { buildSaveData } from '../save/saveState';
+import { AutosaveService } from '../save/AutosaveService';
+import { BUILD_STAMP } from '../core/BuildStamp';
 import { createSeededRng } from '../utils/Rng';
 import type { BufferedPress } from '../input/InputBuffer';
 import type { InputAction } from '../input/bindings';
@@ -130,6 +133,8 @@ export class WorldScene implements Scene {
   });
   private readonly weaponDef: AttackDef = this.resolveWeaponDef();
   readonly equipment = new Equipment();
+  /** Autosave coordinator; built only when a save service is provided. */
+  private readonly autosave?: AutosaveService;
   private readonly feedback = new CombatFeedbackView();
   private readonly hud = new HudView();
   readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
@@ -246,12 +251,29 @@ export class WorldScene implements Scene {
       onAreaChanged: (loaded, spawn) => this.applyArea(loaded, spawn.x, spawn.y),
     });
     this.view.addChild(this.hud.view);
+    this.autosave = services.saves
+      ? new AutosaveService({
+          save: services.saves,
+          bus: services.bus,
+          buildSave: () =>
+            buildSaveData(this.snapshot(), {
+              savedAt: new Date().toISOString(),
+              build: BUILD_STAMP,
+            }),
+        })
+      : undefined;
     this.disposers.push(
       services.bus.on('item:pickupFailed', () => {
         this.hud.showToast('warning', 'Tas penuh! Buang item.', this.simTimeMs);
       }),
       services.bus.on('note:collected', () => {
         this.hud.showToast('info', 'Catatan jurnal tersimpan.', this.simTimeMs);
+      }),
+      services.bus.on('save:written', () => {
+        this.hud.showToast('info', 'Progres tersimpan.', this.simTimeMs);
+      }),
+      services.bus.on('save:failed', (event) => {
+        this.hud.showToast('warning', event.reason, this.simTimeMs);
       }),
     );
     void this.areaManager.enter('area_guild', 'start');
@@ -305,6 +327,16 @@ export class WorldScene implements Scene {
   exit(): void {
     for (const dispose of this.disposers.splice(0)) dispose();
     this.view.destroy({ children: true });
+  }
+
+  /** Slot autosave writes to; undefined when saves are unavailable. */
+  get autosaveSlot(): number | undefined {
+    return this.autosave?.slot;
+  }
+
+  /** Points autosave at the slot the player just saved into or loaded from. */
+  useAutosaveSlot(slot: number): void {
+    this.autosave?.useSlot(slot);
   }
 
   render(): void {}
@@ -522,7 +554,9 @@ export class WorldScene implements Scene {
       }
     }
     this.campfireSystem.rest(this.world, this.playerId);
-    popup('ISTIRAHAT');
+      popup('ISTIRAHAT');
+      // Resting is a documented autosave trigger (ARCHITECT §14.4).
+      void this.autosave?.request('campfire');
   }
 
   private consumePress(action: InputAction): BufferedPress | undefined {

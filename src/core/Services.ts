@@ -1,4 +1,5 @@
 import type { AudioManager } from '../audio/AudioManager';
+import type { SaveService } from '../save/SaveService';
 import type { EventBus } from './EventBus';
 import type { GameClock } from './GameClock';
 import type { GameEvents } from './Events';
@@ -15,4 +16,6 @@ export interface Services {
   readonly settings?: SettingsStore;
   /** Audio context owner; unlock on the first user gesture before playback. */
   readonly audio?: AudioManager;
+  /** Save/load flows; absent until M7 wiring is complete. */
+  readonly saves?: SaveService;
 }

@@ -4,6 +4,7 @@ import { EventBus } from './core/EventBus';
 import type { GameEvents } from './core/Events';
 import { Game } from './core/Game';
 import { GameClock } from './core/GameClock';
+import { BUILD_STAMP } from './core/BuildStamp';
 import { InputManager } from './input/InputManager';
 import { InputBuffer } from './input/InputBuffer';
 import { KeyboardInputAdapter } from './input/KeyboardInputAdapter';
@@ -32,8 +33,6 @@ import './style.css';
 const INTERNAL_WIDTH = 480;
 const INTERNAL_HEIGHT = 270;
 const DAY_LENGTH_MS = 24 * 60 * 60 * 1000;
-/** Build stamp written into save metadata so a newer/older save is identifiable. */
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
 
 async function startGame(): Promise<void> {
   const mount = document.querySelector<HTMLElement>('#game');
@@ -98,6 +97,7 @@ async function startGame(): Promise<void> {
     inputBuffer,
     settings,
     audio,
+    saves,
   };
   const game = new Game(app.stage, services, (simTimeMs) => keyboard.applyQueuedEvents(simTimeMs));
   const keyboard = new KeyboardInputAdapter(window, input, inputBuffer, () => gameTime());
@@ -157,8 +157,10 @@ async function startGame(): Promise<void> {
           buildSave: () =>
             buildSaveData(world.snapshot(), {
               savedAt: new Date().toISOString(),
-              build: APP_VERSION,
+              build: BUILD_STAMP,
             }),
+          autosaveSlot: world.autosaveSlot,
+          onSlotUsed: (slot) => world.useAutosaveSlot(slot),
         });
         panel.onCloseRequest = () => void game.sceneManager.pop();
         void game.sceneManager.push(panel);
