@@ -1,9 +1,5 @@
-import {
-  SaveValidationError,
-  parseSaveData,
-  safeParseSaveData,
-  type SaveData,
-} from './schema';
+import { parseSaveData, type SaveData } from './schema';
+import { parseSaveText, safeParseSaveText } from './saveTransfer';
 import type { KeyValueStore } from './KeyValueStore';
 import type { SaveRepository, SaveSummary } from './SaveRepository';
 
@@ -43,24 +39,12 @@ function summarize(data: SaveData, slot: number): SaveSummary {
 
 /** Parses stored text into a validated save; both failure modes throw. */
 function parseStored(raw: string): SaveData {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    throw new SaveValidationError('Invalid JSON.', '');
-  }
-  return parseSaveData(json);
+  return parseSaveText(raw);
 }
 
 /** Non-throwing twin of `parseStored` for summary listings. */
 function tryParseStored(raw: string): SaveData | null {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const parsed = safeParseSaveData(json);
+  const parsed = safeParseSaveText(raw);
   return parsed.ok ? parsed.data : null;
 }
 

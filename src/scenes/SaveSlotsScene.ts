@@ -3,7 +3,7 @@ import type { Services } from '../core/Services';
 import type { SaveData } from '../save/schema';
 import type { SaveService } from '../save/SaveService';
 import type { SaveSummary } from '../save/SaveRepository';
-import { SAVE_SLOT_COUNT } from '../save/LocalSaveRepository';
+import { SAVE_SLOT_COUNT, summarizeSave } from '../save/LocalSaveRepository';
 import { colors, fontSizes, viewport } from '../ui/tokens';
 import { uiText } from '../ui/text';
 import { createPanel, UiButton } from '../ui/primitives';
@@ -42,6 +42,8 @@ export class SaveSlotsScene extends UiScene {
   private readonly saveButtons: (UiButton | null)[] = [];
   private readonly deleteButtons: (UiButton | null)[] = [];
   private readonly loadButtons: (UiButton | null)[] = [];
+  private readonly exportButtons: (UiButton | null)[] = [];
+  private readonly importButtons: (UiButton | null)[] = [];
   private readonly cards: Text[] = [];
   private selected = 0;
   private summaries: (SaveSummary | null)[] = [];
@@ -110,6 +112,26 @@ export class SaveSlotsScene extends UiScene {
       loadButton.position.set(x + 8 + (CARD_WIDTH - 16) / 2 + 4, 126);
       this.loadButtons.push(loadButton);
       this.view.addChild(loadButton);
+
+      const exportButton = new UiButton({
+        label: 'Ekspor',
+        width: (CARD_WIDTH - 16) / 2 - 4,
+        height: 20,
+        onActivate: () => void this.exportSlot(slot),
+      });
+      exportButton.position.set(x + 8, 150);
+      this.exportButtons.push(exportButton);
+      this.view.addChild(exportButton);
+
+      const importButton = new UiButton({
+        label: 'Impor',
+        width: (CARD_WIDTH - 16) / 2 - 4,
+        height: 20,
+        onActivate: () => void this.importSlot(slot),
+      });
+      importButton.position.set(x + 8 + (CARD_WIDTH - 16) / 2 + 4, 150);
+      this.importButtons.push(importButton);
+      this.view.addChild(importButton);
     }
 
     this.detailText = uiText('', {
@@ -224,6 +246,39 @@ export class SaveSlotsScene extends UiScene {
       return;
     }
     this.options.onLoad(slot, data);
+  }
+
+  /** Downloads the slot's save as a JSON file. */
+  async exportSlot(slot: number): Promise<boolean> {
+    const started = await this.save.exportToFile(slot);
+    if (!started) {
+      this.detailText.text =
+        this.summaries[slot] === null
+          ? `Slot ${slot + 1} kosong — tidak ada yang diekspor.`
+          : 'Ekspor gagal di browser ini.';
+      return false;
+    }
+    this.detailText.text = 'Save diekspor.';
+    this.services.audio?.playSfx('save');
+    return true;
+  }
+
+  /** Imports a JSON file into the slot; an invalid file changes nothing. */
+  async importSlot(slot: number): Promise<boolean> {
+    const imported = await this.save.importFromFile(slot);
+    if (!imported) {
+      this.detailText.text = 'Berkas bukan save yang valid — slot tidak diubah.';
+      return false;
+    }
+    this.summaries[slot] = summarizeSave(imported, slot);
+    const card = this.cards[slot];
+    if (card) {
+      card.text = `Lvl ${imported.player.level} · ${Math.round(imported.meta.playTimeSec / 60)} mnt\n${formatTime(imported.meta.savedAt)}`;
+    }
+    this.refreshFocus();
+    this.detailText.text = 'Save diimpor.';
+    this.services.audio?.playSfx('save');
+    return true;
   }
 }
 

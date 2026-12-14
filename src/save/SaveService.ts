@@ -1,6 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/Events';
 import { summarizeSave } from './LocalSaveRepository';
+import { downloadTextFile, pickTextFile, saveFileName } from './saveTransfer';
 import type { SaveData } from './schema';
 import type { SaveRepository, SaveSummary } from './SaveRepository';
 
@@ -85,6 +86,26 @@ export class SaveService {
       this.bus.emit('save:failed', { slot, reason: describe(error) });
       return null;
     }
+  }
+
+  /** Downloads one slot's save as a JSON file. */
+  async exportToFile(slot: number): Promise<boolean> {
+    const text = await this.exportJson(slot);
+    if (text === null) return false;
+    const data = await this.read(slot);
+    if (!data) return false;
+    return downloadTextFile(saveFileName(data), text);
+  }
+
+  /** Reads a JSON file into a slot; the payload is validated before storing. */
+  async importFromFile(slot: number): Promise<SaveData | null> {
+    const picked = await pickTextFile();
+    if (!picked) return null;
+    const imported = await this.importJson(slot, picked.text);
+    if (!imported) {
+      this.bus.emit('save:failed', { slot, reason: `Berkas "${picked.name}" bukan save yang valid.` });
+    }
+    return imported;
   }
 
   async importJson(slot: number, json: string): Promise<SaveData | null> {

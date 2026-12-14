@@ -96,6 +96,43 @@ describe('save/load panels', () => {
     expect(labels.some((label) => label.startsWith('Lvl 2 ·'))).toBe(true);
   });
 
+  it('offers export and import buttons for the three slots', async () => {
+    const services = newServices();
+    const saves = new SaveService({
+      repository: new LocalSaveRepository(inMemoryStore()),
+      bus: services.bus,
+    });
+    const scene = new SaveSlotsScene(services, {
+      save: saves,
+      buildSave: () => save(),
+      onLoad: () => {},
+    });
+    await scene.ready;
+
+    const labels = texts(scene.view);
+    // One export and one import button per slot.
+    expect(labels.filter((label) => label === 'Ekspor')).toHaveLength(3);
+    expect(labels.filter((label) => label === 'Impor')).toHaveLength(3);
+    expect(labels).toContain('Muat');
+  });
+
+  it('refuses to export an empty slot', async () => {
+    const services = newServices();
+    const saves = new SaveService({
+      repository: new LocalSaveRepository(inMemoryStore()),
+      bus: services.bus,
+    });
+    const scene = new SaveSlotsScene(services, {
+      save: saves,
+      buildSave: () => save(),
+      onLoad: () => {},
+    });
+    await scene.ready;
+
+    expect(await scene.exportSlot(0)).toBe(false);
+    expect(texts(scene.view)).toContain('Slot 1 kosong — tidak ada yang diekspor.');
+  });
+
   it('keeps the pause save row disabled until the world can produce a save', () => {
     const services = newServices();
     const disabled = new PauseScene(services, () => {}, { saveLoadEnabled: false });
