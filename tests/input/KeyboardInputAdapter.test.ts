@@ -38,8 +38,7 @@ describe('KeyboardInputAdapter', () => {
     adapter.destroy();
   });
 
-  it('releases held keys when the window blurs and removes listeners on destroy', () => {
-    const target = new FakeWindow();
+  it('releases held keys when the window blurs and removes listeners on destroy', () => {    const target = new FakeWindow();
     const manager = new InputManager();
     const buffer = new InputBuffer();
     const adapter = new KeyboardInputAdapter(target as Window, manager, buffer, () => 0);
@@ -53,5 +52,25 @@ describe('KeyboardInputAdapter', () => {
     target.dispatchEvent(new FakeKeyboardEvent('keydown', 'KeyJ'));
     adapter.applyQueuedEvents();
     expect(manager.isDown('attack')).toBe(false);
+  });
+
+  it('captures the next raw key for remapping without firing a game action', async () => {
+    const target = new FakeWindow();
+    const manager = new InputManager();
+    const buffer = new InputBuffer();
+    const adapter = new KeyboardInputAdapter(target as Window, manager, buffer, () => 0);
+
+    const capture = adapter.captureNextKey();
+    target.dispatchEvent(new FakeKeyboardEvent('keydown', 'KeyQ'));
+    await expect(capture).resolves.toBe('KeyQ');
+
+    adapter.applyQueuedEvents();
+    expect(manager.isDown('attack')).toBe(false);
+
+    // An unbound key still resolves, so any physical key can be assigned.
+    const second = adapter.captureNextKey();
+    target.dispatchEvent(new FakeKeyboardEvent('keydown', 'F7'));
+    await expect(second).resolves.toBe('F7');
+    adapter.destroy();
   });
 });

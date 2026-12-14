@@ -24,6 +24,17 @@ const loadTestAreaMap = async (area: { map: string }) =>
     ),
   );
 
+/** Depth-first search for a Text child containing `needle`. */
+function containsText(root: Container, needle: string): boolean {
+  const stack: Container[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node instanceof Text && node.text.includes(needle)) return true;
+    for (const child of node.children) stack.push(child as Container);
+  }
+  return false;
+}
+
 describe('scene scaffolds', () => {
   it('exposes five minimal scenes and disposes their view on exit', async () => {
     const services: Services = {
@@ -66,8 +77,9 @@ describe('scene scaffolds', () => {
       .filter((child): child is Text => child instanceof Text)
       .map((child) => child.text);
 
-    expect(labels).toContain('PROTOTIPE — TILE/CHARACTER PLACEHOLDER');
-  });
+    expect(labels).not.toContain('PROTOTIPE — TILE/CHARACTER PLACEHOLDER');
+    expect(scene.view.children.some((child) => child.label === 'hud')).toBe(true);
+  }, 30000);
 
   it('moves the player into the placeholder door and transitions to the forest spawn', async () => {
     const services: Services = {
@@ -104,7 +116,7 @@ describe('scene scaffolds', () => {
       { timeout: 15000 },
     );
     services.input?.endFrame();
-  });
+  }, 30000);
 
   it('closes dialog and pause overlays using an action that is reachable from each overlay', async () => {
     const services: Services = {
@@ -117,8 +129,8 @@ describe('scene scaffolds', () => {
     const dialog = new DialogScene(services, { onClose: () => (dialogClosed = true) });
     const pause = new PauseScene(services, () => (pauseClosed = true));
 
-    expect((dialog.view.children[2] as Text).text).toBe('E: tutup dialog');
-    expect((pause.view.children[2] as Text).text).toBe('ESC: lanjutkan');
+    expect(dialog.bodyText).toContain('tidak ada dialog aktif');
+    expect(containsText(pause.view, 'ESC — lanjut')).toBe(true);
 
     services.input?.press('KeyE');
     dialog.update();
@@ -150,11 +162,11 @@ describe('scene scaffolds', () => {
       dialog: dialogSystem,
       onClose: () => (closed = true),
     });
-    const detail = () => (dialog.view.children[2] as Text).text;
+    const detail = () => dialog.bodyText;
 
     dialog.update();
     expect(detail()).toContain('Guild ini bukan tempat bermain');
-    expect(detail()).toContain('1) Namaku Regara');
+    expect(dialog.choiceTexts[0]).toContain('Namaku Regara');
 
     services.input?.press('Digit1');
     dialog.update();

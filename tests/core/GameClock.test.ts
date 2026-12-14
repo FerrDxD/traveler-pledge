@@ -26,6 +26,16 @@ describe('GameClock', () => {
     expect(clock.timeOfDayMs).toBe(25);
   });
 
+  it('counts in-game days from elapsed time', () => {
+    const clock = new GameClock({ startTimeMs: 0, dayLengthMs: 1000 });
+    expect(clock.day).toBe(1);
+    clock.advance(999);
+    expect(clock.day).toBe(1);
+    clock.advance(1);
+    expect(clock.day).toBe(2);
+    expect(clock.timeOfDayMs).toBe(0);
+  });
+
   it('rejects negative and non-finite time advances', () => {
     const clock = new GameClock({ startTimeMs: 0, dayLengthMs: 100 });
     expect(() => clock.advance(-1)).toThrow(RangeError);
