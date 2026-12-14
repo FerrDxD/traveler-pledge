@@ -108,14 +108,14 @@
 
 ## M7 — Save/load dan ketahanan data
 
-- [ ] **M7.1** Tetapkan skema Zod `SaveData` berversi dan tes data valid/tidak valid.
-- [ ] **M7.2** Implementasikan antarmuka `SaveRepository` dan penyimpanan lokal IndexedDB dengan fallback localStorage.
-- [ ] **M7.3** Implementasikan tiga slot, daftar ringkasan, baca/tulis/hapus, dan event hasil simpan.
-- [ ] **M7.4** Implementasikan export/import JSON dengan validasi sebelum data diterapkan.
-- [ ] **M7.5** Implementasikan migrasi versi, penolakan save versi lebih baru, dan jaminan save rusak tidak menimpa save lama.
-- [ ] **M7.6** Integrasikan autosave saat pindah area dan api unggun, serta save manual dari menu jeda.
-- [ ] **M7.7** Pastikan state sementara (cooldown/status/serangan/AI) direset saat load sesuai arsitektur.
-- [ ] **M7.8** Uji alur game baru, lanjutkan, save/load lintas area, import/export, dan fallback storage.
+- [x] **M7.1** Tetapkan skema Zod `SaveData` berversi dan tes data valid/tidak valid. _(`src/save/schema.ts`: `SaveData` berversi, strict object, parse melempar `SaveValidationError` dengan path titik (`bag.0.qty`), varian non-throwing untuk caller; tiap field tervalidasi sesuai isi save.)_
+- [x] **M7.2** Implementasikan antarmuka `SaveRepository` dan penyimpanan lokal IndexedDB dengan fallback localStorage. _(`SaveRepository` satu pintu sesuai arsitektur; `LocalSaveRepository` tiga slot `atp:save:<slot>`; `KeyValueStore` pilih IndexedDB → localStorage → memori dan mencatat jenisnya. `atp:settings` tetap di luar namespace save.)_
+- [x] **M7.3** Implementasikan tiga slot, daftar ringkasan, baca/tulis/hapus, dan event hasil simpan. _(`SaveService` memancarkan `save:written`/`save:deleted`/`save:failed`/`save:loaded`; panel S-09 Simpan/Muat menampilkan ringkasan slot (area, level, hari, durasi) dengan simpan/hapus per slot.)_
+- [x] **M7.4** Implementasikan export/import JSON dengan validasi sebelum data diterapkan. _(`exportSaveText`/`parseSaveText` di `saveTransfer.ts`: impor divalidasi skema sebelum menyentuh slot, nama file memakai area/hari/waktu, tombol Ekspor/Impor per slot, slot tidak berubah bila berkas tidak valid.)_
+- [x] **M7.5** Implementasikan migrasi versi, penolakan save versi lebih baru, dan jaminan save rusak tidak menimpa save lama. _(`migrations.ts`: tabel hop kosong karena belum ada versi 2 (jujur, bukan rekaan), save versi lebih baru ditolak `SaveVersionError`, read dan impor memakai rantai yang sama, write memvalidasi sebelum menulis.)_
+- [x] **M7.6** Integrasikan autosave saat pindah area dan api unggun, serta save manual dari menu jeda. _(`AutosaveService` memicu `area:entered` dan istirahat api unggun, menggabungkan burst trigger menjadi satu write, slot aktif mengikuti simpan/muat manual; save manual dari menu jeda lewat panel S-09.)_
+- [x] **M7.7** Pastikan state sementara (cooldown/status/serangan/AI) direset saat load sesuai arsitektur. _(`applySaveToState` menerapkan vitals/progression/posisi/equipment/bag/flags/journal/quest/jam lalu `resetTransient` membersihkan cooldown, status, serangan berjalan, dan buffered press; musuh dan objek respawn karena area dimuat ulang.)_
+- [x] **M7.8** Uji alur game baru, lanjutkan, save/load lintas area, import/export, dan fallback storage. _(Suite `tests/scenes/saveFlow.test.ts` + `tests/save/*`: save → restore ke state hidup, autosave lintas area, round-trip ekspor/impor, storage yang melempar, slot korup tidak merusak daftar slot, slot di luar jangkauan.)_
 
 **Selesai bila:** progres dapat disimpan dan dipulihkan secara lokal dengan validasi, slot, dan perlindungan terhadap data lama.
 

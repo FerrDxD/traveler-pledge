@@ -1406,6 +1406,36 @@ export interface SaveRepository {
 - Jumlah slot: 3 (sesuai PRD).
 - Pengaturan (volume, remap tombol) disimpan terpisah di kunci `atp:settings` — detail di bawah.
 
+#### Implementasi aktual (M7)
+
+Repo lokal memakai `KeyValueStore` (`src/save/KeyValueStore.ts`) berbilihan:
+IndexedDB lebih dulu, `localStorage` bila API tidak ada atau menulis ditolak
+(mode privat), dan map di memori sebagai usaha terakhir supaya permainan tetap
+berjalan walau penyimpanan mati — jenis storage yang menang dicatat, jadi
+fallback terlihat, bukan diam-diam.
+
+Aturan yang mengikat (dan diuji):
+
+- **Baca tidak pernah memperbaiki.** Payload yang tidak valid melempar
+  `SaveValidationError` yang menyebut path-nya (`bag.0.qty`), versi yang lebih
+  baru melempar `SaveVersionError`, dan daftar ringkasan memperlakukan slot
+  yang tidak terbaca sebagai slot kosong.
+- **Tulis memvalidasi lebih dulu**, jadi payload rusak tidak pernah jadi save,
+  dan impor memvalidasi sebelum menyentuh slot — slot lama tetap utuh bila
+  berkas impor tidak valid.
+- **Migrasi** adalah tabel hop per versi (`src/save/migrations.ts`); tabel
+  sengaja kosong karena MVP hanya versi 1, jadi tidak ada hop tambahan yang
+  diaku. Rantai yang sama dipakai read dan impor.
+- **Autosave** (`src/save/AutosaveService.ts`) berjalan saat ganti area dan
+  istirahat di api unggun, menulis ke slot yang terakhir dipakai pemain dan
+  menggabungkan burst trigger menjadi satu write lanjutan. Event hasil simpan
+  (`save:written`/`save:deleted`/`save:failed`/`save:loaded`) adalah sumber
+  kebenaran tunggal untuk UI.
+
+Catatan validasi lengkap: `docs/implement/M7-validation.md`.
+
+#### Pengaturan pemain (`atp:settings`, M6)
+
 #### Pengaturan pemain (`atp:settings`, M6)
 
 `src/save/SettingsStore.ts` (M6, berjalan sebelum save/load M7):
@@ -1599,6 +1629,8 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 | Resep memasak | Daging mentah menjadi matang, hanya di area safe dengan api menyala |
 | `ContentRepository` | Skema valid, referensi hilang terdeteksi |
 | Save | Validasi, migrasi berurutan, save versi lebih baru ditolak, ekspor/impor |
+| `applySave` + `resetTransient` | Vitals/progression/posisi/bag/equipment/flags/journal/quest/jam dipulihkan; cooldown, status, serangan berjalan, dan buffered press direset saat load |
+| `AutosaveService` | Autosave saat ganti area dan istirahat api unggun, slot aktif mengikuti simpan/muat manual, burst trigger digabung |
 | `hudModel` | Label HP/stamina (`KRITIS`/`KURANG`/`HABIS`), format jam & fase, status indikator dodge, model slot tas, peringatan boss, prompt interaksi |
 | `screenShakeOffset` | Nol sebelum/sesudah jendela shake, deterministik terhadap waktu simulasi, kemerosotan, dan faktor mode kurangi |
 | `SettingsStore` | Kunci `atp:settings` terpisah dari save, clamp volume, tolak remap bentrok, jatuh ke default bila storage korup/bentrok, reset |
