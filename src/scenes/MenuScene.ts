@@ -1,22 +1,30 @@
 import type { Services } from '../core/Services';
+import type { SaveSummary } from '../save/SaveRepository';
 import { fonts, fontSizes, colors, viewport } from '../ui/tokens';
 import { uiText } from '../ui/text';
 import { MenuList } from '../ui/menuList';
 import { UiScene } from './UiScene';
 
+export interface MenuSceneOptions {
+  /** Starts a fresh game. */
+  startWorld: () => void;
+  /** Loads the most recent save; when absent the row stays disabled. */
+  continueWorld?: () => void;
+  /** Opens the settings panel. */
+  openSettings: () => void;
+  /** Latest save summary, used to label (or disable) the continue row. */
+  latestSave?: SaveSummary | null;
+}
+
 /**
- * S-02 Menu Utama. "Lanjutkan" is disabled until save/load lands in M7; the
- * row stays visible so the missing feature is explicit rather than hidden.
+ * S-02 Menu Utama. The continue row is enabled only when a save exists and is
+ * labelled with its area and day, so "what will I load?" is never a guess.
  */
 export class MenuScene extends UiScene {
   readonly blocksRender = true;
   private readonly menu: MenuList;
 
-  constructor(
-    services: Services,
-    private readonly startWorld: () => void = () => {},
-    private readonly openSettings: () => void = () => {},
-  ) {
+  constructor(services: Services, options: MenuSceneOptions) {
     super(services);
 
     const title = uiText('A TRAVELER PLEDGE', {
@@ -42,16 +50,23 @@ export class MenuScene extends UiScene {
     this.menu.position.set((viewport.width - 264) / 2, 112);
     this.menu.add({
       label: 'Game Baru',
-      activate: () => this.activate(() => this.startWorld()),
+      activate: () => this.activate(() => options.startWorld()),
     });
+    const latest = options.latestSave ?? null;
+    const continueEnabled = latest !== null && options.continueWorld !== undefined;
     this.menu.add({
-      label: '⊘ Lanjutkan — Belum ada save',
-      disabled: true,
-      activate: () => {},
+      label: continueEnabled
+        ? `Lanjutkan — ${latest.areaId} · Hari ${latest.day ?? 1}`
+        : '⊘ Lanjutkan — Belum ada save',
+      disabled: !continueEnabled,
+      activate: () => {
+        if (!continueEnabled) return;
+        this.activate(() => options.continueWorld?.());
+      },
     });
     this.menu.add({
       label: 'Pengaturan',
-      activate: () => this.activate(() => this.openSettings()),
+      activate: () => this.activate(() => options.openSettings()),
     });
     this.view.addChild(this.menu);
 

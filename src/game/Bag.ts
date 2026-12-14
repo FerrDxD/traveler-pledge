@@ -8,6 +8,31 @@ export type BagSlot = { itemId: string; qty: number } | null;
 export class Bag {
   readonly slots: [BagSlot, BagSlot, BagSlot] = [null, null, null];
 
+  /**
+   * Replaces every slot from a save, preserving the exact layout the player
+   * had (stacks are not re-merged). Stacks above the item's maximum are
+   * clamped; unknown or invalid entries become empty slots.
+   */
+  replaceSlots(slots: readonly (BagSlot | null)[]): void {
+    for (let index = 0; index < this.slots.length; index += 1) {
+      this.slots[index] = this.normalizeSlot(slots[index] ?? null);
+    }
+  }
+
+  private normalizeSlot(slot: BagSlot | null): BagSlot {
+    if (!slot || !slot.itemId) return null;
+    const qty = Math.floor(slot.qty);
+    if (!Number.isFinite(qty) || qty <= 0) return null;
+    let max: number;
+    try {
+      max = this.stackMaxOf(slot.itemId);
+    } catch {
+      return null;
+    }
+    if (!Number.isInteger(max) || max <= 0) return null;
+    return { itemId: slot.itemId, qty: Math.min(max, qty) };
+  }
+
   constructor(private readonly stackMaxOf: (itemId: string) => number) {
     if (typeof stackMaxOf !== 'function') {
       throw new Error('Bag requires a stackMaxOf lookup function.');

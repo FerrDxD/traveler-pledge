@@ -34,6 +34,7 @@ export function summarizeSave(data: SaveData, slot: number): SaveSummary {
     areaId: data.player.areaId,
     level: data.player.level,
     playTimeSec: data.meta.playTimeSec,
+    day: data.time.day,
   };
 }
 

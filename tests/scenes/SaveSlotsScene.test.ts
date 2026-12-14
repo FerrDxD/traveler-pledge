@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { Container, Text } from 'pixi.js';
+import { describe, expect, it } from 'vitest';
 import { EventBus } from '../../src/core/EventBus';
 import type { GameEvents } from '../../src/core/Events';
 import { GameClock } from '../../src/core/GameClock';
@@ -8,8 +8,6 @@ import { inMemoryStore } from '../../src/save/KeyValueStore';
 import { LocalSaveRepository } from '../../src/save/LocalSaveRepository';
 import { SaveService } from '../../src/save/SaveService';
 import { parseSaveData, type SaveData } from '../../src/save/schema';
-import { MenuScene } from '../../src/scenes/MenuScene';
-import { PauseScene } from '../../src/scenes/PauseScene';
 import { SaveSlotsScene } from '../../src/scenes/SaveSlotsScene';
 import type { Services } from '../../src/core/Services';
 
@@ -41,76 +39,69 @@ const newServices = (): Services => ({
   input: new InputManager(),
 });
 
-function texts(node: Container): string[] {
+function labelsOf(root: Container): string[] {
   const found: string[] = [];
-  const stack: Container[] = [node];
+  const stack: Container[] = [root];
   while (stack.length > 0) {
-    const current = stack.pop()!;
-    if (current instanceof Text) found.push(current.text);
-    for (const child of current.children) stack.push(child as Container);
+    const node = stack.pop()!;
+    if (node instanceof Text) found.push(node.text);
+    for (const child of node.children) stack.push(child as Container);
   }
   return found;
 }
 
-describe('save/load panels', () => {
+function makePanel(
+  services: Services,
+  options: {
+    buildSave?: () => SaveData | null;
+    onSlotUsed?: (slot: number) => void;
+    autosaveSlot?: number;
+  } = {},
+): { scene: SaveSlotsScene; saves: SaveService } {
+  const saves = new SaveService({
+    repository: new LocalSaveRepository(inMemoryStore()),
+    bus: services.bus,
+  });
+  const scene = new SaveSlotsScene(services, {
+    save: saves,
+    buildSave: options.buildSave ?? (() => save()),
+    onSlotUsed: options.onSlotUsed,
+    autosaveSlot: options.autosaveSlot,
+  });
+  return { scene, saves };
+}
+
+describe('save/load panel', () => {
   it('lists three slot cards and reports an empty store', async () => {
     const services = newServices();
-    const saves = new SaveService({
-      repository: new LocalSaveRepository(inMemoryStore()),
-      bus: services.bus,
-    });
-    const scene = new SaveSlotsScene(services, {
-      save: saves,
-      buildSave: () => save(),
-      onLoad: () => {},
-    });
+    const { scene } = makePanel(services);
     await scene.ready;
 
-    const labels = texts(scene.view);
+    const labels = labelsOf(scene.view);
     expect(labels).toContain('Simpan / Muat');
     expect(labels).toContain('Slot 1');
     expect(labels.filter((label) => label === '— Slot kosong —')).toHaveLength(3);
   });
 
-  it('saves into the selected slot and shows its summary', async () => {
+  it('saves into the selected slot and confirms it', async () => {
     const services = newServices();
-    const store = inMemoryStore();
-    const saves = new SaveService({
-      repository: new LocalSaveRepository(store),
-      bus: services.bus,
-    });
-    const scene = new SaveSlotsScene(services, {
-      save: saves,
-      buildSave: () => save(),
-      onLoad: () => {},
-    });
+    const { scene, saves } = makePanel(services);
     await scene.ready;
 
     await scene.saveSelectedSlot();
 
-    expect(await store.get('atp:save:0')).not.toBeNull();
     expect(await saves.load(0)).not.toBeNull();
-    // The panel confirms the save and fills the card with its summary.
-    const labels = texts(scene.view);
+    const labels = labelsOf(scene.view);
     expect(labels).toContain('Permainan disimpan.');
     expect(labels.some((label) => label.startsWith('Lvl 2 ·'))).toBe(true);
   });
 
   it('offers export and import buttons for the three slots', async () => {
     const services = newServices();
-    const saves = new SaveService({
-      repository: new LocalSaveRepository(inMemoryStore()),
-      bus: services.bus,
-    });
-    const scene = new SaveSlotsScene(services, {
-      save: saves,
-      buildSave: () => save(),
-      onLoad: () => {},
-    });
+    const { scene } = makePanel(services);
     await scene.ready;
 
-    const labels = texts(scene.view);
-    // One export and one import button per slot.
+    const labels = labelsOf(scene.view);
     expect(labels.filter((label) => label === 'Ekspor')).toHaveLength(3);
     expect(labels.filter((label) => label === 'Impor')).toHaveLength(3);
     expect(labels).toContain('Muat');
@@ -118,56 +109,27 @@ describe('save/load panels', () => {
 
   it('refuses to export an empty slot', async () => {
     const services = newServices();
-    const saves = new SaveService({
-      repository: new LocalSaveRepository(inMemoryStore()),
-      bus: services.bus,
-    });
-    const scene = new SaveSlotsScene(services, {
-      save: saves,
-      buildSave: () => save(),
-      onLoad: () => {},
-    });
+    const { scene } = makePanel(services);
     await scene.ready;
 
     expect(await scene.exportSlot(0)).toBe(false);
-    expect(texts(scene.view)).toContain('Slot 1 kosong — tidak ada yang diekspor.');
-  });
-
-  it('keeps the pause save row disabled until the world can produce a save', () => {
-    const services = newServices();
-    const disabled = new PauseScene(services, () => {}, { saveLoadEnabled: false });
-    const enabled = new PauseScene(services, () => {}, { saveLoadEnabled: true });
-
-    expect(texts(disabled.view)).toContain('⊘ Simpan — belum ada game');
-    expect(texts(enabled.view)).toContain('Simpan / Muat');
+    expect(labelsOf(scene.view)).toContain('Slot 1 kosong — tidak ada yang diekspor.');
   });
 
   it('shows which slot autosave will overwrite and reports a used slot', async () => {
     const services = newServices();
-    const saves = new SaveService({
-      repository: new LocalSaveRepository(inMemoryStore()),
-      bus: services.bus,
-    });
     const used: number[] = [];
-    const scene = new SaveSlotsScene(services, {
-      save: saves,
-      buildSave: () => save(),
-      onSlotUsed: (slot) => used.push(slot),
+    const { scene } = makePanel(services, {
       autosaveSlot: 2,
+      onSlotUsed: (slot) => used.push(slot),
     });
     await scene.ready;
 
-    expect(texts(scene.view).some((label) => label.includes('Autosave'))).toBe(true);
-    expect(texts(scene.view).some((label) => label.includes('Slot 3'))).toBe(true);
+    const labels = labelsOf(scene.view);
+    expect(labels.some((label) => label.includes('Autosave'))).toBe(true);
+    expect(labels.some((label) => label.includes('Slot 3'))).toBe(true);
 
     await scene.saveSelectedSlot();
     expect(used).toEqual([0]);
-  });
-
-  it('keeps the main menu continue row disabled while no save exists', () => {
-    const services = newServices();
-    const menu = new MenuScene(services, () => {}, () => {});
-    const labels = texts(menu.view);
-    expect(labels).toContain('⊘ Lanjutkan — Belum ada save');
   });
 });

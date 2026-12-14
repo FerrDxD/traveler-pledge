@@ -6,6 +6,8 @@ export interface SaveSummary {
   areaId: string;
   level: number;
   playTimeSec: number;
+  /** In-game day the save was taken on, for UI labels. */
+  day: number;
 }
 
 /**

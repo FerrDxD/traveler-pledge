@@ -34,6 +34,17 @@ export class GameClock {
     return Math.floor(this.elapsed / this.dayLength) + 1;
   }
 
+  /**
+   * Restores the clock from a save: sets the in-game day and time of day.
+   * Used on load; a day of 1 with a time of day is the state after a save.
+   */
+  restore(options: { day: number; timeOfDayMs: number }): void {
+    const day = Math.max(1, Math.floor(options.day));
+    const timeOfDay = ((options.timeOfDayMs % this.dayLength) + this.dayLength) % this.dayLength;
+    this.elapsed = (day - 1) * this.dayLength + timeOfDay;
+    this.timeOfDay = timeOfDay;
+  }
+
   advance(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs < 0) {
       throw new RangeError('Game clock delta must be a finite non-negative number.');

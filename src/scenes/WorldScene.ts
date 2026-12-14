@@ -49,6 +49,8 @@ import { bindingLabel } from '../input/keyLabels';
 import { trackForArea } from '../audio/AudioManager';
 import type { GameSnapshot } from '../save/saveState';
 import { buildSaveData } from '../save/saveState';
+import { applySaveToState } from '../save/applySave';
+import type { SaveData } from '../save/schema';
 import { AutosaveService } from '../save/AutosaveService';
 import { BUILD_STAMP } from '../core/BuildStamp';
 import { createSeededRng } from '../utils/Rng';
@@ -84,7 +86,8 @@ const PROMPT_TARGETS: Readonly<Record<string, string>> = {
 
 export type AreaMapLoader = (area: AreaDef) => Promise<WorldMapData>;
 
-async function fetchAreaMap(area: AreaDef): Promise<WorldMapData> {
+/** Default area-map loader: fetches the map JSON from the web root. */
+export async function fetchAreaMap(area: AreaDef): Promise<WorldMapData> {
   const response = await fetch(area.map);
   if (!response.ok) {
     throw new Error(`Failed to load area map "${area.map}": HTTP ${response.status}`);
@@ -100,6 +103,11 @@ function buildCollisionGrid(map: WorldMapData): TileCollisionGrid {
     map.tileHeight,
     map.collision?.data ?? Array<number>(map.width * map.height).fill(0),
   );
+}
+
+export interface WorldSceneOptions {
+  /** Save restored on the first area load; position comes from the save. */
+  restoreFrom?: SaveData;
 }
 
 export class WorldScene implements Scene {
@@ -135,6 +143,9 @@ export class WorldScene implements Scene {
   readonly equipment = new Equipment();
   /** Autosave coordinator; built only when a save service is provided. */
   private readonly autosave?: AutosaveService;
+  /** Save waiting to be applied once its area has finished loading. */
+  private pendingRestore?: SaveData;
+
   private readonly feedback = new CombatFeedbackView();
   private readonly hud = new HudView();
   readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
@@ -197,7 +208,9 @@ export class WorldScene implements Scene {
     private readonly openOverlay: (scene: OverlayScene) => void = () => {},
     private readonly returnToMenu: () => void = () => {},
     loadAreaMap: AreaMapLoader = fetchAreaMap,
+    options: WorldSceneOptions = {},
   ) {
+    this.pendingRestore = options.restoreFrom;
     this.fade = new AreaFadeTransition(this.view, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 200);
     this.playerId = createPlayer(this.world, 0, 0);
     this.world.add<SpriteView>(this.playerId, 'spriteView', {
@@ -420,9 +433,48 @@ export class WorldScene implements Scene {
     }
     const firstEntry = !this.visitedAreas.has(loaded.areaId);
     this.visitedAreas.add(loaded.areaId);
-    this.services.bus.emit('area:entered', { areaId: loaded.areaId, first: firstEntry });
     this.services.audio?.playMusic(trackForArea(loaded.areaId));
     this.renderSync.sync(this.world, this.worldView.entityLayer);
+
+    // A restore must run after the area exists (enemies/interactables
+    // respawned by the spawners) so the saved position and state are applied
+    // on top of a freshly prepared area.
+    if (this.pendingRestore) {
+      const save = this.pendingRestore;
+      this.pendingRestore = undefined;
+      this.applyRestoredProgress(save);
+    }
+    this.services.bus.emit('area:entered', { areaId: loaded.areaId, first: firstEntry });
+  }
+
+  /**
+   * Applies a loaded save on top of the live world. The rules live in
+   * `applySaveToState` (domain, PixiJS-free); this method only gathers the
+   * world's components and resets the scene-level bookkeeping afterwards.
+   */
+  private applyRestoredProgress(data: SaveData): void {
+    applySaveToState(
+      {
+        world: this.world,
+        playerId: this.playerId,
+        equipment: this.equipment,
+        bag: this.bag,
+        flags: this.flags,
+        journal: this.journal,
+        questLog: this.questLog,
+        clock: this.services.clock,
+        questDefsById: new Map(this.content.quests().map((def) => [def.id, def])),
+        equipmentDefsById: new Map(this.content.equipmentList().map((def) => [def.id, def])),
+        baseStats: { atk: PLAYER_BASE_ATK, def: PLAYER_BASE_DEF },
+        inputBuffer: this.services.inputBuffer,
+        clearAttacks: () => this.combatSystem.clearAttacks(),
+      },
+      data,
+      this.simTimeMs,
+    );
+    // Scene-level transient bookkeeping follows the same rule.
+    this.playerDiedEmitted = false;
+    this.simTimeMs = 0;
   }
 
   private resolveWeaponDef(): AttackDef {

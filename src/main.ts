@@ -19,6 +19,7 @@ import { resolveSaveStorage } from './save/KeyValueStore';
 import { LocalSaveRepository } from './save/LocalSaveRepository';
 import { SaveService } from './save/SaveService';
 import { buildSaveData } from './save/saveState';
+import type { SaveSummary } from './save/SaveRepository';
 import { SaveSlotsScene } from './scenes/SaveSlotsScene';
 import { BootScene } from './scenes/BootScene';
 import { InventoryScene } from './scenes/InventoryScene';
@@ -27,6 +28,8 @@ import { PauseScene } from './scenes/PauseScene';
 import { QuestLogScene } from './scenes/QuestLogScene';
 import { SettingsScene, type FullscreenController } from './scenes/SettingsScene';
 import type { OverlayScene } from './scenes/UiScene';
+import type { WorldSceneOptions } from './scenes/WorldScene';
+import { fetchAreaMap } from './scenes/WorldScene';
 import { WorldScene } from './scenes/WorldScene';
 import './style.css';
 
@@ -138,12 +141,29 @@ async function startGame(): Promise<void> {
   const makeSettings = (): SettingsScene =>
     new SettingsScene(services, { keyCapture: keyboard, fullscreen });
 
-  const makeMenu = (): MenuScene =>
-    new MenuScene(
-      services,
-      () => void game.sceneManager.replace(makeWorld()),
-      () => pushOverlay(makeSettings()),
-    );
+  /** Most recent save, so the menu can offer (or withhold) "Lanjutkan". */
+  const latestSave = async (): Promise<SaveSummary | null> => {
+    const slots = await saves.list();
+    return slots
+      .filter((summary): summary is SaveSummary => summary !== null)
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0] ?? null;
+  };
+
+  const makeMenu = (latest: SaveSummary | null = null): MenuScene =>
+    new MenuScene(services, {
+      startWorld: () => void game.sceneManager.replace(makeWorld()),
+      continueWorld: latest === null ? undefined : () => void continueFrom(latest),
+      openSettings: () => pushOverlay(makeSettings()),
+      latestSave: latest,
+    });
+
+  /** Loads a save into a fresh world (M7.7: transient state is reset there). */
+  const continueFrom = (summary: SaveSummary): void => {
+    void saves.load(summary.slot).then((data) => {
+      if (!data) return;
+      void game.sceneManager.replace(makeWorld({ restoreFrom: data }));
+    });
+  };
 
   const makePause = (world: WorldScene): PauseScene =>
     new PauseScene(services, () => void game.sceneManager.pop(), {
@@ -169,7 +189,7 @@ async function startGame(): Promise<void> {
       onExitToMenu: () => void game.sceneManager.replace(makeMenu()),
     });
 
-  const makeWorld = (): WorldScene => {
+  const makeWorld = (options: WorldSceneOptions = {}): WorldScene => {
     const world: WorldScene = new WorldScene(
       services,
       () => {
@@ -179,6 +199,8 @@ async function startGame(): Promise<void> {
       },
       pushOverlay,
       () => void game.sceneManager.replace(makeMenu()),
+      fetchAreaMap,
+      options,
     );
     return world;
   };
@@ -198,7 +220,7 @@ async function startGame(): Promise<void> {
       const diagnostic = error instanceof Error ? error.message : String(error);
       throw new Error(`Konten atau aset game gagal dimuat: ${diagnostic}`, { cause: error });
     }
-    await game.sceneManager.replace(makeMenu());
+    await game.sceneManager.replace(makeMenu(await latestSave()));
   });
 
   app.ticker.add((ticker) => game.tick(ticker.deltaMS));

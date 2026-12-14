@@ -32,6 +32,11 @@ export class InputBuffer {
     }
   }
 
+  /** Drops every buffered press, for example when a save is loaded. */
+  clear(): void {
+    this.presses.length = 0;
+  }
+
   private validateWindow(nowMs: number, bufferWindowMs: number): void {
     if (
       !Number.isFinite(nowMs) ||
