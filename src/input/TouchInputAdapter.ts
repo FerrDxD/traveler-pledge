@@ -200,8 +200,15 @@ export class TouchInputAdapter {
     const entry = this.buttonPointers.get(e.pointerId);
     if (!entry) return;
     this.buttonPointers.delete(e.pointerId);
-    entry.el.classList.remove('is-pressed');
-    this.manager.release(entry.action);
+    // jari lain mungkin masih menahan tombol atau aksi yang sama
+    let stillOnElement = false;
+    let stillHeld = false;
+    for (const other of this.buttonPointers.values()) {
+      if (other.el === entry.el) stillOnElement = true;
+      if (other.action === entry.action) stillHeld = true;
+    }
+    if (!stillOnElement) entry.el.classList.remove('is-pressed');
+    if (!stillHeld) this.manager.release(entry.action);
   };
 
   private resetAll = (): void => {

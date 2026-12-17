@@ -39,7 +39,7 @@ Lingkup MVP yang relevan untuk arsitektur:
 - 5 peta: guild, hutan, 2 area dunia iblis (salah satunya dungeon kecil), dan gua sebagai tempat aman.
 - Combat real-time dengan satu tombol serang (sekaligus parry) dan satu tombol dash/dodge.
 - Inventori kecil (3 slot, 12 per tumpukan), equipment dengan slot khusus, makanan dari daging yang dibakar.
-- Target: desktop dulu, mobile menyusul. Rilis sebagai demo gratis di itch.io.
+- Target: browser desktop dan perangkat sentuh mobile dengan kontrol sentuh virtual. Rilis sebagai demo gratis di itch.io.
 
 ## 2. Gambaran Arsitektur
 
@@ -57,6 +57,8 @@ Lingkup MVP yang relevan untuk arsitektur:
 ```mermaid
 flowchart TB
   Main["main.ts"] --> Game
+  Main --> Touch["TouchInputAdapter (overlay sentuh)"]
+  Touch --> Input
   Game --> Loop["GameLoop (fixed timestep)"]
   Game --> Services
   Game --> SM["SceneManager (stack)"]
@@ -300,6 +302,7 @@ a-traveler-pledge/
 │  │  └─ GameClock.ts      # jam dalam game (siang-malam)
 │  ├─ input/
 │  │  ├─ InputManager.ts
+│  │  ├─ TouchInputAdapter.ts # overlay joystick + tombol virtual sentuh
 │  │  ├─ bindings.ts       # pemetaan tombol default
 │  │  └─ InputBuffer.ts    # buffer input + timestamp tekan
 │  ├─ assets/
@@ -750,6 +753,22 @@ export interface BufferedPress {
   consumed: boolean;
 }
 ```
+
+### 10.3 Kontrol Sentuh (Mobile)
+
+Kontrol sentuh adalah sumber input tambahan di lapisan presentasi; aksi game tetap sama dengan keyboard.
+
+- **Modul:** `src/input/TouchInputAdapter.ts` membuat overlay DOM `#touch-controls` di `document.body`. Gaya dan posisinya ada di `index.html` (fixed, `pointer-events: none` di akar, `auto` di kontrol, `touch-action: none`, `env(safe-area-inset-*)`). `main.ts` memasang adapter setelah `InputManager` dibuat.
+- **Tampil/sembunyi:** `isTouchDevice()` bernilai true bila `matchMedia('(pointer: coarse)')`, `ontouchstart` ada, atau `navigator.maxTouchPoints > 0`. Di perangkat sentuh overlay langsung tampil; di desktop overlay tetap `display: none` sampai ada `pointerdown` bertipe `touch`.
+- **Joystick:** satu pointer joystick dengan pointer capture agar seret tetap terlacak. `joystickActions(dx, dy)` memetakan offset ke `move_left/right/up/down` dengan deadzone 10 px, termasuk diagonal. Tuas dibatasi 30% lebar joystick. Aksi disuntik sekali saat arah berubah (`injectPress`) dan dilepas saat arah berubah atau pointer berakhir. Dengan begitu `down()` tetap true untuk gerak dunia, sedangkan `wasPressed()` hanya sekali per tekan untuk menu/dialog.
+- **Tombol:** Serang → `attack`, Dash → `dash`, Interaksi → `interact`, Tas → `bag`, Jeda → `pause`. Setiap pointer dicatat di peta per-pointer; `pointerdown` memanggil `injectPress`, lalu `pointerup`/`pointercancel`/`lostpointercapture` memanggil `release`. Beberapa pointer bisa menekan tombol berbeda bersamaan (mis. joystick + Dash). Bila dua jari menahan tombol yang sama, aksi baru dilepas setelah jari terakhir mengangkat. Klik mouse selain tombol kiri diabaikan.
+- **Reset:** `resetAll()` melepas semua aksi, kelas visual, dan posisi tuas saat window `blur`, saat `visibilitychange` menjadi `hidden`, dan saat `destroy()`. `destroy()` juga melepas listener dan elemen overlay.
+- **Alur per layar:** semua layar memakai aksi yang sama tanpa jalur khusus sentuh:
+  - `MenuScene` dan `SettingsView`: joystick `move_up/down` memindah fokus, `move_left/right` mengubah nilai, `interact` mengonfirmasi, `pause` kembali dari submenu.
+  - `DialogScene`: `interact` mempercepat/melanjutkan dialog dan memilih jawaban; `move_up/down` memindah pilihan. `pause`, `bag`, `attack`, dan `dash` diabaikan selama dialog.
+  - `UiScene` + `PausePanel`: `pause` menutup panel atau kembali dari submenu; `interact` menekan tombol fokus; `bag` membuka/menutup tas (diabaikan pada mode `campfire` dan diteruskan ke `SettingsView` pada mode `settings`).
+  - `WorldScene`: joystick memakai `down('move_*')`, `attack`/`dash` masuk `InputBuffer`, `interact` membuka interaksi, dan `bag`/`pause` membuka panel.
+- **Pengaturan di perangkat sentuh:** `SettingsView` memakai `isTouchDevice()` untuk menyembunyikan baris "Petakan Ulang Tombol" dan menampilkan petunjuk sentuh. Data `bindings` tetap tersimpan; keyboard eksternal tetap memakai binding tersebut.
 
 ---
 
@@ -1467,6 +1486,7 @@ Aturan kontrak:
 - Setiap pembacaan disanitasi: nilai di-clamp, kode tombol dinormalkan, dan binding yang bentrok dengan aksi lain **mengembalikan seluruh binding ke default** (lebih aman daripada membiarkan dua aksi berbagi satu tombol).
 - Storage yang korup atau tidak bisa dibaca hanya jatuh ke default; boot tidak gagal karena pengaturan rusak.
 - `InputManager` dibangun dari binding tersimpan sebelum frame pertama, sehingga remap langsung berlaku tanpa restart.
+- Di perangkat sentuh, `SettingsView` menyembunyikan baris remap dan menampilkan petunjuk sentuh; data `bindings` tetap disimpan dan dipakai.
 - Audio manager memakai volume tersimpan; playback tetap menunggu gesture pengguna pertama (kebijakan autoplay browser).
 
 ### 14.3 Migrasi
@@ -1624,7 +1644,7 @@ flowchart TD
 
 ## 16. Pengujian
 
-Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Waktu diatur lewat `simTimeMs` buatan agar tes deterministik.
+Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Waktu diatur lewat `simTimeMs` buatan agar tes deterministik. Adapter sentuh diuji dengan DOM tiruan minimal (`tests/helpers/fakeDom.ts`), tanpa jsdom atau PixiJS.
 
 | Modul | Yang diuji |
 |---|---|
@@ -1646,6 +1666,7 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 | `SettingsStore` | Kunci `atp:settings` terpisah dari save, clamp volume, tolak remap bentrok, jatuh ke default bila storage korup/bentrok, reset |
 | `AudioManager` | Satu track per area, tanpa `AudioContext` sebelum gesture, track yang diinginkan mulai saat unlock, aman bila audio tidak tersedia |
 | `KeyboardInputAdapter` | Capture tombol mentah untuk remap tanpa memicu aksi game |
+| `TouchInputAdapter` | Deadzone dan 8 arah joystick; tampil otomatis di perangkat sentuh dan setelah sentuhan pertama; pemetaan lima tombol ke `injectPress`/`release`; multi-sentuh joystick + tombol; tombol sama dengan dua jari; reset saat blur, halaman tersembunyi, `pointercancel`, dan `destroy`; alur menu dan alur dunia lewat `InputManager` |
 
 Contoh:
 
@@ -1744,11 +1765,11 @@ Hal berikut belum diputuskan di PRD dan diisi dengan asumsi di dokumen ini. Semu
 Dibahas di dokumen terpisah dan tidak termasuk MVP:
 
 - Backend, akun (login email + kata sandi), dan cloud save di VPS, termasuk struktur database untuk itu.
-- Dukungan mobile (kontrol sentuh dan UI responsif).
+- Penyempurnaan UI mobile lanjutan (mis. kustomisasi tata letak tombol sentuh).
 - Antagonis utama, iblis bersahabat, dan cerita game penuh.
 
 Titik sambung yang sudah disiapkan agar penambahan nanti tidak merombak kode:
 
 - `SaveRepository` adalah antarmuka, sehingga `RemoteSaveRepository` bisa menggantikan `LocalSaveRepository` lewat `Services`.
-- `InputManager` memetakan perangkat ke **aksi**, sehingga kontrol sentuh cukup menjadi sumber input baru.
+- `InputManager` memetakan perangkat ke **aksi**; `TouchInputAdapter` sudah menjadi sumber input sentuh untuk aksi yang sama, sehingga penyempurnaan kontrol sentuh lanjutan tidak perlu merombak skema aksi.
 - `SaveData` berversi dan JSON murni, sehingga bisa dikirim apa adanya ke server.

@@ -101,6 +101,9 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 ### Input dan umpan balik
 
 - Kontrol keyboard default dan remapping mengikuti tabel input di `ARCHITECT.md`.
+- Kontrol sentuh (perangkat mobile): overlay DOM tetap di atas kanvas, dengan joystick 8 arah di kiri-bawah, tombol aksi bulat Interaksi/Dash/Serang di kanan-bawah, serta tombol menu Tas/Jeda di kanan-atas. Gaya mengikuti palet UI: latar gelap transparan, garis tepi `fg` redup, dan keadaan ditekan memakai aksen terang; label memakai Bahasa Indonesia singkat (Serang, Dash, Interaksi, Tas, Jeda).
+- Overlay hanya tampil di perangkat sentuh (pointer kasar, `ontouchstart`, atau `maxTouchPoints > 0`) atau setelah sentuhan pertama, dan tersembunyi di desktop. Semua tombol memakai `touch-action: none` dan menghormati `env(safe-area-inset-*)`.
+- Aksi sentuh sama dengan keyboard: joystick memetakan ke `move_*` dengan deadzone 10 px (satu langkah fokus per tekan di menu), Interaksi mengonfirmasi/melanjutkan, Tas membuka tas, Jeda membuka panel jeda atau kembali. Remap tombol keyboard dilewati di perangkat sentuh, jadi baris "Petakan Ulang Tombol" tidak ditampilkan.
 - Beri umpan balik visual/audio yang konsisten untuk serangan, parry, dodge, menerima damage, pickup, interaksi, dan kegagalan tas penuh.
 - Telegraph semua serangan musuh dengan jelas agar pemain punya kesempatan memahami waktu dodge/parry.
 - Audio baru mulai setelah interaksi pengguna pertama, sesuai kebijakan autoplay browser.
@@ -128,13 +131,14 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 - Sediakan opsi mengurangi screen shake.
 - Jangan sampaikan informasi penting hanya lewat warna atau efek suara; gabungkan bentuk, ikon, teks, animasi/telegraph, atau indikator lain.
 - Jaga indikator HP, stamina, cooldown, pilihan dialog, dan status interaksi cukup kontras terhadap latar.
-- Gamepad bersifat opsional di MVP; mobile/touch berada di luar cakupan MVP.
+- Kontrol sentuh tersedia untuk perangkat mobile. Remap tombol keyboard tidak ditampilkan di perangkat sentuh; tombol sentuh memakai aksi tetap. Target sentuh sengaja besar (tombol aksi 66–86 px, joystick 128 px) dan tidak mengandalkan warna saja (label teks dan keadaan terang saat ditekan).
+- Gamepad bersifat opsional di MVP.
 
 Kontras warna dan ukuran minimum spesifik belum ditetapkan dalam PRD/arsitektur; validasi pada build dan perangkat target sebelum rilis.
 
 ## 10. Batas Teknis yang Mempengaruhi Desain
 
-- Renderer PixiJS v8, TypeScript strict, Vite; aplikasi adalah demo web desktop.
+- Renderer PixiJS v8, TypeScript strict, Vite; aplikasi adalah demo web untuk browser desktop dan perangkat sentuh mobile.
 - Area dimuat secara lazy dan aset area dilepas saat berpindah. Hindari desain yang mensyaratkan seluruh dunia berada di memori sekaligus.
 - Target performa: 60 FPS di laptop menengah, 30+ FPS pada perangkat low-end; waktu muat awal di bawah 5 detik dan aset awal di bawah 15 MB.
 - Tile statis dapat diculling/digabung per chunk; efek berulang memakai pooling sesuai arsitektur.
@@ -150,6 +154,7 @@ Kontras warna dan ukuran minimum spesifik belum ditetapkan dalam PRD/arsitektur;
 5. Bentuk/warna telegraph dan efek combat setelah diuji dengan latar tiap area. _(M6: telegraph memakai outline gelap + putih dan tetap terbaca saat shake aktif/terkurangi.)_
 6. Skema penamaan, format ekspor atlas, dan pipeline Aseprite yang disepakati kolaborator.
 7. Kriteria keterbacaan/kontras praktis pada browser dan skala integer yang tersedia. _(M6: rasio kontras token UI dihitung terhadap latar manusia/iblis/gua dan seluruh pasangan teks di atas ambang AA; ambang final tetap perlu playtest.)_
+8. Tata letak dan ukuran overlay sentuh di perangkat fisik. _(Sudah dicek di emulasi Pixel 7 lanskap 844×390 dan potret 390×844: semua tombol masuk layar; validasi di perangkat fisik tetap perlu.)_
 
 Keputusan ini tidak menghalangi prototipe Fase 0; gunakan aset placeholder sementara dan ganti setelah pipeline visual disepakati.
 

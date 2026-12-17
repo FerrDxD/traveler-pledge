@@ -1,5 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { JOYSTICK_DEADZONE_PX, joystickActions } from '@/input/TouchInputAdapter';
+import { JOYSTICK_DEADZONE_PX, TouchInputAdapter, isTouchDevice, joystickActions } from '@/input/TouchInputAdapter';
+import { InputManager, KeyboardInputAdapter } from '@/input/InputManager';
+import { FakeDocument, makePointerEvent, type FakeElement } from './helpers/fakeDom';
+
+const JOY_CENTER = { clientX: 80, clientY: 260 };
+
+function setup(touch = true) {
+  const doc = new FakeDocument(touch);
+  const input = new InputManager(new KeyboardInputAdapter());
+  const adapter = new TouchInputAdapter(input, doc as unknown as Document);
+  const joystick = doc.findByClass('touch-joystick');
+  const knob = doc.findByClass('touch-joystick-knob');
+  const root = doc.getElementById('touch-controls');
+  if (!joystick || !knob || !root) throw new Error('overlay sentuh tidak lengkap');
+  joystick.rect = { left: 20, top: 200, width: 120, height: 120 };
+  joystick.clientWidth = 120;
+  const button = (label: string): FakeElement => {
+    const el = doc.findByText(label);
+    if (!el) throw new Error(`tombol ${label} tidak ditemukan`);
+    return el;
+  };
+  const joyDown = (pointerId = 1): void => {
+    joystick.dispatchEvent(makePointerEvent('pointerdown', { pointerId, ...JOY_CENTER }));
+  };
+  const joyMove = (clientX: number, clientY: number, pointerId = 1): void => {
+    joystick.dispatchEvent(makePointerEvent('pointermove', { pointerId, clientX, clientY }));
+  };
+  const joyEnd = (type = 'pointerup', pointerId = 1): void => {
+    joystick.dispatchEvent(makePointerEvent(type, { pointerId }));
+  };
+  return { doc, input, adapter, root, joystick, knob, button, joyDown, joyMove, joyEnd };
+}
 
 describe('TouchInputAdapter joystickActions', () => {
   it('tidak menghasilkan aksi di dalam deadzone', () => {
@@ -19,5 +50,280 @@ describe('TouchInputAdapter joystickActions', () => {
     expect(joystickActions(20, 20)).toEqual(['move_right', 'move_down']);
     expect(joystickActions(-20, 20)).toEqual(['move_left', 'move_down']);
     expect(joystickActions(20, -20)).toEqual(['move_right', 'move_up']);
+  });
+});
+
+describe('isTouchDevice', () => {
+  it('false tanpa window atau di desktop tanpa sentuh', () => {
+    expect(isTouchDevice(null)).toBe(false);
+    const desktop = new FakeDocument(false).defaultView as unknown as Window;
+    expect(isTouchDevice(desktop)).toBe(false);
+  });
+
+  it('true untuk pointer kasar, maxTouchPoints, atau ontouchstart', () => {
+    const coarse = new FakeDocument({ coarse: true }).defaultView as unknown as Window;
+    const maxPoints = new FakeDocument({ maxTouchPoints: 5 }).defaultView as unknown as Window;
+    const onTouch = new FakeDocument({ ontouchstart: true }).defaultView as unknown as Window;
+    expect(isTouchDevice(coarse)).toBe(true);
+    expect(isTouchDevice(maxPoints)).toBe(true);
+    expect(isTouchDevice(onTouch)).toBe(true);
+  });
+});
+
+describe('TouchInputAdapter overlay', () => {
+  it('tampil otomatis di perangkat sentuh', () => {
+    const { root } = setup(true);
+    expect(root.classList.contains('visible')).toBe(true);
+    expect(root.getAttribute('aria-hidden')).toBe('false');
+  });
+
+  it('tersembunyi di desktop lalu tampil setelah sentuhan pertama', () => {
+    const { doc, root } = setup(false);
+    expect(root.classList.contains('visible')).toBe(false);
+    expect(root.getAttribute('aria-hidden')).toBe('true');
+    doc.body.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'mouse' }));
+    expect(root.classList.contains('visible')).toBe(false);
+    doc.body.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'touch' }));
+    expect(root.classList.contains('visible')).toBe(true);
+  });
+
+  it('membangun joystick dan lima tombol berlabel', () => {
+    const { doc } = setup(true);
+    expect(doc.findByClass('touch-joystick')).not.toBeNull();
+    for (const label of ['Serang', 'Dash', 'Interaksi', 'Tas', 'Jeda']) {
+      const el = doc.findByText(label);
+      expect(el?.tagName).toBe('button');
+      expect(el?.getAttribute('aria-label')).toBe(label);
+    }
+  });
+});
+
+describe('TouchInputAdapter tombol', () => {
+  it('memetakan setiap tombol ke aksi InputManager dan melepas saat jari diangkat', () => {
+    const { input, button } = setup(true);
+    const cases: [string, 'attack' | 'dash' | 'interact' | 'bag' | 'pause'][] = [
+      ['Serang', 'attack'],
+      ['Dash', 'dash'],
+      ['Interaksi', 'interact'],
+      ['Tas', 'bag'],
+      ['Jeda', 'pause'],
+    ];
+    for (const [label, action] of cases) {
+      const el = button(label);
+      el.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 1 }));
+      expect(el.classList.contains('is-pressed')).toBe(true);
+      expect(input.down(action)).toBe(true);
+      expect(input.wasPressed(action)).toBe(true);
+      input.endFrame();
+      expect(input.wasPressed(action)).toBe(false);
+      expect(input.down(action)).toBe(true);
+      el.dispatchEvent(makePointerEvent('pointerup', { pointerId: 1 }));
+      expect(el.classList.contains('is-pressed')).toBe(false);
+      expect(input.down(action)).toBe(false);
+      expect(input.wasPressed(action)).toBe(false);
+    }
+  });
+
+  it('menahan aksi selama jari lain masih menekan tombol yang sama', () => {
+    const { input, button } = setup(true);
+    const atk = button('Serang');
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 1 }));
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    expect(input.down('attack')).toBe(true);
+    atk.dispatchEvent(makePointerEvent('pointerup', { pointerId: 1 }));
+    expect(input.down('attack')).toBe(true);
+    expect(atk.classList.contains('is-pressed')).toBe(true);
+    atk.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2 }));
+    expect(input.down('attack')).toBe(false);
+    expect(atk.classList.contains('is-pressed')).toBe(false);
+  });
+
+  it('mengabaikan klik mouse selain tombol kiri', () => {
+    const { input, button } = setup(true);
+    const atk = button('Serang');
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'mouse', button: 2 }));
+    expect(input.down('attack')).toBe(false);
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'mouse', button: 0 }));
+    expect(input.down('attack')).toBe(true);
+  });
+
+  it('melepas aksi pada pointercancel dan lostpointercapture', () => {
+    const { input, button } = setup(true);
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      const el = button('Interaksi');
+      el.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 3 }));
+      expect(input.down('interact')).toBe(true);
+      el.dispatchEvent(makePointerEvent(type, { pointerId: 3 }));
+      expect(input.down('interact')).toBe(false);
+      expect(el.classList.contains('is-pressed')).toBe(false);
+    }
+  });
+});
+
+describe('TouchInputAdapter joystick', () => {
+  it('menggerakkan pemain selama ditahan dan tidak mengulang tekan untuk menu', () => {
+    const { input, joystick, knob, joyDown, joyMove, joyEnd } = setup(true);
+    joyDown();
+    expect(joystick.classList.contains('is-active')).toBe(true);
+    expect(input.down('move_up')).toBe(false);
+    joyMove(80, 220);
+    expect(input.down('move_up')).toBe(true);
+    expect(input.wasPressed('move_up')).toBe(true);
+    input.endFrame();
+    // masih ditahan: down tetap true, tetapi bukan tekan baru (menu tidak repeat)
+    joyMove(80, 210);
+    expect(input.down('move_up')).toBe(true);
+    expect(input.wasPressed('move_up')).toBe(false);
+    // diagonal mengganti arah
+    joyMove(120, 300);
+    expect(input.down('move_up')).toBe(false);
+    expect(input.down('move_right')).toBe(true);
+    expect(input.down('move_down')).toBe(true);
+    expect(input.wasPressed('move_right')).toBe(true);
+    input.endFrame();
+    // kembali ke deadzone melepas arah
+    joyMove(84, 264);
+    expect(input.down('move_right')).toBe(false);
+    expect(input.down('move_down')).toBe(false);
+    // tuas dibatasi jarak maksimum 30% lebar joystick (36 px)
+    joyMove(80, 20);
+    expect(knob.style.transform).toBe('translate(0px, -36px)');
+    expect(input.down('move_up')).toBe(true);
+    joyEnd();
+    expect(joystick.classList.contains('is-active')).toBe(false);
+    expect(knob.style.transform).toBe('translate(0px, 0px)');
+    expect(input.down('move_up')).toBe(false);
+  });
+
+  it('mendukung multi-sentuh: joystick ditahan saat tombol Dash ditekan', () => {
+    const { input, button, joyDown, joyMove, joyEnd } = setup(true);
+    joyDown(1);
+    joyMove(120, 260, 1);
+    expect(input.down('move_right')).toBe(true);
+    const dash = button('Dash');
+    dash.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    expect(input.down('dash')).toBe(true);
+    expect(input.wasPressed('dash')).toBe(true);
+    expect(input.down('move_right')).toBe(true);
+    input.endFrame();
+    dash.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2 }));
+    expect(input.down('dash')).toBe(false);
+    expect(input.down('move_right')).toBe(true);
+    joyEnd('pointerup', 1);
+    expect(input.down('move_right')).toBe(false);
+  });
+
+  it('melepas arah pada pointercancel dan tuas kembali ke tengah', () => {
+    const { input, joystick, knob, joyDown, joyMove, joyEnd } = setup(true);
+    joyDown();
+    joyMove(40, 260);
+    expect(input.down('move_left')).toBe(true);
+    joyEnd('pointercancel');
+    expect(input.down('move_left')).toBe(false);
+    expect(joystick.classList.contains('is-active')).toBe(false);
+    expect(knob.style.transform).toBe('translate(0px, 0px)');
+  });
+});
+
+describe('TouchInputAdapter reset dan pembersihan', () => {
+  it('melepas semua aksi saat window kehilangan fokus', () => {
+    const { doc, input, button, joystick, joyDown, joyMove } = setup(true);
+    joyDown(1);
+    joyMove(80, 220, 1);
+    const atk = button('Serang');
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    expect(input.down('move_up')).toBe(true);
+    expect(input.down('attack')).toBe(true);
+    doc.defaultView.dispatchEvent(makePointerEvent('blur', { pointerType: '' }));
+    expect(input.down('move_up')).toBe(false);
+    expect(input.down('attack')).toBe(false);
+    expect(joystick.classList.contains('is-active')).toBe(false);
+    expect(atk.classList.contains('is-pressed')).toBe(false);
+  });
+
+  it('melepas semua aksi saat halaman disembunyikan', () => {
+    const { doc, input, button, joyDown, joyMove } = setup(true);
+    joyDown(1);
+    joyMove(120, 260, 1);
+    const bag = button('Tas');
+    bag.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(makePointerEvent('visibilitychange', { pointerType: '' }));
+    expect(input.down('move_right')).toBe(false);
+    expect(input.down('bag')).toBe(false);
+  });
+
+  it('destroy melepas aksi, elemen, dan listener; aman dipanggil dua kali', () => {
+    const { doc, input, adapter, root, joystick, knob, joyDown, joyMove } = setup(true);
+    joyDown(1);
+    joyMove(80, 220, 1);
+    expect(input.down('move_up')).toBe(true);
+    adapter.destroy();
+    expect(input.down('move_up')).toBe(false);
+    expect(joystick.classList.contains('is-active')).toBe(false);
+    expect(knob.style.transform).toBe('translate(0px, 0px)');
+    expect(root.parent).toBeNull();
+    expect(doc.getElementById('touch-controls')).toBeNull();
+    expect(doc.defaultView.listenerCount('blur')).toBe(0);
+    expect(doc.defaultView.listenerCount('pointerdown')).toBe(0);
+    expect(doc.listenerCount('visibilitychange')).toBe(0);
+    expect(() => adapter.destroy()).not.toThrow();
+  });
+});
+
+describe('alur sentuh dengan InputManager', () => {
+  it('alur menu: joystick memindah fokus satu langkah per tekan, Interaksi mengonfirmasi', () => {
+    const { input, button, joyDown, joyMove, joyEnd } = setup(true);
+    let focus = 0;
+    let confirmed = 0;
+    const frame = (): void => {
+      if (input.wasPressed('move_down')) focus = (focus + 1) % 3;
+      if (input.wasPressed('move_up')) focus = (focus + 2) % 3;
+      if (input.wasPressed('interact')) confirmed += 1;
+      input.endFrame();
+    };
+    joyDown(1);
+    joyMove(80, 300, 1);
+    for (let i = 0; i < 4; i++) frame();
+    expect(focus).toBe(1);
+    joyEnd('pointerup', 1);
+    joyDown(1);
+    joyMove(80, 300, 1);
+    frame();
+    expect(focus).toBe(2);
+    joyEnd('pointerup', 1);
+    const interact = button('Interaksi');
+    interact.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    frame();
+    frame();
+    interact.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2 }));
+    expect(confirmed).toBe(1);
+  });
+
+  it('alur dunia: gerak berlanjut selama joystick ditahan, Dash sekali meski ditahan', () => {
+    const { input, button, joyDown, joyMove, joyEnd } = setup(true);
+    let x = 0;
+    let dashes = 0;
+    const frame = (): void => {
+      if (input.down('move_right')) x += 1;
+      if (input.wasPressed('dash')) dashes += 1;
+      input.endFrame();
+    };
+    joyDown(1);
+    joyMove(120, 260, 1);
+    for (let i = 0; i < 4; i++) frame();
+    expect(x).toBe(4);
+    const dash = button('Dash');
+    dash.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+    frame();
+    frame();
+    expect(dashes).toBe(1);
+    expect(x).toBe(6);
+    dash.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2 }));
+    joyEnd('pointerup', 1);
+    frame();
+    frame();
+    expect(x).toBe(6);
+    expect(dashes).toBe(1);
   });
 });

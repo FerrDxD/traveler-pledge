@@ -19,7 +19,7 @@ Skrip lain:
 | Perintah | Fungsi |
 | --- | --- |
 | `bun run typecheck` | `tsc --noEmit` (TypeScript strict) |
-| `bun run test` | Vitest untuk logika murni (12 berkas, 97 tes) |
+| `bun run test` | Vitest untuk logika murni dan adapter sentuh (13 berkas, 120 tes) |
 | `bun run assets` | Bangkitkan ulang sprite, tileset, audio, dan SFX ke `public/assets/` |
 | `bun run maps` | Bangkitkan ulang peta `.tmj` ke `public/assets/maps/` |
 
@@ -35,8 +35,26 @@ Skrip lain:
 | Tas | I / Tab |
 | Jeda | Esc |
 
-Semua tombol yang dapat dipetakan bisa diubah lewat **Jeda → Pengaturan → Petakan Ulang Tombol**
+Di desktop, semua tombol yang dapat dipetakan bisa diubah lewat **Jeda → Pengaturan → Petakan Ulang Tombol**
 (atau **Menu Utama → Pengaturan**). Pengaturan lain: volume musik/SFX dan pengurangan guncangan layar.
+
+### Kontrol sentuh (mobile)
+
+Di perangkat sentuh, overlay kontrol virtual tampil otomatis di atas kanvas (atau setelah sentuhan
+pertama di layar sentuh):
+
+| Kontrol | Fungsi |
+| --- | --- |
+| Joystick kiri-bawah | Gerak 8 arah; di menu dan dialog memilih baris atau jawaban |
+| Serang | Serangan (tekan tepat saat musuh menyerang = parry) |
+| Dash | Dash (tekan tepat saat serangan hampir kena = perfect dodge) |
+| Interaksi | Konfirmasi menu, lanjut dialog, dan interaksi di dunia |
+| Tas | Buka/tutup tas, termasuk dari panel jeda |
+| Jeda | Buka/tutup panel jeda atau kembali dari submenu |
+
+- Semua tombol bisa dipakai bersamaan (multi-sentuh), misalnya joystick + Dash.
+- Di perangkat sentuh, baris **Petakan Ulang Tombol** disembunyikan karena remap membutuhkan tombol keyboard.
+- Orientasi lanskap disarankan; overlay tetap muat di potret.
 
 ## Alur permainan
 
@@ -63,7 +81,7 @@ src/
   core/       Game, GameLoop, SceneManager, EventBus, GameClock
   data/       konten JSON: item, equipment, musuh, serangan, quest, catatan, dialog, area
   game/       FlagStore, Bag, Equipment, PlayerState, QuestLog, Journal
-  input/      binding, buffer input, capture tombol
+  input/      binding, buffer input, capture tombol, adapter sentuh
   save/       repositori simpanan, migrasi, pengaturan
   scenes/     Boot, Menu, Dialog, Ui (overlay), World
   ui/         HUD, panel, pengaturan, primitif, model HUD murni

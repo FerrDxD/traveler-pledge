@@ -8,7 +8,7 @@
 
 Game web single-player bergenre **action-adventure RPG** dengan tampilan **piksel 2D top-down**, terinspirasi dari *The Legend of Zelda* (eksplorasi, combat real-time, rahasia) dan *Stardew Valley* (suasana hangat, siklus waktu, kehidupan desa). Pemain menjelajahi dunia semi-terbuka yang terdiri dari beberapa area yang saling terhubung, menyelesaikan quest, bertarung, mengumpulkan item, dan berkembang lewat level serta perlengkapan.
 
-Game berjalan langsung di browser (desktop dulu, mobile menyusul), tanpa instalasi, dengan penyimpanan progres di browser pada demo, lalu akun dan cloud save di rilis berikutnya.
+Game berjalan langsung di browser (desktop dan mobile dengan kontrol sentuh virtual), tanpa instalasi, dengan penyimpanan progres di browser pada demo, lalu akun dan cloud save di rilis berikutnya.
 
 ### Tema dan Protagonis
 
@@ -54,9 +54,9 @@ Menciptakan dunia piksel kecil yang terasa hidup dan menyenangkan dijelajahi, di
 | --- | --- |
 | Target pemain | Penyuka game indie piksel, cozy dan adventure, usia remaja sampai dewasa |
 | Sesi bermain | 10-30 menit per sesi, bisa disimpan kapan saja |
-| Platform MVP | Browser desktop (Chrome, Firefox, Edge, Safari terbaru); game dimuat online dan butuh koneksi internet |
-| Input MVP | Keyboard (WASD/panah + tombol serang (sekaligus parry) dan tombol dash/dodge); gamepad opsional |
-| Platform lanjutan | Mobile (kontrol sentuh virtual dan UI responsif) |
+| Platform MVP | Browser desktop (Chrome, Firefox, Edge, Safari terbaru) dan browser mobile sentuh; game dimuat online dan butuh koneksi internet |
+| Input MVP | Keyboard (WASD/panah + tombol serang (sekaligus parry) dan tombol dash/dodge) di desktop; overlay joystick dan tombol virtual (Serang, Dash, Interaksi, Tas, Jeda) di perangkat sentuh; gamepad opsional |
+| Platform lanjutan | Penyempurnaan UI mobile lanjutan (mis. kustomisasi tata letak tombol sentuh) |
 | Bahasa | Bahasa Indonesia dulu; struktur teks siap multi-bahasa |
 
 ## 4. Ruang Lingkup
@@ -83,7 +83,7 @@ Menciptakan dunia piksel kecil yang terasa hidup dan menyenangkan dijelajahi, di
 - Skill tree, sihir, senjata jarak jauh.
 - Lebih banyak area, dungeon, boss.
 - Hubungan/afinitas NPC.
-- Dukungan mobile (kontrol sentuh dan UI responsif).
+- Penyempurnaan UI mobile lanjutan (mis. kustomisasi tata letak tombol sentuh).
 - Mod/level editor internal.
 - Akun pemain (login email + kata sandi) dan cloud save (backend di VPS milik sendiri); waktunya belum ditentukan.
 
@@ -182,6 +182,9 @@ Prinsip desain:
 - Menu jeda: lanjut, inventori, quest log, peta mini (opsional), pengaturan, keluar ke menu.
 - Menu utama: game baru, lanjutkan, pengaturan.
 - Pengaturan: volume musik/SFX, pemetaan tombol, fullscreen.
+- Kontrol sentuh di perangkat sentuh: overlay tetap berisi joystick gerak 8 arah dan tombol Serang, Dash, Interaksi, Tas, Jeda. Overlay tampil otomatis di perangkat sentuh (atau setelah sentuhan pertama) dan tidak tampil di desktop tanpa layar sentuh.
+- Tombol sentuh memakai aksi yang sama dengan keyboard: joystick untuk gerak dan navigasi menu/dialog, Interaksi untuk konfirmasi/lanjut dialog, Tas untuk membuka/menutup tas (termasuk dari panel jeda), Jeda untuk membuka/menutup panel jeda atau kembali dari submenu.
+- Di perangkat sentuh, baris "Petakan Ulang Tombol" di Pengaturan disembunyikan karena remap membutuhkan tombol keyboard.
 
 ### 6.11 Audio
 
@@ -210,7 +213,7 @@ Prinsip desain:
 | Tilemap | **Tiled** + loader kustom atau `@pixi/tilemap` | Tiled adalah standar editor peta; pastikan versi plugin kompatibel dengan versi PixiJS |
 | Audio | **Howler.js** | Manajemen audio lintas browser yang andal |
 | Pathfinding | **EasyStar.js** (atau A\* sendiri) | Ringan untuk grid |
-| Input | Modul input kustom (keyboard + gamepad API) | Kontrol penuh dan mudah di-remap |
+| Input | Modul input kustom (keyboard + gamepad API + overlay sentuh DOM) | Kontrol penuh dan mudah di-remap |
 | Collision | AABB kustom berbasis grid | Cukup untuk top-down tile-based, tanpa library fisika berat |
 | State dan Save | Objek state kustom + IndexedDB (mis. `idb-keyval`) | Sederhana dan cukup |
 | Testing | Vitest untuk logika murni (stat, quest, save) | Logika game dipisah dari rendering sehingga mudah diuji |
@@ -350,7 +353,7 @@ Total kasar: **sekitar 6-8 bulan** untuk MVP paruh waktu, sudah termasuk pembuat
 1. Tidak ada pertanyaan terbuka yang menghalangi MVP. Keputusan dari pemilik proyek sudah lengkap untuk memulai Fase 0.
 2. Nilai yang dituning saat playtest: jendela dash/dodge dan parry, kekuatan slow dodge, jumlah pemulihan makanan, serta kekuatan dan durasi keracunan.
 3. Teks lengkap 4 catatan dan jurnal ditulis pada fase konten, mengikuti rencana tema di bagian dialog.
-4. Di luar PRD ini (PRD terpisah): antagonis utama, iblis bersahabat, akun dan cloud save, serta dukungan mobile.
+4. Di luar PRD ini (PRD terpisah): antagonis utama, iblis bersahabat, serta akun dan cloud save.
 
 ## 15. Langkah Berikutnya
 
