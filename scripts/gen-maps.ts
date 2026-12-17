@@ -229,37 +229,6 @@ class MapBuilder {
     }
   }
 
-  /** Rumah menghadap utara 5 baris (pintu di baris atas, bubungan di bawah) untuk band selatan yang berbatas EW2 di utara. */
-  houseNorth(x: number, y: number, w: number, wall: number): void {
-    const h = 5;
-    const doorX = x + Math.floor((w - 1) / 2);
-    for (let yy = 0; yy < h; yy++) {
-      for (let xx = 0; xx < w; xx++) {
-        const tx = x + xx;
-        const ty = y + yy;
-        if (!this.inb(tx, ty)) continue;
-        const i = this.idx(tx, ty);
-        let t = wall;
-        if (yy === h - 1) t = 21;
-        else if (yy === h - 2) t = xx === w - 2 ? 2 : (xx + y) % 2 === 0 ? 19 : 20;
-        else if (yy === h - 3) t = 22;
-        else if (yy === 0 && tx === doorX) t = 18;
-        else if (yy === 0 && Math.abs(tx - doorX) === 1) t = 17;
-        else if (yy === 1 && (xx === 1 || xx === w - 2)) t = 17;
-        this.ground[i] = t;
-        this.decor[i] = -1;
-        this.collision[i] = 1;
-      }
-    }
-    // buka baris belakang (di utara fasad) agar bisa dilewati
-    for (let xx = 0; xx < w; xx++) {
-      const tx = x + xx;
-      const ty = y - 1;
-      if (!this.inb(tx, ty)) continue;
-      this.collision[this.idx(tx, ty)] = 0;
-    }
-  }
-
   /** Toko / warung kecil: 5 baris, counter di depan, jendela menunjukkan barang. */
   toko(x: number, y: number, w: number): void {
     const h = 5;
@@ -573,13 +542,13 @@ function buildGuild(): MapBuilder {
   // kandang biri-biri di band selatan-barat (x18-25, y27-31), pintu atas tengah (22,27)
   m.kandang(18, 27, 8, 5);
 
-  // rumah band selatan menghadap utara ke EW2 (y25-26): pintu di baris atas (y27)
-  m.houseNorth(2, 27, 6, 10); // barat-selatan (batu), pintu (4,27)
-  m.houseNorth(8, 27, 7, 11); // barat-selatan (kayu), pintu (11,27)
-  m.houseNorth(26, 27, 4, 16); // tengah-selatan kecil, pintu (27,27)
-  m.houseNorth(33, 27, 7, 10); // tengah-selatan (batu), pintu (36,27)
-  m.houseNorth(40, 27, 5, 11); // tengah-selatan (kayu), pintu (42,27)
-  m.houseNorth(55, 27, 4, 16); // gubuk timur-selatan, pintu (56,27)
+  // rumah band selatan: orientasi normal seperti rumah lain (atap di atas, fasad+pintu di baris bawah y32)
+  m.houseStone(2, 27, 6); // barat-selatan (batu), pintu (4,32)
+  m.houseWood(8, 27, 7); // barat-selatan (kayu), pintu (11,32)
+  m.house(26, 27, 4); // tengah-selatan kecil, pintu (27,32)
+  m.houseStone(33, 27, 7); // tengah-selatan (batu), pintu (36,32)
+  m.houseWood(40, 27, 5); // tengah-selatan (kayu), pintu (42,32)
+  m.house(55, 27, 4); // gubuk timur-selatan, pintu (56,32)
 
   // gudang batu di band selatan-timur (x48-54, y27-31), pintu fasad (51,31)
   m.wallRect(48, 27, 7, 5, 10);
