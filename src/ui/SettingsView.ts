@@ -2,6 +2,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Services } from '@/core/Services';
 import { INPUT_ACTIONS, actionLabel, keyLabel, type InputAction } from '@/input/bindings';
+import { isTouchDevice } from '@/input/TouchInputAdapter';
 import { defaultSettings, type Settings } from '@/save/SettingsStore';
 import { Button, drawPanel, makeText } from './primitives';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
@@ -24,6 +25,7 @@ export class SettingsView extends Container {
   private focus = 0;
   private rows: Row[] = [];
   private capturing = false;
+  private readonly touch = isTouchDevice();
 
   constructor(
     private game: Services,
@@ -60,12 +62,14 @@ export class SettingsView extends Container {
     this.titleText.text = this.page === 'main' ? 'Pengaturan' : 'Petakan Ulang Tombol';
     this.hintText.text =
       this.page === 'main'
-        ? '↑↓ pilih · ←→ ubah · Enter/klik konfirmasi · Esc kembali'
+        ? this.touch
+          ? 'Joystick pilih · kiri/kanan ubah · Interaksi konfirmasi · Jeda kembali'
+          : '↑↓ pilih · ←→ ubah · Enter/klik konfirmasi · Esc kembali'
         : '↑↓ pilih aksi · Enter/klik untuk merekam tombol · Esc batal';
 
     if (this.page === 'main') {
       const s = this.s;
-      this.rows = [
+      const rows: Row[] = [
         {
           label: 'Volume Musik',
           value: `${s.musicVolume}`,
@@ -85,7 +89,10 @@ export class SettingsView extends Container {
           right: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
           activate: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
         },
-        {
+      ];
+      // remap butuh tombol keyboard, jadi dilewati di perangkat sentuh
+      if (!this.touch) {
+        rows.push({
           label: 'Petakan Ulang Tombol',
           value: 'Ubah ›',
           activate: () => {
@@ -94,7 +101,9 @@ export class SettingsView extends Container {
             this.message = '';
             this.rebuild();
           },
-        },
+        });
+      }
+      rows.push(
         {
           label: 'Kembali ke Default',
           value: '',
@@ -108,7 +117,8 @@ export class SettingsView extends Container {
           value: '',
           activate: () => this.onBack(),
         },
-      ];
+      );
+      this.rows = rows;
       this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 16);
     } else {
       this.rows = INPUT_ACTIONS.map((action) => ({
