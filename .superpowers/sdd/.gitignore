@@ -1,0 +1,5 @@
+*
+!.gitignore
+!2026-12-09-m3.1-tiled-map-parser/
+2026-12-09-m3.1-tiled-map-parser/*
+!2026-12-09-m3.1-tiled-map-parser/progress.md
