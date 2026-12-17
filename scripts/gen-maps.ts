@@ -164,6 +164,102 @@ class MapBuilder {
     }
   }
 
+  /** Varian rumah 6 baris dengan material dinding tertentu + cerobong bata di baris genteng. */
+  houseMat(x: number, y: number, w: number, wall: number): void {
+    const h = 6;
+    const doorX = x + Math.floor((w - 1) / 2);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const tx = x + xx;
+        const ty = y + yy;
+        if (!this.inb(tx, ty)) continue;
+        const i = this.idx(tx, ty);
+        let t = wall;
+        if (yy === 0) t = 21;
+        else if (yy === 1) t = xx === w - 2 ? 2 : (xx + y) % 2 === 0 ? 19 : 20; // cerobong bata di genteng
+        else if (yy === 2) t = 22;
+        else if (yy === 4 && (xx === 1 || xx === w - 2)) t = 17;
+        else if (yy === 5 && tx === doorX) t = 18;
+        this.ground[i] = t;
+        this.decor[i] = -1;
+        this.collision[i] = 1;
+      }
+    }
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h;
+      if (!this.inb(tx, ty)) continue;
+      this.collision[this.idx(tx, ty)] = 0;
+    }
+  }
+  houseStone(x: number, y: number, w: number): void {
+    this.houseMat(x, y, w, 10);
+  }
+  houseWood(x: number, y: number, w: number): void {
+    this.houseMat(x, y, w, 11);
+  }
+
+  /** Rumah tinggi 8 baris: dua lantai jendela, pintu di baris terbawah. */
+  houseTall(x: number, y: number, w: number): void {
+    const h = 8;
+    const doorX = x + Math.floor((w - 1) / 2);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const tx = x + xx;
+        const ty = y + yy;
+        if (!this.inb(tx, ty)) continue;
+        const i = this.idx(tx, ty);
+        let t = 16;
+        if (yy === 0) t = 21;
+        else if (yy === 1) t = xx === w - 2 ? 2 : (xx + y) % 2 === 0 ? 19 : 20;
+        else if (yy === 2) t = 22;
+        else if ((yy === 4 || yy === 6) && (xx === 1 || xx === w - 2)) t = 17;
+        else if (yy === h - 1 && tx === doorX) t = 18;
+        else if (yy === h - 1 && Math.abs(tx - doorX) === 1) t = 17;
+        this.ground[i] = t;
+        this.decor[i] = -1;
+        this.collision[i] = 1;
+      }
+    }
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h;
+      if (!this.inb(tx, ty)) continue;
+      this.collision[this.idx(tx, ty)] = 0;
+    }
+  }
+
+  /** Rumah menghadap utara 5 baris (pintu di baris atas, bubungan di bawah) untuk band selatan yang berbatas EW2 di utara. */
+  houseNorth(x: number, y: number, w: number, wall: number): void {
+    const h = 5;
+    const doorX = x + Math.floor((w - 1) / 2);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const tx = x + xx;
+        const ty = y + yy;
+        if (!this.inb(tx, ty)) continue;
+        const i = this.idx(tx, ty);
+        let t = wall;
+        if (yy === h - 1) t = 21;
+        else if (yy === h - 2) t = xx === w - 2 ? 2 : (xx + y) % 2 === 0 ? 19 : 20;
+        else if (yy === h - 3) t = 22;
+        else if (yy === 0 && tx === doorX) t = 18;
+        else if (yy === 0 && Math.abs(tx - doorX) === 1) t = 17;
+        else if (yy === 1 && (xx === 1 || xx === w - 2)) t = 17;
+        this.ground[i] = t;
+        this.decor[i] = -1;
+        this.collision[i] = 1;
+      }
+    }
+    // buka baris belakang (di utara fasad) agar bisa dilewati
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y - 1;
+      if (!this.inb(tx, ty)) continue;
+      this.collision[this.idx(tx, ty)] = 0;
+    }
+  }
+
   /** Toko / warung kecil: 5 baris, counter di depan, jendela menunjukkan barang. */
   toko(x: number, y: number, w: number): void {
     const h = 5;
@@ -174,9 +270,11 @@ class MapBuilder {
         const ty = y + yy;
         if (!this.inb(tx, ty)) continue;
         const i = this.idx(tx, ty);
-        let t = 24; // tembok toko
-        if (yy === 0) t = 25; // atap toko
-        else if (yy === 1) t = (xx + y) % 2 === 0 ? 26 : 10; // genteng + jendela
+        let t = 16; // tembok toko (plaster kota, sama seperti house)
+        if (yy === 0) t = 21; // bubungan atap
+        else if (yy === 1) t = (xx + y) % 2 === 0 ? 19 : 20; // genteng
+        else if (yy === 2) t = 22; // tepi bawah atap
+        else if (yy === h - 2 && (xx === 1 || xx === w - 2)) t = 17; // jendela baris atas
         else if (yy === h - 1 && tx === doorX) t = 18; // pintu
         else if (yy === h - 1 && Math.abs(tx - doorX) === 1) t = 17; // jendela samping pintu
         this.ground[i] = t;
@@ -213,12 +311,13 @@ class MapBuilder {
         const ty = y + yy;
         if (!this.inb(tx, ty)) continue;
         const i = this.idx(tx, ty);
-        // bangunan adat pakai batu/dahan, lebih sederhana
-        let t = 10; // tembok batu
-        if (yy === 0) t = 25; // atap
-        else if (yy === 1 && (xx === 0 || xx === w - 1)) t = 11; // pilar sisi
+        // balai desa: dinding kayu (tile 11) + pilar batu (tile 10) di tepi, atap seperti rumah kota
+        let t = 11; // dinding kayu
+        if (yy === 0) t = 21; // bubungan atap
+        else if (yy === 1) t = (xx + y) % 2 === 0 ? 19 : 20; // genteng
+        else if (yy === 2) t = 22; // tepi bawah atap
+        else if (yy >= 3 && (xx === 0 || xx === w - 1)) t = 10; // pilar batu tepi
         else if (yy === h - 1 && tx === doorX) t = 18; // pintu
-        else if (yy === h - 2 && (xx === 0 || xx === w - 1)) t = 11; // pilar atas
         this.ground[i] = t;
         this.decor[i] = -1;
         this.collision[i] = 1;
@@ -251,7 +350,7 @@ class MapBuilder {
         if (xx === x || xx === x + w - 1 || yy === y || yy === y + h - 1) {
           if (!this.inb(xx, yy)) continue;
           const i = this.idx(xx, yy);
-          this.ground[i] = 32; // pagar / batu
+          this.ground[i] = 31; // pagar kayu (tile 31 di tileset guild)
           this.decor[i] = -1;
           this.collision[i] = 1;
         }
@@ -274,13 +373,6 @@ class MapBuilder {
       const i = this.idx(doorSideX, doorSideY);
       this.ground[i] = 5; // buka pagar jadi tanah
       this.collision[i] = 0;
-    }
-    // tiang pagar tambahan di 4 sudut (dekor)
-    for (const [sx, sy] of [[x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1]]) {
-      if (this.inb(sx, sy)) {
-        const i = this.idx(sx, sy);
-        this.decor[i] = 33; // tiang pagar
-      }
     }
   }
   path(x: number, y: number, w: number, h: number) {
@@ -423,158 +515,143 @@ class MapBuilder {
 // ================= GUILD =================
 function buildGuild(): MapBuilder {
   const m = new MapBuilder('guild', 11);
+  // lantai dasar kota rata (tile 0); struktur visual datang dari jalan cobble, bukan tambalan tanah
+  m.fill('ground', 1, 1, W - 2, H - 2, 0);
   m.border(2);
-  // Aula guild di bagian atas: atap di layer above, fasad tembok dengan jendela & pintu
-  m.wallRect(4, 1, 52, 3, 2);
-  m.wallRect(4, 4, 1, 1, 2);
-  m.wallRect(55, 4, 1, 1, 2);
-  for (let x = 3; x <= 56; x++) {
-    m.tile('above', x, 1, 21);
-    m.tile('above', x, 2, x % 2 === 0 ? 19 : 20);
+  // jalan kota: dua jalan timur-barat + tiga gang utara-selatan, semua cobble seragam
+  m.cobble(2, 16, 57, 2); // EW1 (y16-17)
+  m.cobble(2, 25, 57, 2); // EW2 (y25-26)
+  m.cobble(15, 5, 2, 27); // gang barat (x15-16, y5-31)
+  m.cobble(30, 5, 2, 27); // gang tengah (x30-31, y5-31)
+  m.cobble(45, 5, 2, 27); // gang timur (x45-46, y5-31)
+
+  // lapangan di depan aula (x23-37, y10-15)
+  m.cobble(23, 10, 15, 6);
+  // Aula guild: balai utama x21-39, y1-9 — interior berongga, bisa dimasuki lewat pintu (30,9)
+  m.wallRect(21, 1, 19, 9, 16);
+  for (let x = 21; x <= 39; x++) {
+    m.tile('ground', x, 1, 21);
+    m.tile('ground', x, 2, (x + 1) % 2 === 0 ? 19 : 20);
+    m.tile('ground', x, 3, 22);
   }
-  for (let x = 4; x <= 55; x++) m.tile('ground', x, 3, 16);
-  for (const wx of [8, 14, 20, 26, 32, 38, 44, 50]) m.tile('ground', wx, 3, 17);
-  m.tile('ground', 30, 3, 18);
-  // pilar dalam ruangan
-  for (const px of [10, 20, 40, 50]) {
-    m.wallRect(px, 7, 1, 1, 10);
+  for (let y = 4; y <= 8; y++) {
+    m.tile('ground', 21, y, 10);
+    m.tile('ground', 39, y, 10);
   }
-  // karpet menuju NPC
-  m.fill('ground', 28, 5, 5, 2, 12);
-  m.fill('ground', 29, 7, 3, 3, 12);
+  m.tile('ground', 21, 9, 10);
+  m.tile('ground', 39, 9, 10);
+  for (const wx of [23, 26, 34, 37]) m.tile('ground', wx, 9, 17);
+  m.tile('ground', 30, 9, 18);
+  m.fill('ground', 22, 4, 17, 5, 11);
+  m.fill('collision', 22, 4, 17, 5, 0);
+  m.wallRect(24, 6, 1, 1, 10);
+  m.wallRect(35, 6, 1, 1, 10);
+  m.clearCollision(30, 9);
+  // sumur 2x2 di lapangan, timur gang tengah
+  m.wallRect(34, 12, 1, 1, 32);
+  m.wallRect(35, 12, 1, 1, 33);
+  m.wallRect(34, 13, 1, 1, 34);
+  m.wallRect(35, 13, 1, 1, 35);
 
-  // lapangan batu di depan aula
-  m.cobble(24, 12, 15, 5);
-  // sumur di lapangan (2x2 tile)
-  m.wallRect(34, 13, 1, 1, 32);
-  m.wallRect(35, 13, 1, 1, 33);
-  m.wallRect(34, 14, 1, 1, 34);
-  m.wallRect(35, 14, 1, 1, 35);
+  // baris utara (pintu menghadap EW1 di y16-17). Blok tengah = aula + lapangan.
+  m.house(4, 8, 7); // barat-atas, pintu (7,13)
+  m.houseStone(11, 8, 4); // cottage batu barat-atas, pintu (12,13)
+  m.toko(37, 8, 4); // warung di tepi timur lapangan, pintu (38,12)
+  m.houseTall(41, 8, 4); // rumah tinggi timur-lapangan, pintu (42,15)
+  m.house(48, 8, 7); // timur-atas, pintu (51,13)
+  m.houseWood(55, 8, 3); // rumah kayu kecil timur, pintu (56,13)
 
-  // rumah-rumah warga
-  m.house(7, 10, 7); // kiri atas, pintu (10,15)
-  m.house(45, 9, 7); // kanan atas, pintu (48,14)
-  m.house(7, 22, 7); // kiri bawah, pintu (10,27)
-  m.house(17, 22, 6); // tengah kiri bawah, pintu (19,27)
-  m.house(45, 21, 7); // kanan bawah, pintu (48,26)
+  // baris tengah (y18-23, pintu di y23 menghadap EW2)
+  m.bangunanAdat(3, 18, 5); // balai desa barat, pintu (5,22)
+  m.house(9, 18, 6); // barat-tengah, pintu (11,23)
+  m.houseStone(18, 18, 7); // tengah-barat (batu), pintu (21,23)
+  m.house(25, 18, 5); // tengah, pintu (27,23)
+  m.houseWood(32, 18, 6); // tengah-timur (kayu), pintu (34,23)
+  m.house(39, 18, 6); // tengah-timur, pintu (41,23)
+  m.house(47, 18, 7); // timur-tengah, pintu (50,23)
 
-  // rumah tambahan di area terbuka (variasi ukuran & posisi)
-  m.house(2, 17, 5); // bangunan kecil kiri, pintu (4,22)
-  m.house(11, 27, 6); // rumah di trotoar bawah, pintu (13,32)
-  m.house(24, 28, 6); // rumah di area terbuka tengah-bawah, pintu (26,33)
-  m.house(30, 30, 4); // rumah kecil di ujung bawah, pintu (31,34)
+  // kandang biri-biri di band selatan-barat (x18-25, y27-31), pintu atas tengah (22,27)
+  m.kandang(18, 27, 8, 5);
 
-  // toko / warung kecil di area kanan-tengah
-  m.toko(40, 10, 4); // warung di sebelah timur, pintu (41,14)
-  m.clearCollision(41, 14); // buka pintu warung agar pemain bisa masuk
-  m.obj('door', 41, 15, { toArea: 'guild_inside' }, 'door_toko');
+  // rumah band selatan menghadap utara ke EW2 (y25-26): pintu di baris atas (y27)
+  m.houseNorth(2, 27, 6, 10); // barat-selatan (batu), pintu (4,27)
+  m.houseNorth(8, 27, 7, 11); // barat-selatan (kayu), pintu (11,27)
+  m.houseNorth(26, 27, 4, 16); // tengah-selatan kecil, pintu (27,27)
+  m.houseNorth(33, 27, 7, 10); // tengah-selatan (batu), pintu (36,27)
+  m.houseNorth(40, 27, 5, 11); // tengah-selatan (kayu), pintu (42,27)
+  m.houseNorth(55, 27, 4, 16); // gubuk timur-selatan, pintu (56,27)
 
-  // bangunan adat / balai desa di area kiri-tengah
-  m.bangunanAdat(6, 20, 5); // bangunan adat di kiri, pintu (8,24)
-  m.obj('door', 8, 25, { toArea: 'guild_balai' }, 'door_bangunan_adat');
+  // gudang batu di band selatan-timur (x48-54, y27-31), pintu fasad (51,31)
+  m.wallRect(48, 27, 7, 5, 10);
+  for (let x = 48; x <= 54; x++) {
+    m.tile('ground', x, 27, 21);
+    m.tile('ground', x, 28, (x - 48) % 2 === 0 ? 19 : 20);
+  }
+  const gudangFacade = [10, 16, 17, 18, 17, 16, 10];
+  gudangFacade.forEach((t, i) => m.tile('ground', 48 + i, 31, t));
+  m.tile('ground', 51, 29, 5);
+  m.tile('ground', 51, 30, 5);
+  m.clearCollision(51, 29);
+  m.clearCollision(51, 30);
+  m.clearCollision(51, 31);
 
-  // kandang biri-biri di area terbuka kanan-bawah
-  m.kandang(43, 24, 4, 3); // kandang di samping trotoar bawah
+  // pohon taman di sela-sela bangunan (kanopi tidak menabrak bangunan/jalan)
+  m.tree(2, 14);
+  m.tree(58, 14);
+  m.tree(38, 24);
+  m.tree(17, 31);
+  m.tree(32, 31);
 
-  // gudang kecil / pos penjaga di area terbuka kanan-bawah
-  m.wallRect(49, 20, 6, 4, 2); // dinding luar gudang
-  m.wallRect(49, 21, 1, 2, 10); // pilar kiri gudang
-  m.wallRect(54, 21, 1, 2, 10); // pilar kanan gudang
-  m.tile('ground', 50, 20, 17); m.tile('ground', 51, 20, 18); m.tile('ground', 52, 20, 17); // atap
-  m.tile('ground', 50, 23, 16); m.tile('ground', 51, 23, 16); // tembok dalam
-  m.tile('ground', 50, 24, 18); m.tile('ground', 51, 24, 17); // tembok dalam + jendela
-  m.tile('ground', 52, 23, 17); // tembok kanan
-  // pintu gudang di ATAS (menghadap ke daerah utama, y=19)
-  m.tile('ground', 50, 19, 18); // pintu gudang kiri
-  m.tile('ground', 51, 19, 18); // pintu gudang kanan
-  m.clearCollision(50, 19);
-  m.clearCollision(51, 19);
+  // lampu berpasangan di sudut lapangan dan persimpangan jalan
+  for (const [lx, ly] of [
+    [24, 10], [36, 10], [24, 14], [36, 14],
+    [29, 15], [32, 15],
+    [29, 24], [32, 24],
+    [47, 15],
+    [14, 24], [17, 24],
+  ] as const) m.prop(lx, ly, 36, true);
 
-  // trotoar batu penghubung
-  m.cobble(10, 16, 15, 1); // pintu rumah A -> lapangan
-  m.cobble(38, 16, 11, 1); // lapangan -> depan rumah B
-  m.cobble(48, 15, 1, 2); // pintu rumah B -> trotoar
-  m.cobble(48, 27, 1, 2); // pintu rumah D -> trotoar bawah
-  m.cobble(10, 28, 39, 1); // trotoar bawah (rumah C, E, D, jalan utama)
-  m.cobble(4, 23, 2, 1); // trotoar ke rumah kecil kiri (2,17)
-  m.cobble(13, 28, 3, 1); // trotoar ke rumah (11,27)
-  m.cobble(55, 12, 1, 2); // trotoar ke toko (55,11)
-  m.cobble(41, 16, 1, 2); // trotoar ke warung (40,10) - vertikal di bawah pintu
-  m.cobble(8, 25, 3, 1); // trotoar ke bangunan adat (6,20) - depan pintu
-  m.cobble(44, 27, 4, 1); // trotoar ke kandang (43,24) - diperpanjang ke trotoar utama
+  // tong & peti berkelompok menempel dinding, bukan sendirian di tengah lapangan
+  m.prop(3, 9, 37, true);
+  m.prop(3, 10, 37, true);
+  m.prop(47, 29, 37, true);
+  m.prop(47, 30, 37, true);
+  m.prop(19, 30, 37, true);
+  m.prop(17, 27, 38, true);
+  m.prop(17, 32, 37, true);
+  m.prop(40, 13, 38, true);
+  m.prop(53, 32, 38, true);
+  m.prop(54, 32, 38, true);
 
-  // jalan tanah ke pintu kanan + jalan vertikal
-  m.path(31, 17, 27, 2);
-  m.path(31, 19, 2, 12);
-  // pintu keluar kanan
-  m.clearCollision(58, 17);
-  m.clearCollision(58, 18);
-  m.tile('ground', 58, 17, 7);
-  m.tile('ground', 58, 18, 7);
-  m.tile('ground', 57, 17, 7);
-  m.tile('ground', 57, 18, 7);
-  m.obj('door', 58, 17, { toArea: 'forest', toSpawn: 'from_guild' }, 'door_guild_forest');
+  // petak bunga di taman (non-solid, berkelompok)
+  const beds: [number, number][] = [
+    [2, 8], [2, 9], [3, 11],
+    [58, 8], [58, 10], [58, 11],
+    [38, 20], [38, 21], [33, 24], [35, 24],
+    [17, 28],
+    [32, 28],
+    [23, 11], [23, 12], [36, 11], [25, 13],
+  ];
+  for (const [bx, by] of beds) m.prop(bx, by, 9, false);
 
-  // objek
-  m.obj('spawn', 31, 26, { id: 'start' }, 'spawn_start');
-  m.obj('spawn', 55, 17, { id: 'from_forest' }, 'spawn_from_forest');
+  // pintu keluar kanan (ke forest) menyatu dengan EW1
+  for (const [px, py] of [[57, 16], [58, 16], [57, 17], [58, 17]] as const) {
+    m.tile('ground', px, py, 23);
+    m.clearCollision(px, py);
+  }
+  m.obj('door', 58, 16, { toArea: 'forest', toSpawn: 'from_guild' }, 'door_guild_forest');
+
+  // objek pintu bangunan khusus (di tile depan pintu, mengikuti pola sebelumnya)
+  m.obj('door', 38, 13, { toArea: 'guild_inside' }, 'door_toko');
+  m.obj('door', 5, 23, { toArea: 'guild_balai' }, 'door_bangunan_adat');
+
+  // spawn & npc
+  m.obj('spawn', 30, 31, { id: 'start' }, 'spawn_start');
+  m.obj('spawn', 55, 16, { id: 'from_forest' }, 'spawn_from_forest');
   m.obj('npc', 30, 7, { npcId: 'guildmaster', dialogId: 'dlg_guildmaster', sprite: 'npc_guildmaster', name: 'Master Guild' }, 'npc_guildmaster');
-  m.obj('npc', 23, 8, { npcId: 'clerk', dialogId: 'dlg_clerk', sprite: 'npc_clerk', name: 'Petugas Guild' }, 'npc_clerk');
-  m.obj('npc', 52, 16, { npcId: 'guard', dialogId: 'dlg_guard', sprite: 'npc_guard', name: 'Penjaga' }, 'npc_guard');
-  m.obj('sign', 36, 20, { text: 'Papan: Hutan di sebelah timur. Hati-hati.' }, 'sign_guild');
-
-  // properti kota: lampu, tong, peti, kardus
-  m.prop(26, 12, 36, true);
-  m.prop(36, 12, 36, true);
-  m.prop(5, 16, 36, true);
-  m.prop(53, 19, 36, true);
-  m.prop(14, 15, 37, true);
-  m.prop(6, 14, 37, true);
-  m.prop(44, 14, 38, true);
-  m.prop(54, 14, 38, true); // peti di samping npc_guard (54,14)
-  m.prop(6, 23, 37, true);
-  m.prop(14, 26, 38, true);
-  m.prop(16, 23, 37, true);
-  m.prop(23, 26, 38, true);
-  m.prop(52, 25, 37, true);
-  m.prop(44, 24, 38, true);
-  // properti tambahan di area terbuka
-  m.prop(8, 19, 36, true);  // lampu di area kiri
-  m.prop(18, 20, 36, true); // lampu di area tengah-kiri
-  m.prop(28, 30, 36, true); // lampu di area terbuka tengah-bawah
-  m.prop(40, 30, 36, true); // lampu di area kanan-bawah
-  m.prop(3, 20, 37, true);  // tong di area kiri
-  m.prop(20, 23, 37, true); // tong di area tengah-kiri
-  m.prop(47, 23, 38, true); // peti di area terbuka kanan-bawah
-  m.prop(50, 19, 38, true); // peti di samping pintu gudang
-  m.prop(25, 31, 37, true); // tong di area terbuka tengah-bawah
-  m.prop(33, 31, 38, true); // peti di area terbuka tengah-bawah
-  m.prop(19, 29, 37, true); // tong di area terbuka kiri-bawah
-  // peti di dalam gudang (di tile yang tidak ditutupi dinding)
-  m.prop(51, 22, 38, true);
-  // properti tambahan untuk area baru
-  m.prop(41, 11, 36, true); // lampu di depan warung
-  m.prop(5, 21, 37, true);  // tong di sebelah bangunan adat
-  m.prop(42, 25, 38, true); // peti di samping kandang
-
-  // dekor taman (hindari lintasan & objek)
-  const objTiles = new Set<string>();
-  for (const o of m.objects) {
-    const tx = Math.floor(o.x / TILE);
-    const ty = Math.floor((o.y - 1) / TILE);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) objTiles.add(`${tx + dx},${ty + dy}`);
-  }
-  const avoid = (x: number, y: number): boolean => {
-    if (x > 26 && x < 36 && y > 3 && y < 20) return true;
-    return objTiles.has(`${x},${y}`);
-  };
-  m.scatterDecor(22, 25, avoid);
-  m.scatterDecor(12, 24, avoid);
-  m.scatterDecor(10, 42, avoid);
-  m.scatterDecor(8, 47, avoid);
-  // pastikan pintu gudang tetap bisa diakses (terutama jika scatterDecor menaruh decor solid di atasnya)
-  m.clearCollision(50, 19);
-  m.clearCollision(51, 19);
+  m.obj('npc', 25, 6, { npcId: 'clerk', dialogId: 'dlg_clerk', sprite: 'npc_clerk', name: 'Petugas Guild' }, 'npc_clerk');
+  m.obj('npc', 55, 15, { npcId: 'guard', dialogId: 'dlg_guard', sprite: 'npc_guard', name: 'Penjaga' }, 'npc_guard');
+  m.obj('sign', 38, 18, { text: 'Papan: Hutan di sebelah timur. Hati-hati.' }, 'sign_guild');
   return m;
 }
 
