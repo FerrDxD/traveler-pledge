@@ -153,6 +153,135 @@ class MapBuilder {
         this.collision[i] = 1;
       }
     }
+    // buka belakang rumah (tile y+6) agar bisa dilewati
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h; // y + 6
+      if (!this.inb(tx, ty)) continue;
+      const i = this.idx(tx, ty);
+      this.collision[i] = 0; // buka collision
+      // jangan ubah ground/decor, tetap jalan
+    }
+  }
+
+  /** Toko / warung kecil: 5 baris, counter di depan, jendela menunjukkan barang. */
+  toko(x: number, y: number, w: number): void {
+    const h = 5;
+    const doorX = x + Math.floor((w - 1) / 2);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const tx = x + xx;
+        const ty = y + yy;
+        if (!this.inb(tx, ty)) continue;
+        const i = this.idx(tx, ty);
+        let t = 24; // tembok toko
+        if (yy === 0) t = 25; // atap toko
+        else if (yy === 1) t = (xx + y) % 2 === 0 ? 26 : 10; // genteng + jendela
+        else if (yy === h - 1 && tx === doorX) t = 18; // pintu
+        else if (yy === h - 1 && Math.abs(tx - doorX) === 1) t = 17; // jendela samping pintu
+        this.ground[i] = t;
+        this.decor[i] = -1;
+        this.collision[i] = 1;
+      }
+    }
+    // buka belakang toko (tile y+h) agar bisa dilewati
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h;
+      if (!this.inb(tx, ty)) continue;
+      this.collision[this.idx(tx, ty)] = 0;
+    }
+    // buka pintu (tile depan, y+h-1) agar pemain bisa masuk
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h - 1;
+      if (!this.inb(tx, ty)) continue;
+      const i = this.idx(tx, ty);
+      if (this.ground[i] === 18) {
+        this.collision[i] = 0;
+      }
+    }
+  }
+
+  /** Bangunan adat / balai desa: 5 baris dengan pilar dan atap melari. */
+  bangunanAdat(x: number, y: number, w: number): void {
+    const h = 5;
+    const doorX = x + Math.floor((w - 1) / 2);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const tx = x + xx;
+        const ty = y + yy;
+        if (!this.inb(tx, ty)) continue;
+        const i = this.idx(tx, ty);
+        // bangunan adat pakai batu/dahan, lebih sederhana
+        let t = 10; // tembok batu
+        if (yy === 0) t = 25; // atap
+        else if (yy === 1 && (xx === 0 || xx === w - 1)) t = 11; // pilar sisi
+        else if (yy === h - 1 && tx === doorX) t = 18; // pintu
+        else if (yy === h - 2 && (xx === 0 || xx === w - 1)) t = 11; // pilar atas
+        this.ground[i] = t;
+        this.decor[i] = -1;
+        this.collision[i] = 1;
+      }
+    }
+    // buka belakang bangunan adat (tile y+h) agar bisa dilewati
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h;
+      if (!this.inb(tx, ty)) continue;
+      this.collision[this.idx(tx, ty)] = 0;
+    }
+    // buka pintu (tile depan, y+h-1) agar pemain bisa masuk
+    for (let xx = 0; xx < w; xx++) {
+      const tx = x + xx;
+      const ty = y + h - 1;
+      if (!this.inb(tx, ty)) continue;
+      const i = this.idx(tx, ty);
+      if (this.ground[i] === 18) {
+        this.collision[i] = 0;
+      }
+    }
+  }
+
+  /** Kandang biri-biri: petak dikelilingi pagar (dinding rendah), ada , penghalang pagar di giliran. */
+  kandang(x: number, y: number, w: number, h: number): void {
+    // pagar sisi luar (dinding 1 tile tebal)
+    for (let yy = y; yy < y + h; yy++) {
+      for (let xx = x; xx < x + w; xx++) {
+        if (xx === x || xx === x + w - 1 || yy === y || yy === y + h - 1) {
+          if (!this.inb(xx, yy)) continue;
+          const i = this.idx(xx, yy);
+          this.ground[i] = 32; // pagar / batu
+          this.decor[i] = -1;
+          this.collision[i] = 1;
+        }
+      }
+    }
+    // lantai dalam kandang (tanah)
+    for (let yy = y + 1; yy < y + h - 1; yy++) {
+      for (let xx = x + 1; xx < x + w - 1; xx++) {
+        if (!this.inb(xx, yy)) continue;
+        const i = this.idx(xx, yy);
+        this.ground[i] = 5; // tanah / rumput dalam
+        this.decor[i] = -1;
+        this.collision[i] = 0;
+      }
+    }
+    // pintu kandang di tengah salah satu sisi (buka pagar)
+    const doorSideX = x + Math.floor(w / 2);
+    const doorSideY = y;
+    if (this.inb(doorSideX, doorSideY)) {
+      const i = this.idx(doorSideX, doorSideY);
+      this.ground[i] = 5; // buka pagar jadi tanah
+      this.collision[i] = 0;
+    }
+    // tiang pagar tambahan di 4 sudut (dekor)
+    for (const [sx, sy] of [[x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1]]) {
+      if (this.inb(sx, sy)) {
+        const i = this.idx(sx, sy);
+        this.decor[i] = 33; // tiang pagar
+      }
+    }
   }
   path(x: number, y: number, w: number, h: number) {
     for (let yy = y; yy < y + h; yy++) {
@@ -333,6 +462,19 @@ function buildGuild(): MapBuilder {
   m.house(2, 17, 5); // bangunan kecil kiri, pintu (4,22)
   m.house(11, 27, 6); // rumah di trotoar bawah, pintu (13,32)
   m.house(24, 28, 6); // rumah di area terbuka tengah-bawah, pintu (26,33)
+  m.house(30, 30, 4); // rumah kecil di ujung bawah, pintu (31,34)
+
+  // toko / warung kecil di area kanan-tengah
+  m.toko(40, 10, 4); // warung di sebelah timur, pintu (41,14)
+  m.clearCollision(41, 14); // buka pintu warung agar pemain bisa masuk
+  m.obj('door', 41, 15, { toArea: 'guild_inside' }, 'door_toko');
+
+  // bangunan adat / balai desa di area kiri-tengah
+  m.bangunanAdat(6, 20, 5); // bangunan adat di kiri, pintu (8,24)
+  m.obj('door', 8, 25, { toArea: 'guild_balai' }, 'door_bangunan_adat');
+
+  // kandang biri-biri di area terbuka kanan-bawah
+  m.kandang(43, 24, 4, 3); // kandang di samping trotoar bawah
 
   // gudang kecil / pos penjaga di area terbuka kanan-bawah
   m.wallRect(49, 20, 6, 4, 2); // dinding luar gudang
@@ -357,6 +499,9 @@ function buildGuild(): MapBuilder {
   m.cobble(4, 23, 2, 1); // trotoar ke rumah kecil kiri (2,17)
   m.cobble(13, 28, 3, 1); // trotoar ke rumah (11,27)
   m.cobble(55, 12, 1, 2); // trotoar ke toko (55,11)
+  m.cobble(41, 16, 1, 2); // trotoar ke warung (40,10) - vertikal di bawah pintu
+  m.cobble(8, 25, 3, 1); // trotoar ke bangunan adat (6,20) - depan pintu
+  m.cobble(44, 27, 4, 1); // trotoar ke kandang (43,24) - diperpanjang ke trotoar utama
 
   // jalan tanah ke pintu kanan + jalan vertikal
   m.path(31, 17, 27, 2);
@@ -407,6 +552,10 @@ function buildGuild(): MapBuilder {
   m.prop(19, 29, 37, true); // tong di area terbuka kiri-bawah
   // peti di dalam gudang (di tile yang tidak ditutupi dinding)
   m.prop(51, 22, 38, true);
+  // properti tambahan untuk area baru
+  m.prop(41, 11, 36, true); // lampu di depan warung
+  m.prop(5, 21, 37, true);  // tong di sebelah bangunan adat
+  m.prop(42, 25, 38, true); // peti di samping kandang
 
   // dekor taman (hindari lintasan & objek)
   const objTiles = new Set<string>();
