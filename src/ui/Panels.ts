@@ -5,7 +5,7 @@ import { Button, drawPanel, makeText } from './primitives';
 import { SettingsView } from './SettingsView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
 
-export type PauseMode = 'menu' | 'bag' | 'quest' | 'journal' | 'campfire' | 'settings';
+export type PauseMode = 'menu' | 'bag' | 'equipment' | 'quest' | 'journal' | 'campfire' | 'settings';
 
 export class PausePanel extends Container {
   private g = new Graphics();
@@ -166,28 +166,7 @@ export class PausePanel extends Container {
               });
           },
         },
-        {
-          label: 'Muat Slot Aktif',
-          run: () => {
-            if (this.busy) return;
-            this.busy = true;
-            void this.world
-              .manualLoad()
-              .then((msg) => {
-                if (this.destroyed) return;
-                this.message = msg;
-                this.rebuild();
-              })
-              .catch((e: unknown) => {
-                if (this.destroyed) return;
-                this.message = e instanceof Error ? e.message : 'Gagal memuat.';
-                this.rebuild();
-              })
-              .finally(() => {
-                this.busy = false;
-              });
-          },
-        },
+        { label: 'Peralatan', run: () => this.switchMode('equipment') },
         {
           label: 'Pengaturan',
           run: () => {
@@ -221,36 +200,34 @@ export class PausePanel extends Container {
             this.rebuild();
           },
           48,
-          58 + i * 25,
-          196,
+          62 + i * 34,
+          200,
           !s,
+          30,
         );
         if (i === this.bagSel) b.setFocused(true);
       }
-      // detail item terpilih
-      const dx = 256;
-      drawPanel(this.g, dx, 56, 172, 112, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
+      // detail item terpilih (Graphics tersendiri: drawPanel selalu clear kanvasnya)
+      const dx = 260;
+      const detailBox = new Graphics();
+      drawPanel(detailBox, dx, 62, 168, 104, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
+      this.content.addChild(detailBox);
       if (slot) {
         const item = this.game.content.item(slot.itemId);
-        const name = makeText(item.name, 'meta', COLORS.accent, 160);
-        name.position.set(dx + 8, 62);
+        const name = makeText(item.name, 'meta', COLORS.accent, 156);
+        name.position.set(dx + 8, 70);
         this.content.addChild(name);
         const qty = makeText(`Jumlah ${slot.qty}/${item.stackMax}`, 'micro', COLORS.meta);
-        qty.position.set(dx + 8, 80);
+        qty.position.set(dx + 8, 88);
         this.content.addChild(qty);
         const desc = makeText(item.description, 'micro', COLORS.fg, 156);
-        desc.position.set(dx + 8, 96);
+        desc.position.set(dx + 8, 104);
         this.content.addChild(desc);
       } else {
         const empty = makeText('Pilih slot untuk melihat detail.', 'micro', COLORS.meta, 156);
-        empty.position.set(dx + 8, 62);
+        empty.position.set(dx + 8, 70);
         this.content.addChild(empty);
       }
-      const weapon = this.world.equipment.weapon ? this.game.content.equipment(this.world.equipment.weapon).name : '—';
-      const armor = this.world.equipment.armor ? this.game.content.equipment(this.world.equipment.armor).name : '—';
-      const eq = makeText(`Senjata: ${weapon}  ·  Zirah: ${armor}`, 'micro', COLORS.meta, 380);
-      eq.position.set(48, 138);
-      this.content.addChild(eq);
       const itemDef = slot ? this.game.content.item(slot.itemId) : null;
       const canUse = !!itemDef?.use && itemDef.use.length > 0;
       this.addButton(
@@ -261,9 +238,10 @@ export class PausePanel extends Container {
           this.rebuild();
         },
         48,
-        174,
-        110,
+        186,
+        120,
         !canUse,
+        22,
       );
       this.addButton(
         'Buang 1',
@@ -272,13 +250,51 @@ export class PausePanel extends Container {
           this.message = msg;
           this.rebuild();
         },
-        166,
-        174,
-        110,
+        176,
+        186,
+        120,
         !slot,
+        22,
       );
-      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 308, 174, 104);
+      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 304, 186, 120, false, 22);
       this.setFocus(this.buttons.findIndex((b) => !b.disabled));
+      return;
+    }
+
+    if (this.mode === 'equipment') {
+      this.titleText.text = 'Peralatan';
+      const slots = [
+        { label: 'Senjata', id: this.world.equipment.weapon, stat: 'ATK' },
+        { label: 'Zirah', id: this.world.equipment.armor, stat: 'DEF' },
+      ] as const;
+      slots.forEach((s, i) => {
+        const x = 48 + i * 208;
+        const box = new Graphics();
+        drawPanel(box, x, 58, 180, 118, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
+        this.content.addChild(box);
+        const head = makeText(s.label, 'meta', COLORS.accent);
+        head.position.set(x + 10, 66);
+        this.content.addChild(head);
+        const def = s.id ? this.game.content.equipment(s.id) : null;
+        if (def) {
+          const name = makeText(def.name, 'meta', COLORS.fg, 160);
+          name.position.set(x + 10, 84);
+          this.content.addChild(name);
+          const bonus = s.stat === 'ATK' ? def.atk ?? 0 : def.def ?? 0;
+          const stat = makeText(`${s.stat} +${bonus}`, 'micro', COLORS.accent);
+          stat.position.set(x + 10, 102);
+          this.content.addChild(stat);
+          const desc = makeText(def.description, 'micro', COLORS.meta, 160);
+          desc.position.set(x + 10, 118);
+          this.content.addChild(desc);
+        } else {
+          const none = makeText('Belum dipakai.', 'micro', COLORS.meta, 160);
+          none.position.set(x + 10, 84);
+          this.content.addChild(none);
+        }
+      });
+      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 190, 190, 100, false, 22);
+      this.resetFocus();
       return;
     }
 
