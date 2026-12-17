@@ -8,6 +8,7 @@ import { Game } from '@/core/Game';
 import { GameClock } from '@/core/GameClock';
 import { FlagStore } from '@/game/FlagStore';
 import { InputManager, KeyboardInputAdapter } from '@/input/InputManager';
+import { TouchInputAdapter } from '@/input/TouchInputAdapter';
 import { KeyValueStore } from '@/save/KeyValueStore';
 import { LocalSaveRepository } from '@/save/LocalSaveRepository';
 import { SettingsStore } from '@/save/SettingsStore';
@@ -67,6 +68,8 @@ async function boot(): Promise<void> {
 
   const input = new InputManager(new KeyboardInputAdapter());
   input.setBindings(settings.value.bindings);
+  // kontrol sentuh untuk perangkat mobile: overlay joystick, dash, dan serang
+  new TouchInputAdapter(input);
 
   const audio = new AudioManager();
   audio.setMusicVolume(settings.value.musicVolume);
