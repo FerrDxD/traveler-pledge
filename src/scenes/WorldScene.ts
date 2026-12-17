@@ -1,551 +1,728 @@
-import { Container } from 'pixi.js';
-import type { AreaDef, AttackDef, StatusEffectDef } from '../content/schema';
-import { loadContent } from '../content/loadContent';
-import type { Services } from '../core/Services';
-import type { Scene } from '../core/Scene';
-import { World } from '../ecs/World';
-import type { SpriteView } from '../ecs/components/SpriteView';
-import type { Collider } from '../ecs/components/Collider';
-import type { EnemyAi } from '../ecs/components/EnemyAi';
-import type { Health } from '../ecs/components/Health';
-import type { Stamina } from '../ecs/components/Stamina';
-import type { PlayerControl } from '../ecs/components/PlayerControl';
-import type { Transform } from '../ecs/components/Transform';
-import { createEnemy } from '../entities/createEnemy';
-import { createPlayer, PLAYER_BASE_ATK, PLAYER_BASE_DEF } from '../entities/createPlayer';
-import { Equipment, syncPlayerCombatant } from '../game/Equipment';
-import { CollisionSystem } from '../systems/CollisionSystem';
-import { CombatSystem } from '../systems/CombatSystem';
-import { EnemyAISystem, getEngagedEnemyIds } from '../systems/EnemyAISystem';
-import { MovementSystem, type MovementInput } from '../systems/MovementSystem';
-import { PickupSystem } from '../systems/PickupSystem';
-import { InteractionSystem } from '../systems/InteractionSystem';
-import { Bag } from '../game/Bag';
-import { FlagStore } from '../game/FlagStore';
-import { Journal } from '../game/Journal';
-import { createInteractable } from '../entities/createInteractable';
-import { DialogSystem } from '../game/DialogSystem';
-import { QuestLog } from '../game/QuestLog';
-import { QuestSystem } from '../systems/QuestSystem';
-import type { Progression } from '../ecs/components/Progression';
-import { createPickup } from '../entities/createPickup';
-import { DialogScene } from './DialogScene';
-import { GameOverScene } from './GameOverScene';
-import { InventoryScene } from './InventoryScene';
-import { NoteReaderScene } from './NoteReaderScene';
-import type { OverlayScene } from './UiScene';
-import { PlayerControlSystem } from '../systems/PlayerControlSystem';
-import { RenderSyncSystem } from '../systems/RenderSyncSystem';
-import { StatusEffectSystem } from '../systems/StatusEffectSystem';
-import { CampfireSystem } from '../systems/CampfireSystem';
-import { CookingSystem } from '../systems/CookingSystem';
-import { FoodSystem } from '../systems/FoodSystem';
-import { CameraSystem } from '../systems/CameraSystem';
-import { CombatFeedbackView } from '../ui/CombatFeedbackView';
-import { HudView } from '../ui/HudView';
-import { bagSlotHudModel, dodgeIndicatorModel, interactionPromptLabel } from '../ui/hudModel';
-import { REDUCED_SHAKE_FACTOR, screenShakeOffset } from '../ui/screenShake';
-import { bindingLabel } from '../input/keyLabels';
-import { trackForArea } from '../audio/AudioManager';
-import type { GameSnapshot } from '../save/saveState';
-import { buildSaveData } from '../save/saveState';
-import { applySaveToState } from '../save/applySave';
-import type { SaveData } from '../save/schema';
-import { AutosaveService } from '../save/AutosaveService';
-import { BUILD_STAMP } from '../core/BuildStamp';
-import { createSeededRng } from '../utils/Rng';
-import type { BufferedPress } from '../input/InputBuffer';
-import type { InputAction } from '../input/bindings';
-import { AreaFadeTransition } from '../world/AreaTransition';
+// WorldScene: dunia permainan, combat, AI musuh, interaksi, quest, waktu, save, HUD.
+import { AnimatedSprite, Container, Graphics, Sprite, Text } from 'pixi.js';
+import { AssetLoadError } from '@/assets/AssetLoader';
+import { computeHitbox, facingVector, type AttackInstance, type EntityId, type Facing } from '@/combat/AttackInstance';
+import { evaluateAttackPress, evaluateDash, isEngaged, type EnemyAIState } from '@/combat/CombatActions';
+import { calcDamage } from '@/combat/DamageCalc';
+import { StatusStore } from '@/combat/StatusEffects';
+import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
+import type { Scene } from '@/core/Scene';
+import type { Services } from '@/core/Services';
+import type { TiledObjectDef } from '@/world/TiledMap';
+import type { AreaView } from '@/world/AreaView';
+import { buildAreaView } from '@/world/AreaView';
+import { Camera } from '@/world/Camera';
+import { Bag } from '@/game/Bag';
+import { createEquipment, equipItem, type Equipment } from '@/game/Equipment';
+import { FlagStore } from '@/game/FlagStore';
+import { Journal } from '@/game/Journal';
+import { createDefaultPlayer, PlayerState } from '@/game/PlayerState';
+import { QuestLog } from '@/game/QuestLog';
+import { InputBuffer } from '@/input/InputBuffer';
+import { keyLabel } from '@/input/bindings';
+import { AutosaveService } from '@/save/AutosaveService';
 import {
-  AreaManager,
-  findDoorAtPosition,
-  findDoorOverlappingRect,
-  type LoadedArea,
-} from '../world/AreaManager';
-import { Camera } from '../world/Camera';
-import { interpretWorldMap, type WorldMapData } from '../world/interpretWorldMap';
-import { parseTiledMap } from '../world/parseTiledMap';
-import { TileCollisionGrid } from '../world/TileCollisionGrid';
-import { WorldView } from '../world/WorldView';
+  applySave,
+  createTransient,
+  createWorldProgress,
+  resetTransient,
+  type RuntimeTransient,
+  type SaveContext,
+  type WorldProgress,
+} from '@/save/applySave';
+import { createNewSave } from '@/save/newSave';
+import { CURRENT_SAVE_VERSION, type SaveData } from '@/save/schema';
+import { HudView } from '@/ui/HudView';
+import { buildHudModel, promptFor, type InteractKind } from '@/ui/hudModel';
+import { GameOverPanel, PausePanel } from '@/ui/Panels';
+import { screenShakeOffset } from '@/ui/screenShake';
+import { COLORS, INTERNAL_H, INTERNAL_W } from '@/ui/tokens';
+import { makeText } from '@/ui/primitives';
+import { Rng, clamp, dist, intersects, type Rect } from '@/utils/math';
+import { DialogScene } from './DialogScene';
+import { UiScene } from './UiScene';
 
-const PREVIEW_SCALE = 1;
-const VIEWPORT_WIDTH = 480;
-const VIEWPORT_HEIGHT = 270;
-const SHAKE_DURATION_MS = 220;
+const PLAYER_ENTITY_ID = 0;
 
-/** HUD prompt wording per interactable kind (mock copy: "E — Api Unggun"). */
-const PROMPT_TARGETS: Readonly<Record<string, string>> = {
-  npc: 'Bicara',
-  door: 'Pintu',
-  trigger: 'Periksa',
-  note: 'Baca catatan',
-  chest: 'Buka peti',
-  campfire: 'Api Unggun',
-};
-
-export type AreaMapLoader = (area: AreaDef) => Promise<WorldMapData>;
-
-/** Default area-map loader: fetches the map JSON from the web root. */
-export async function fetchAreaMap(area: AreaDef): Promise<WorldMapData> {
-  const response = await fetch(area.map);
-  if (!response.ok) {
-    throw new Error(`Failed to load area map "${area.map}": HTTP ${response.status}`);
-  }
-  return interpretWorldMap(parseTiledMap(await response.json()));
+interface EnemyEntity {
+  id: number;
+  spawnId: string;
+  def: EnemyDef;
+  x: number;
+  y: number;
+  facing: Facing;
+  hp: number;
+  maxHp: number;
+  state: EnemyAIState;
+  stateSinceMs: number;
+  stateUntilMs: number;
+  targetIsPlayer: boolean;
+  attackCooldownUntilMs: number;
+  attackDefId: string | null;
+  attackIndex: number;
+  attackActiveUntilMs: number;
+  attackRecoverUntilMs: number;
+  patrolHomeX: number;
+  patrolHomeY: number;
+  patrolTX: number;
+  patrolTY: number;
+  statuses: StatusStore;
+  knockVx: number;
+  knockVy: number;
+  hitFlashUntilMs: number;
+  isBoss: boolean;
+  alive: boolean;
+  currentAttackId: number | null;
+  container: Container;
+  sprite: AnimatedSprite;
+  currentAnim: string;
 }
 
-function buildCollisionGrid(map: WorldMapData): TileCollisionGrid {
-  return new TileCollisionGrid(
-    map.width,
-    map.height,
-    map.tileWidth,
-    map.tileHeight,
-    map.collision?.data ?? Array<number>(map.width * map.height).fill(0),
-  );
+interface Interactable {
+  kind: InteractKind;
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  object: TiledObjectDef;
+  container: Container | null;
+  onInteract: () => void;
+  removed?: boolean;
 }
 
-export interface WorldSceneOptions {
-  /** Save restored on the first area load; position comes from the save. */
-  restoreFrom?: SaveData;
+interface PickupEntity {
+  x: number;
+  y: number;
+  itemId: string;
+  qty: number;
+  spawnMs: number;
+  sprite: Sprite;
+}
+
+interface DamageText {
+  text: Text;
+  x: number;
+  y: number;
+  startMs: number;
+  durationMs: number;
+  active: boolean;
+}
+
+type TransitionPhase = 'none' | 'out' | 'loading' | 'in';
+
+export interface WorldSceneParams {
+  kind: 'new' | 'load';
+  slot: number;
+  data?: SaveData;
+}
+
+function facingFromDir(dx: number, dy: number): Facing {
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'up' : 'down';
 }
 
 export class WorldScene implements Scene {
   readonly view = new Container();
   readonly blocksUpdate = true;
   readonly blocksRender = true;
-  private readonly world = new World();
-  private readonly playerId: number;
-  private readonly renderSync = new RenderSyncSystem();
-  private readonly movementSystem = new MovementSystem();
-  private readonly collisionSystem = new CollisionSystem();
-  private readonly movementInputs = new Map<number, MovementInput>();
-  private readonly cameraSystem = new CameraSystem();
-  private camera = new Camera(320, 192, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-  private readonly areaManager: AreaManager;
-  private readonly fade: AreaFadeTransition;
-  readonly content = loadContent();
-  private readonly combatSystem = new CombatSystem({
-    rng: createSeededRng(1),
-    variance: this.content.combat.damage.variance,
-  });
-  private readonly playerControlSystem = new PlayerControlSystem();
-  private readonly statusEffectSystem = new StatusEffectSystem(
-    new Map<string, StatusEffectDef>(this.content.statuses().map((s) => [s.id, s])),
-  );
-  private readonly enemyAiSystem = new EnemyAISystem({
-    combat: this.combatSystem,
-    enemyDefs: new Map(this.content.enemies().map((e) => [e.id, e])),
-    attackDefs: new Map<string, AttackDef>(this.content.attacks().map((a) => [a.id, a])),
-    statuses: this.statusEffectSystem,
-  });
-  private readonly weaponDef: AttackDef = this.resolveWeaponDef();
-  readonly equipment = new Equipment();
-  /** Autosave coordinator; built only when a save service is provided. */
-  private readonly autosave?: AutosaveService;
-  /** Save waiting to be applied once its area has finished loading. */
-  private pendingRestore?: SaveData;
 
-  private readonly feedback = new CombatFeedbackView();
-  private readonly hud = new HudView();
-  readonly bag = new Bag((itemId) => this.content.item(itemId).stackMax);
-  private readonly pickupSystem = new PickupSystem();
-  private readonly dropRng = createSeededRng(7);
-  private readonly fullPickupNotified = new Set<number>();
-  private readonly flags = new FlagStore();
-  private readonly journal = new Journal();
-  private readonly interactionSystem = new InteractionSystem({
-    flags: this.flags,
-    journal: this.journal,
-    bag: this.bag,
-    pickups: this.pickupSystem,
-    notesById: new Map(this.content.notes().map((note) => [note.id, note])),
-    hooks: {
-      openDialog: (dialogId) => {
-        this.dialogSystem.start(dialogId);
-        // The mock hides the interaction prompt while a dialog is open (FIX 6).
-        this.hud.hidePrompt();
-        this.openOverlay(new DialogScene(this.services, { dialog: this.dialogSystem }));
-      },
-      trigger: (event) => {
-        const center = this.entityCenter(this.playerId);
-        this.feedback.spawnPopupText(center.x, center.y, event, this.simTimeMs);
-      },
-      campfire: (areaId) => this.handleCampfire(areaId),
-    },
-  });
-  private readonly dialogSystem = new DialogSystem(
-    new Map(this.content.dialogs().map((def) => [def.id, def])),
-    this.flags,
-    {
-      bag: this.bag,
-      onEnded: (dialogId) => this.services.bus.emit('dialog:ended', { dialogId }),
-    },
-  );
-  private readonly cookingSystem = new CookingSystem();
-  private readonly foodSystem = new FoodSystem(this.statusEffectSystem);
-  private readonly campfireSystem = new CampfireSystem({
-    flags: this.flags,
-    cooking: this.cookingSystem,
-    food: this.foodSystem,
-  });
-  readonly questLog = new QuestLog();
-  private readonly questSystem: QuestSystem;
-  private readonly visitedAreas = new Set<string>();
-  private readonly disposers: Array<() => void> = [];
-  private simTimeMs = 0;
-  private playerDiedEmitted = false;
-  private shakeStartedAtMs = 0;
-  private shakeAmplitude = 0;
-  private currentMap?: WorldMapData;
-  private collisionGrid?: TileCollisionGrid;
-  private worldView?: WorldView;
-  private currentAreaId = '';
+  readonly game: Services;
+  readonly player: PlayerState;
+  readonly equipment: Equipment = createEquipment(null, null);
+  readonly bag: Bag;
+  readonly flags: FlagStore;
+  readonly questLog: QuestLog;
+  readonly journal = new Journal();
+  readonly worldProgress: WorldProgress = createWorldProgress();
+  journalInitialNote: string | null = null;
 
-  constructor(
-    private readonly services: Services,
-    private readonly openPause: () => void = () => {},
-    private readonly openOverlay: (scene: OverlayScene) => void = () => {},
-    private readonly returnToMenu: () => void = () => {},
-    loadAreaMap: AreaMapLoader = fetchAreaMap,
-    options: WorldSceneOptions = {},
-  ) {
-    this.pendingRestore = options.restoreFrom;
-    this.fade = new AreaFadeTransition(this.view, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 200);
-    this.playerId = createPlayer(this.world, 0, 0);
-    this.world.add<SpriteView>(this.playerId, 'spriteView', {
-      assetId: 'placeholder:regara',
-      width: 16,
-      height: 24,
-      footOffsetY: 22,
-    });
-    // Provisional starter set: every current equipment def starts equipped.
-    const equipmentDefs = new Map(this.content.equipmentList().map((def) => [def.id, def]));
-    for (const def of this.content.equipmentList()) this.equipment.equip(def);
-    syncPlayerCombatant(this.world, this.playerId, this.equipment, equipmentDefs, {
-      atk: PLAYER_BASE_ATK,
-      def: PLAYER_BASE_DEF,
-    });
-    this.questSystem = new QuestSystem({
-      defsById: new Map(this.content.quests().map((def) => [def.id, def])),
-      log: this.questLog,
-      bus: services.bus,
-      flags: this.flags,
-      bag: this.bag,
-      onReward: (def) => {
-        const progression = this.world.get<Progression>(this.playerId, 'progression');
-        if (progression && def.rewards.xp) progression.xp += def.rewards.xp;
-        const transform = this.world.get<Transform>(this.playerId, 'transform');
-        for (const rewardItem of def.rewards.items ?? []) {
-          const added = this.bag.add(rewardItem.itemId, rewardItem.qty);
-          const leftover = rewardItem.qty - added;
-          if (leftover > 0 && transform) {
-            createPickup(this.world, rewardItem.itemId, leftover, transform.x, transform.y);
-          }
-        }
-      },
-    });
-    this.questSystem.attach();
+  private transient: RuntimeTransient;
+  private statusStore: StatusStore;
+  private inputBuffer: InputBuffer;
+  private autosave: AutosaveService;
+  private rng = new Rng((Date.now() ^ 0x9e3779b9) >>> 0);
 
-    this.areaManager = new AreaManager({
-      areas: this.content.areas(),
-      loadArea: async (area) => {
-        const map = await loadAreaMap(area);
-        const view = new WorldView(map);
-        view.scale.set(PREVIEW_SCALE);
-        return {
-          areaId: area.id,
-          map,
-          view,
-          dispose: () => view.destroy({ children: true }),
-        };
-      },
-      transition: this.fade,
-      onAreaChanged: (loaded, spawn) => this.applyArea(loaded, spawn.x, spawn.y),
+  private simMs = 0;
+  private playTimeSec = 0;
+  private activeSlot: number | null = null;
+  private areaId = 'guild';
+
+  // view
+  private worldLayer = new Container();
+  private groundLayer = new Container();
+  private entityLayer = new Container();
+  private aboveLayer = new Container();
+  private fxLayer = new Container();
+  private lighting = new Graphics();
+  private hud: HudView;
+  private fadeG = new Graphics();
+  private loadingText: Text;
+  private telegraphG = new Graphics();
+
+  private camera = new Camera(INTERNAL_W, INTERNAL_H);
+  private areaView: AreaView | null = null;
+  private map: import('@/world/TiledMap').TiledMapData | null = null;
+
+  private enemies: EnemyEntity[] = [];
+  private interactables: Interactable[] = [];
+  private pickups: PickupEntity[] = [];
+  private noteSpawns = new Set<string>();
+  private nextEnemyId = 100;
+  private nextAttackId = 1;
+  private gateSolidTiles: { tx: number; ty: number }[] = [];
+  private gatesUnlocked = new Set<string>();
+  private portalTrigger: { x: number; y: number } | null = null;
+  private portalCooldownUntilMs = 0;
+  private pickupBlockedUntilMs = 0;
+
+  private playerContainer: Container | null = null;
+  private playerSprite: AnimatedSprite | null = null;
+  private playerAnim = '';
+  private playerAction: 'idle' | 'attack' | 'parry' | 'dash' | 'hurt' | 'dead' = 'idle';
+  private playerActionUntilMs = 0;
+  private playerMoving = false;
+  private attackFacing: Facing = 'down';
+  private attackIsParry = false;
+  private dashUntilMs = 0;
+  private dashVelX = 0;
+  private dashVelY = 0;
+  private dashFacing: Facing = 'down';
+  private knockVx = 0;
+  private knockVy = 0;
+  private hurtAnimUntilMs = 0;
+
+  private shakeStartMs = -99999;
+  private shakeDurationMs = 0;
+  private shakeAmp = 0;
+
+  private toastText = '';
+  private toastUntilMs = 0;
+  private prompt: string | null = null;
+  private promptTarget: Interactable | null = null;
+
+  private fadeState: TransitionPhase = 'in';
+  private fadeAlpha = 1;
+  private pendingTransition: { areaId: string; spawnId: string } | null = null;
+
+  private dialogOpen = false;
+  private dead = false;
+  private gameOverShown = false;
+  private overlayOpen = false;
+  private damageTexts: DamageText[] = [];
+
+  constructor(game: Services) {
+    this.game = game;
+    this.player = createDefaultPlayer(game.content.combat.leveling);
+    this.bag = new Bag((id) => {
+      try {
+        return game.content.item(id).stackMax;
+      } catch {
+        return 12;
+      }
     });
-    this.view.addChild(this.hud.view);
-    this.autosave = services.saves
-      ? new AutosaveService({
-          save: services.saves,
-          bus: services.bus,
-          buildSave: () =>
-            buildSaveData(this.snapshot(), {
-              savedAt: new Date().toISOString(),
-              build: BUILD_STAMP,
-            }),
-        })
-      : undefined;
-    this.disposers.push(
-      services.bus.on('item:pickupFailed', () => {
-        this.hud.showToast('warning', 'Tas penuh! Buang item.', this.simTimeMs);
-      }),
-      services.bus.on('note:collected', () => {
-        this.hud.showToast('info', 'Catatan jurnal tersimpan.', this.simTimeMs);
-      }),
-      services.bus.on('save:written', () => {
-        this.hud.showToast('info', 'Progres tersimpan.', this.simTimeMs);
-      }),
-      services.bus.on('save:failed', (event) => {
-        this.hud.showToast('warning', event.reason, this.simTimeMs);
-      }),
+    this.flags = game.flags;
+    this.questLog = QuestLog.fromContent(game.content.quests);
+    this.transient = createTransient();
+    this.statusStore = new StatusStore((id) => {
+      try {
+        return game.content.status(id);
+      } catch {
+        return undefined;
+      }
+    });
+    this.inputBuffer = new InputBuffer(game.content.combat.inputBufferMs);
+
+    this.hud = new HudView(game.assets);
+    this.loadingText = makeText('Memuat...', 'display', COLORS.fg);
+    this.loadingText.anchor.set(0.5);
+    this.loadingText.position.set(INTERNAL_W / 2, INTERNAL_H / 2);
+
+    this.entityLayer.sortableChildren = true;
+    this.worldLayer.addChild(this.groundLayer, this.entityLayer, this.aboveLayer, this.fxLayer);
+    this.fxLayer.addChild(this.telegraphG);
+    this.view.addChild(this.worldLayer, this.lighting, this.hud, this.fadeG, this.loadingText);
+    this.loadingText.visible = false;
+
+    this.autosave = new AutosaveService(
+      game.save,
+      {
+        buildSave: () => this.buildSave(),
+        onSaved: (slot) => {
+          game.bus.emit('save:written', { slot });
+          this.showToast(`Progres tersimpan · Slot ${slot + 1}`, 1800);
+        },
+        onFailed: (slot, err) => {
+          game.bus.emit('save:failed', { slot, message: err instanceof Error ? err.message : String(err) });
+          this.showToast('Gagal menyimpan progres!', 2400);
+        },
+      },
+      () => this.activeSlot,
     );
-    void this.areaManager.enter('area_guild', 'start');
   }
 
-  enter(): void {}
+  // ================= Scene lifecycle =================
 
-  /**
-   * Current progress as a pure snapshot for the save layer. World lists
-   * (opened chests, defeated bosses, taken pickups) stay empty until the
-   * world-state restore lands; everything else is live state.
-   */
-  snapshot(): GameSnapshot {
-    const health = this.world.get<Health>(this.playerId, 'health');
-    const stamina = this.world.get<Stamina>(this.playerId, 'stamina');
-    const progression = this.world.get<Progression>(this.playerId, 'progression');
-    const transform = this.world.get<Transform>(this.playerId, 'transform');
-    const campfires = this.flags
-      .snapshot()
-      .filter((flag) => flag.startsWith('campfire_lit:'))
-      .map((flag) => flag.slice('campfire_lit:'.length));
+  async enter(params?: unknown): Promise<void> {
+    const p = (params ?? { kind: 'new', slot: 0 }) as WorldSceneParams;
+    this.activeSlot = p.slot;
+    this.simMs = 0;
+    this.playTimeSec = 0;
+    this.dead = false;
+    this.gameOverShown = false;
+    this.dialogOpen = false;
+    this.overlayOpen = false;
+    this.fadeState = 'in';
+    this.fadeAlpha = 1;
+    this.fadeG.clear();
+    this.fadeG.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0x070a09, alpha: 1 });
 
-    return {
-      areaId: this.currentAreaId,
-      x: transform?.x ?? 0,
-      y: transform?.y ?? 0,
-      hp: health?.hp ?? 0,
-      stamina: stamina?.value ?? 0,
-      level: progression?.level ?? 1,
-      xp: progression?.xp ?? 0,
-      weaponId: this.equipment.equippedId('weapon'),
-      armorId: this.equipment.equippedId('armor'),
-      bagSlots: this.bag.slots,
-      journal: this.journal.collectedIds(),
-      flags: this.flags.snapshot(),
-      quests: this.questLog.entriesList().map((entry) => ({
-        defId: entry.defId,
-        completed: entry.completed,
-        progress: entry.objectives.map((objective) => objective.progress),
-      })),
-      openedChests: [],
-      defeatedBosses: [],
-      takenPickups: [],
-      litCampfires: campfires,
-      day: this.services.clock.day,
-      timeOfDayMs: this.services.clock.timeOfDayMs,
-      playTimeSec: Math.round(this.simTimeMs / 1000),
-    };
+    if (p.kind === 'new') {
+      const fresh = createNewSave('guild', 0, 0);
+      applySave(fresh, this.saveCtx());
+      this.statusStore.load(this.transient.statuses);
+      this.inputBuffer.clear();
+      this.areaId = 'guild';
+      await this.loadArea('guild', 'start', null);
+      this.postAreaEnter(true, true);
+    } else {
+      const data = p.data ?? (await this.game.save.read(p.slot));
+      if (!data) throw new Error('Slot ini belum punya simpanan.');
+      applySave(data, this.saveCtx());
+      this.statusStore.load(this.transient.statuses);
+      this.inputBuffer.clear();
+      let areaId = data.player.areaId;
+      let savedPos: { x: number; y: number } | null = { x: data.player.x, y: data.player.y };
+      if (!this.game.content.hasArea(areaId)) {
+        areaId = 'guild';
+        savedPos = null;
+      }
+      this.areaId = areaId;
+      await this.loadArea(areaId, savedPos ? null : 'start', savedPos);
+      if (this.flags.isSet('demon_world_entered')) this.startAutoQuests();
+      this.playTimeSec = data.meta.playTimeSec;
+      this.game.bus.emit('save:loaded', { slot: p.slot });
+      this.postAreaEnter(false, false);
+    }
   }
 
   exit(): void {
-    for (const dispose of this.disposers.splice(0)) dispose();
-    this.view.destroy({ children: true });
-  }
-
-  /** Slot autosave writes to; undefined when saves are unavailable. */
-  get autosaveSlot(): number | undefined {
-    return this.autosave?.slot;
-  }
-
-  /** Points autosave at the slot the player just saved into or loaded from. */
-  useAutosaveSlot(slot: number): void {
-    this.autosave?.useSlot(slot);
-  }
-
-  render(): void {}
-
-  /** Starts a decaying shake; reduced-motion keeps a quarter of the amplitude. */
-  private startShake(amplitudePx: number): void {
-    const reduced = this.services.settings?.get().reduceScreenShake ?? false;
-    this.shakeStartedAtMs = this.simTimeMs;
-    this.shakeAmplitude = reduced ? amplitudePx * REDUCED_SHAKE_FACTOR : amplitudePx;
-  }
-
-  private syncHud(nowMs: number): void {
-    const health = this.world.get<Health>(this.playerId, 'health');
-    const stamina = this.world.get<Stamina>(this.playerId, 'stamina');
-    const control = this.world.get<PlayerControl>(this.playerId, 'playerControl');
-    const clock = this.services.clock;
-    const bagSlots = this.bag.slots.map((slot) =>
-      bagSlotHudModel(slot, slot ? this.content.item(slot.itemId).stackMax : 1),
-    );
-    const dodge = dodgeIndicatorModel(
-      nowMs,
-      control?.perfectDodgeReadyAtMs ?? 0,
-      this.content.combat.perfectDodge.cooldownMs,
-    );
-    const nearby = this.interactionSystem.findNearby(this.world, this.playerId);
-    let prompt: string | undefined;
-    if (nearby) {
-      const key = bindingLabel(this.services.input?.bindings.interact ?? []);
-      const target = nearby.interactable
-        ? (PROMPT_TARGETS[nearby.interactable.kind] ?? 'Periksa')
-        : 'Ambil';
-      prompt = interactionPromptLabel(key, target);
-    }
-    this.hud.update({
-      hp: health?.hp ?? 0,
-      maxHp: health?.maxHp ?? 0,
-      stamina: stamina?.value ?? 0,
-      maxStamina: stamina?.max ?? 0,
-      timeOfDayMs: clock.timeOfDayMs,
-      day: clock.day,
-      bagSlots,
-      dodge,
-      prompt,
+    this.disposeArea();
+    this.view.removeChildren().forEach((c) => {
+      if (c !== this.loadingText) c.destroy({ children: true });
     });
-    this.hud.updateTimers(nowMs);
+    this.enemies = [];
+    this.interactables = [];
+    this.pickups = [];
   }
 
-  private applyArea(loaded: LoadedArea, spawnX: number, spawnY: number): void {
-    const nextView = loaded.view as WorldView;
-    if (this.worldView) {
-      this.worldView.decorLayer.removeChild(this.feedback.groundLayer);
-      this.worldView.aboveLayer.removeChild(this.feedback.popupLayer);
-      this.view.removeChild(this.worldView);
-    }
-    this.worldView = nextView;
-    this.worldView.scale.set(PREVIEW_SCALE);
-    this.worldView.decorLayer.addChild(this.feedback.groundLayer);
-    this.worldView.aboveLayer.addChild(this.feedback.popupLayer);
-    this.view.addChild(this.worldView);
-    this.currentAreaId = loaded.areaId;
-    // HUD sits above the world; the transition fade sits above both.
-    this.view.addChild(this.hud.view);
-    this.fade.bringToFront();
-    this.currentMap = loaded.map;
-    this.collisionGrid = buildCollisionGrid(loaded.map);
-    this.combatSystem.clearAttacks();
-    for (const pickup of this.world.query(['pickup'], ['pickup'])) this.world.destroy(pickup.id);
-    this.fullPickupNotified.clear();
-    this.spawnEnemies(loaded.map);
-    this.spawnInteractables(loaded.map, loaded.areaId);
-    this.camera = new Camera(
-      loaded.map.width * loaded.map.tileWidth,
-      loaded.map.height * loaded.map.tileHeight,
-      VIEWPORT_WIDTH,
-      VIEWPORT_HEIGHT,
-    );
-    const transform = this.world.get<Transform>(this.playerId, 'transform');
-    if (transform) {
-      transform.x = spawnX;
-      transform.y = spawnY;
-    }
-    const firstEntry = !this.visitedAreas.has(loaded.areaId);
-    this.visitedAreas.add(loaded.areaId);
-    this.services.audio?.playMusic(trackForArea(loaded.areaId));
-    this.renderSync.sync(this.world, this.worldView.entityLayer);
+  // ================= Save / domain =================
 
-    // A restore must run after the area exists (enemies/interactables
-    // respawned by the spawners) so the saved position and state are applied
-    // on top of a freshly prepared area.
-    if (this.pendingRestore) {
-      const save = this.pendingRestore;
-      this.pendingRestore = undefined;
-      this.applyRestoredProgress(save);
-    }
-    this.services.bus.emit('area:entered', { areaId: loaded.areaId, first: firstEntry });
+  private saveCtx(): SaveContext {
+    return {
+      player: this.player,
+      bag: this.bag,
+      equipment: this.equipment,
+      flags: this.flags,
+      questLog: this.questLog,
+      journal: this.journal,
+      clock: this.game.clock,
+      world: this.worldProgress,
+      transient: this.transient,
+    };
   }
 
-  /**
-   * Applies a loaded save on top of the live world. The rules live in
-   * `applySaveToState` (domain, PixiJS-free); this method only gathers the
-   * world's components and resets the scene-level bookkeeping afterwards.
-   */
-  private applyRestoredProgress(data: SaveData): void {
-    applySaveToState(
-      {
-        world: this.world,
-        playerId: this.playerId,
-        equipment: this.equipment,
-        bag: this.bag,
-        flags: this.flags,
-        journal: this.journal,
-        questLog: this.questLog,
-        clock: this.services.clock,
-        questDefsById: new Map(this.content.quests().map((def) => [def.id, def])),
-        equipmentDefsById: new Map(this.content.equipmentList().map((def) => [def.id, def])),
-        baseStats: { atk: PLAYER_BASE_ATK, def: PLAYER_BASE_DEF },
-        inputBuffer: this.services.inputBuffer,
-        clearAttacks: () => this.combatSystem.clearAttacks(),
+  buildSave(): SaveData {
+    return {
+      version: CURRENT_SAVE_VERSION,
+      meta: {
+        savedAt: new Date().toISOString(),
+        playTimeSec: Math.round(this.playTimeSec),
+        build: '0.1.0',
       },
-      data,
-      this.simTimeMs,
-    );
-    // Scene-level transient bookkeeping follows the same rule.
-    this.playerDiedEmitted = false;
-    this.simTimeMs = 0;
+      player: {
+        areaId: this.areaId,
+        x: Math.round(this.player.x),
+        y: Math.round(this.player.y),
+        hp: Math.round(this.player.hp),
+        stamina: Math.round(this.player.stamina),
+        level: this.player.level,
+        xp: Math.floor(this.player.xp),
+      },
+      equipment: { weapon: this.equipment.weapon, armor: this.equipment.armor },
+      bag: this.bag.toJSON(),
+      flags: this.flags.all(),
+      quests: this.questLog.toJSON(),
+      journal: { collected: [...this.journal.collected] },
+      world: {
+        openedChests: [...this.worldProgress.openedChests],
+        defeatedBosses: [...this.worldProgress.defeatedBosses],
+        takenPickups: [...this.worldProgress.takenPickups],
+        litCampfires: [...this.worldProgress.litCampfires],
+      },
+      time: this.game.clock.toJSON(),
+    };
   }
 
-  private resolveWeaponDef(): AttackDef {
-    const weapon = this.content
-      .equipmentList()
-      .find((item) => item.slot === 'weapon' && item.attackId);
-    return this.content.attack(weapon?.attackId ?? 'attack_player_slash');
-  }
-
-  private spawnEnemies(map: WorldMapData): void {
-    for (const entity of this.world.query(['enemyAi'], ['enemy'])) this.world.destroy(entity.id);
-    for (const object of map.objects) {
-      if (object.objectType !== 'enemy_spawn') continue;
-      let def;
-      try {
-        def = this.content.enemy(String(object.properties.enemyId));
-      } catch {
-        continue; // Unknown enemy ids in a map must not break the area transition.
-      }
-      const enemyId = createEnemy(this.world, def, object.x, object.y);
-      this.world.add<SpriteView>(enemyId, 'spriteView', {
-        assetId: `placeholder:${def.sprite}`,
-        width: 16,
-        height: 24,
-        footOffsetY: 22,
-      });
+  async manualSave(): Promise<string> {
+    const slot = this.activeSlot;
+    if (slot === null) return 'Tidak ada slot aktif.';
+    try {
+      await this.game.save.write(slot, this.buildSave());
+      this.game.bus.emit('save:written', { slot });
+      this.showToast(`Tersimpan · Slot ${slot + 1}`, 1800);
+      this.game.audio.playSfx('sfx_confirm');
+      return `Tersimpan di Slot ${slot + 1}.`;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.game.bus.emit('save:failed', { slot, message });
+      this.showToast('Gagal menyimpan save!', 2400);
+      return 'Gagal menyimpan save.';
     }
   }
 
-  private spawnInteractables(map: WorldMapData, areaId: string): void {
-    for (const entity of this.world.query(['interactable'], ['interactable']))
-      this.world.destroy(entity.id);
-    for (const object of map.objects) {
-      switch (object.objectType) {
-        case 'note':
-          createInteractable(
-            this.world,
-            'note',
-            String(object.properties.noteId),
-            object.x,
-            object.y,
-            { areaId },
-          );
-          break;
-        case 'chest':
-          createInteractable(
-            this.world,
-            'chest',
-            String(object.properties.lootTable),
-            object.x,
-            object.y,
-            { areaId },
-          );
-          break;
-        case 'campfire_spot':
-          createInteractable(this.world, 'campfire', areaId, object.x, object.y, { areaId });
-          break;
-        case 'trigger': {
-          const event = String(object.properties.event);
-          if (event.startsWith('dialog:')) {
-            createInteractable(
-              this.world,
-              'npc',
-              event.slice('dialog:'.length),
-              object.x,
-              object.y,
-              { areaId },
-            );
-          } else {
-            createInteractable(this.world, 'trigger', event, object.x, object.y, { areaId });
+  async manualLoad(): Promise<string> {
+    const slot = this.activeSlot;
+    if (slot === null) throw new Error('Tidak ada slot aktif.');
+    const data = await this.game.save.read(slot);
+    if (!data) throw new Error('Slot ini belum punya simpanan.');
+    this.closeOverlayIfAny();
+    applySave(data, this.saveCtx());
+    this.statusStore.load(this.transient.statuses);
+    this.inputBuffer.clear();
+    this.dead = false;
+    this.gameOverShown = false;
+    let areaId = data.player.areaId;
+    let savedPos: { x: number; y: number } | null = { x: data.player.x, y: data.player.y };
+    if (!this.game.content.hasArea(areaId)) {
+      areaId = 'guild';
+      savedPos = null;
+    }
+    this.areaId = areaId;
+    await this.loadArea(areaId, savedPos ? null : 'start', savedPos);
+    if (this.flags.isSet('demon_world_entered')) this.startAutoQuests();
+    this.fadeState = 'in';
+    this.fadeAlpha = 1;
+    this.game.bus.emit('save:loaded', { slot });
+    this.postAreaEnter(false, false);
+    this.showToast(`Dimuat dari Slot ${slot + 1}`, 1800);
+    return `Dimuat dari Slot ${slot + 1}.`;
+  }
+
+  private closeOverlayIfAny(): void {
+    const top = this.game.scenes.top();
+    if (top instanceof UiScene) this.game.scenes.pop();
+    this.overlayOpen = false;
+  }
+
+  // ================= Area loading =================
+
+  private disposeArea(): void {
+    this.clearEntities();
+    if (this.areaView) {
+      this.areaView.dispose();
+      this.areaView = null;
+    }
+    this.groundLayer.removeChildren();
+    this.aboveLayer.removeChildren();
+  }
+
+  private clearEntities(): void {
+    for (const e of this.enemies) {
+      if (e.container.parent) e.container.parent.removeChild(e.container);
+      e.container.destroy({ children: true });
+    }
+    this.enemies = [];
+    for (const it of this.interactables) {
+      if (it.container) {
+        if (it.container.parent) it.container.parent.removeChild(it.container);
+        it.container.destroy({ children: true });
+      }
+    }
+    this.interactables = [];
+    for (const p of this.pickups) {
+      if (p.sprite.parent) p.sprite.parent.removeChild(p.sprite);
+      p.sprite.destroy();
+    }
+    this.pickups = [];
+    this.noteSpawns.clear();
+    for (const d of this.damageTexts) {
+      d.active = false;
+      d.text.visible = false;
+    }
+    for (const c of [...this.entityLayer.children]) {
+      this.entityLayer.removeChild(c);
+      if (c !== this.playerContainer) c.destroy({ children: true });
+    }
+    this.playerContainer = null;
+    this.playerSprite = null;
+    this.playerAnim = '';
+    this.prompt = null;
+    this.promptTarget = null;
+    this.portalTrigger = null;
+    this.gateSolidTiles = [];
+    this.gatesUnlocked.clear();
+    this.telegraphG.clear();
+  }
+
+  private async loadArea(areaId: string, spawnId: string | null, savedPos: { x: number; y: number } | null): Promise<void> {
+    const areaDef = this.game.content.area(areaId);
+    const map = await this.game.assets.loadMap(areaId, areaDef.map);
+    this.disposeArea();
+    this.areaId = areaId;
+    this.map = map;
+    const view = await buildAreaView(map, this.game.assets, this.game.app.renderer);
+    this.areaView = view;
+    this.groundLayer.addChild(view.ground);
+    this.aboveLayer.addChild(view.above);
+
+    // reset state sementara permainan
+    resetTransient(this.transient);
+    this.statusStore.load(this.transient.statuses);
+    this.inputBuffer.clear();
+    this.playerAction = 'idle';
+    this.playerActionUntilMs = 0;
+    this.knockVx = 0;
+    this.knockVy = 0;
+    this.hurtAnimUntilMs = 0;
+
+    // pemain
+    this.createPlayerView();
+    let px: number;
+    let py: number;
+    const spawn = spawnId ? map.objects.find((o) => o.type === 'spawn' && String(o.props.id) === spawnId) : undefined;
+    if (spawn) {
+      px = spawn.x;
+      py = spawn.y - 2;
+    } else if (savedPos) {
+      px = savedPos.x;
+      py = savedPos.y;
+    } else {
+      const anySpawn = map.objects.find((o) => o.type === 'spawn');
+      px = anySpawn ? anySpawn.x : map.width * map.tileWidth * 0.5;
+      py = anySpawn ? anySpawn.y - 2 : map.height * map.tileHeight * 0.5;
+    }
+    if (this.boxCollides(px, py, 5, 8)) {
+      // cari tile terdekat yang bebas agar pemain tidak terjebak
+      let found = false;
+      for (let radius = 1; radius <= 8 && !found; radius++) {
+        for (let dy = -radius; dy <= radius && !found; dy++) {
+          for (let dx = -radius; dx <= radius && !found; dx++) {
+            const cx = px + dx * 16;
+            const cy = py + dy * 16;
+            if (cx > 8 && cy > 12 && cx < map.width * 16 - 8 && cy < map.height * 16 - 2 && !this.boxCollides(cx, cy, 5, 8)) {
+              px = cx;
+              py = cy;
+              found = true;
+            }
           }
+        }
+      }
+    }
+    this.player.x = px;
+    this.player.y = py;
+    this.player.areaId = areaId;
+    this.player.facing = 'down';
+
+    this.buildObjects();
+    this.camera.setMap(map.width * map.tileWidth, map.height * map.tileHeight);
+    this.camera.follow(this.player.x, this.player.y - 8, 0, true);
+    this.worldLayer.position.set(-this.camera.pixelX, -this.camera.pixelY);
+
+    const visitedFlag = `visited:${areaId}`;
+    const first = !this.flags.isSet(visitedFlag);
+    this.flags.set(visitedFlag, true);
+    if (this.worldProgress.litCampfires.includes(areaId)) this.flags.set(`campfire_lit:${areaId}`, true);
+
+    this.game.audio.playMusic(areaDef.music ?? 'forest');
+    this.syncSprites();
+    this.updateLighting();
+    this.updateHud();
+    this.game.bus.emit('area:entered', { areaId, first });
+    this.completeIfDone(this.questLog.handleReach(areaId));
+  }
+
+  private createPlayerView(): void {
+    const container = new Container();
+    const shadow = new Sprite(this.game.assets.frame('objects', 'shadow'));
+    shadow.position.set(-8, -6);
+    const sprite = new AnimatedSprite(this.game.assets.animationTextures('player', 'idle_down'));
+    sprite.anchor.set(0.5, 1);
+    container.addChild(shadow, sprite);
+    container.position.set(Math.round(this.player.x), Math.round(this.player.y));
+    container.zIndex = Math.round(this.player.y);
+    this.entityLayer.addChild(container);
+    this.playerContainer = container;
+    this.playerSprite = sprite;
+    this.playerAnim = 'idle_down';
+    sprite.animationSpeed = 0.05;
+    sprite.play();
+  }
+
+  private postAreaEnter(initial: boolean, isNewGame: boolean): void {
+    if (this.areaId === 'demon_1' && !this.flags.isSet('demon_world_entered')) {
+      this.openDialog('dlg_enter_demon', () => {
+        this.startAutoQuests();
+      });
+      return;
+    }
+    if (this.areaId === 'cave' && !this.flags.isSet('cave_found')) {
+      this.openDialog('dlg_cave_first', () => {
+        this.refreshNotes();
+      });
+      return;
+    }
+    if (initial && isNewGame && !this.flags.isSet('intro_done')) {
+      this.flags.set('intro_done', true);
+      this.openDialog('dlg_intro');
+    }
+  }
+
+  private startAutoQuests(): void {
+    for (const id of this.questLog.startAuto()) this.flags.set(`${id}_active`, true);
+  }
+
+  // ================= Object / entity creation =================
+
+  private buildObjects(): void {
+    const map = this.map;
+    if (!map) return;
+    for (const obj of map.objects) {
+      const p = obj.props;
+      switch (obj.type) {
+        case 'enemy_spawn': {
+          const enemyId = String(p.enemyId ?? '');
+          if (!enemyId) break;
+          const def = this.game.content.enemy(enemyId);
+          const respawn = p.respawn !== false && String(p.respawn) !== 'false';
+          const spawnId = obj.name || `enemy_${obj.id}`;
+          if (!respawn && this.worldProgress.defeatedBosses.includes(spawnId)) break;
+          this.spawnEnemy(def, spawnId, obj.x, obj.y - 2);
+          break;
+        }
+        case 'note':
+          this.tryCreateNote(obj);
+          break;
+        case 'npc': {
+          const spriteName = String(p.sprite ?? 'npc_guard');
+          const anim = `${spriteName}_idle`;
+          let container: Container | null = null;
+          try {
+            const spr = new AnimatedSprite(this.game.assets.animationTextures('actors', anim));
+            spr.anchor.set(0.5, 1);
+            spr.animationSpeed = 0.05;
+            spr.play();
+            container = new Container();
+            container.addChild(spr);
+            container.position.set(obj.x, obj.y);
+            container.zIndex = obj.y;
+            this.entityLayer.addChild(container);
+          } catch {
+            container = null;
+          }
+          const dialogId = String(p.dialogId ?? '');
+          this.interactables.push({
+            kind: 'npc',
+            id: obj.name || `npc_${obj.id}`,
+            x: obj.x,
+            y: obj.y,
+            radius: 26,
+            object: obj,
+            container,
+            onInteract: () => {
+              if (dialogId && this.game.content.hasDialog(dialogId)) this.openDialog(dialogId);
+            },
+          });
+          break;
+        }
+        case 'door': {
+          const toArea = String(p.toArea ?? '');
+          const toSpawn = String(p.toSpawn ?? '');
+          if (!toArea || !this.game.content.hasArea(toArea)) break;
+          this.interactables.push({
+            kind: 'door',
+            id: obj.name || `door_${obj.id}`,
+            x: obj.x,
+            y: obj.y,
+            radius: 24,
+            object: obj,
+            container: null,
+            onInteract: () => this.requestTransition(toArea, toSpawn, 'sfx_door'),
+          });
+          break;
+        }
+        case 'sign': {
+          const text = String(p.text ?? '');
+          this.interactables.push({
+            kind: 'sign',
+            id: obj.name || `sign_${obj.id}`,
+            x: obj.x,
+            y: obj.y,
+            radius: 24,
+            object: obj,
+            container: null,
+            onInteract: () => this.showSign(text),
+          });
+          break;
+        }
+        case 'chest': {
+          const chestId = String(p.id ?? obj.name);
+          const opened = this.worldProgress.openedChests.includes(chestId);
+          const container = this.makeObjectSprite(chestId, opened ? 'chest_open' : 'chest_closed', obj.x, obj.y);
+          this.interactables.push({
+            kind: 'chest',
+            id: chestId,
+            x: obj.x,
+            y: obj.y,
+            radius: 24,
+            object: obj,
+            container,
+            onInteract: () => this.openChest(obj, container),
+          });
+          break;
+        }
+        case 'campfire_spot': {
+          const lit = this.worldProgress.litCampfires.includes(this.areaId);
+          const container = this.makeCampfireSprite(obj.x, obj.y, lit);
+          this.interactables.push({
+            kind: 'campfire',
+            id: obj.name || `campfire_${obj.id}`,
+            x: obj.x,
+            y: obj.y,
+            radius: 28,
+            object: obj,
+            container,
+            onInteract: () => this.useCampfire(obj, container),
+          });
+          break;
+        }
+        case 'portal': {
+          try {
+            const spr = new AnimatedSprite(this.game.assets.animationTextures('objects', 'portal'));
+            spr.anchor.set(0.5, 1);
+            spr.animationSpeed = 0.08;
+            spr.play();
+            const container = new Container();
+            container.addChild(spr);
+            container.position.set(obj.x, obj.y);
+            container.zIndex = obj.y - 1;
+            this.entityLayer.addChild(container);
+          } catch {
+            // dekorasi portal opsional
+          }
+          break;
+        }
+        case 'trigger': {
+          const ev = String(p.event ?? '');
+          if (ev === 'portal_forest') {
+            const w = typeof p.w === 'number' ? p.w : 28;
+            const h = typeof p.h === 'number' ? p.h : 36;
+            this.portalTrigger = { x: obj.x, y: obj.y - h / 2 };
+            void w;
+          }
+          break;
+        }
+        case 'locked_gate': {
+          this.createGate(obj);
           break;
         }
         default:
@@ -554,332 +731,1545 @@ export class WorldScene implements Scene {
     }
   }
 
-  /** Placeholder campfire menu cycle until the M6 panels exist: light → cook → eat → rest. */
-  private handleCampfire(areaId: string): void {
-    const center = this.entityCenter(this.playerId);
-    const popup = (text: string) =>
-      this.feedback.spawnPopupText(center.x, center.y, text, this.simTimeMs);
-    let areaDef;
-    try {
-      areaDef = this.content.area(areaId);
-    } catch {
-      popup('BUKAN TEMPAT AMAN');
-      return;
-    }
-    const result = this.campfireSystem.interact(areaDef);
-    if (result.kind === 'denied') {
-      popup('BUKAN TEMPAT AMAN');
-      return;
-    }
-    if (result.kind === 'lit') {
-      this.services.bus.emit('campfire:lit', { areaId: result.areaId });
-      popup('API MENYALA');
-      this.services.audio?.playSfx('hit');
-      return;
-    }
-    // Menu actions, in a fixed placeholder priority order.
-    if (this.cookingSystem.isCooking) {
-      popup(`MEMASAK ${Math.ceil(this.cookingSystem.remainingMs(this.simTimeMs) / 1000)}s`);
-      return;
-    }
-    const recipe = this.content.recipes().find((candidate) => candidate.station === 'campfire');
-    if (recipe && this.bag.countOf(recipe.input.itemId) >= recipe.input.qty) {
-      if (this.campfireSystem.startCooking(recipe, this.bag, this.simTimeMs)) {
-        popup('MEMASAK…');
-        this.services.audio?.playSfx('swing');
-        return;
+  private makeObjectSprite(id: string, frame: string, x: number, y: number): Container {
+    const container = new Container();
+    const shadow = new Sprite(this.game.assets.frame('objects', 'shadow'));
+    shadow.position.set(-8, -5);
+    shadow.alpha = 0.7;
+    const sprite = new Sprite(this.game.assets.frame('objects', frame));
+    sprite.anchor.set(0.5, 1);
+    sprite.label = 'sprite';
+    container.addChild(shadow, sprite);
+    container.position.set(x, y);
+    container.zIndex = y - 1;
+    void id;
+    this.entityLayer.addChild(container);
+    return container;
+  }
+
+  private swapObjectFrame(container: Container | null, frame: string): void {
+    if (!container) return;
+    const spr = container.getChildByLabel('sprite');
+    if (spr instanceof Sprite) {
+      try {
+        spr.texture = this.game.assets.frame('objects', frame);
+      } catch {
+        // abaikan
       }
     }
-    const health = this.world.get<Health>(this.playerId, 'health');
-    const cookedDef = recipe ? this.content.item(recipe.output.itemId) : undefined;
-    if (cookedDef && health && health.hp < health.maxHp && this.bag.countOf(cookedDef.id) > 0) {
-      const eaten = this.campfireSystem.eat(
-        this.world,
-        this.playerId,
-        this.bag,
-        cookedDef,
-        this.simTimeMs,
-      );
-      if (eaten.used) {
-        popup(`+${eaten.healed} HP`);
-        return;
+  }
+
+  private makeCampfireSprite(x: number, y: number, lit: boolean): Container {
+    const container = new Container();
+    if (lit) {
+      const spr = new AnimatedSprite(this.game.assets.animationTextures('objects', 'campfire_lit'));
+      spr.anchor.set(0.5, 1);
+      spr.animationSpeed = 0.1;
+      spr.play();
+      spr.label = 'flame';
+      container.addChild(spr);
+    } else {
+      const spr = new Sprite(this.game.assets.frame('objects', 'campfire_off'));
+      spr.anchor.set(0.5, 1);
+      spr.label = 'off';
+      container.addChild(spr);
+    }
+    container.position.set(x, y);
+    container.zIndex = y - 2;
+    this.entityLayer.addChild(container);
+    return container;
+  }
+
+  private swapCampfireLit(container: Container | null): void {
+    if (!container) return;
+    container.removeChildren().forEach((c) => c.destroy({ children: true }));
+    const spr = new AnimatedSprite(this.game.assets.animationTextures('objects', 'campfire_lit'));
+    spr.anchor.set(0.5, 1);
+    spr.animationSpeed = 0.1;
+    spr.play();
+    container.addChild(spr);
+  }
+
+  private createGate(obj: TiledObjectDef): void {
+    const p = obj.props;
+    const id = String(p.id ?? obj.name ?? 'gate');
+    const open = this.flags.isSet(`${id}_open`) || this.gatesUnlocked.has(id);
+    const tilesRaw = String(p.tiles ?? '');
+    const tiles: { tx: number; ty: number }[] = [];
+    for (const part of tilesRaw.split(';')) {
+      const [txs, tys] = part.split(',');
+      const tx = Number(txs);
+      const ty = Number(tys);
+      if (Number.isFinite(tx) && Number.isFinite(ty)) tiles.push({ tx, ty });
+    }
+    if (!open) {
+      this.gateSolidTiles.push(...tiles);
+      let container: Container | null = null;
+      if (tiles.length > 0) {
+        const minX = Math.min(...tiles.map((t) => t.tx)) * 16;
+        const minY = Math.min(...tiles.map((t) => t.ty)) * 16;
+        const maxX = (Math.max(...tiles.map((t) => t.tx)) + 1) * 16;
+        const g = new Graphics();
+        g.rect(minX, minY, maxX - minX, 16).fill({ color: 0x2a1a30, alpha: 0.95 });
+        for (let x = minX; x < maxX; x += 6) g.rect(x, minY, 2, 16).fill({ color: 0x8a94a8, alpha: 0.9 });
+        g.rect(minX, minY, maxX - minX, 2).fill({ color: 0xc7cedb, alpha: 0.9 });
+        g.rect(minX, minY + 14, maxX - minX, 2).fill({ color: 0x3a2748, alpha: 0.95 });
+        g.rect(obj.x - 3, minY + 5, 6, 6).fill({ color: COLORS.accent, alpha: 0.95 });
+        container = new Container();
+        container.addChild(g);
+        container.zIndex = 9999;
+        this.entityLayer.addChild(container);
       }
-    }
-    this.campfireSystem.rest(this.world, this.playerId);
-      popup('ISTIRAHAT');
-      // Resting is a documented autosave trigger (ARCHITECT §14.4).
-      void this.autosave?.request('campfire');
-  }
-
-  private consumePress(action: InputAction): BufferedPress | undefined {
-    if (this.services.inputBuffer) {
-      return this.services.inputBuffer.consume(
-        action,
-        this.simTimeMs,
-        this.content.combat.inputBufferMs,
-      );
-    }
-    if (this.services.input?.wasPressed(action)) {
-      return { action, pressedAtMs: this.simTimeMs };
-    }
-    return undefined;
-  }
-
-  private entityCenter(entityId: number): { x: number; y: number } {
-    const transform = this.world.get<Transform>(entityId, 'transform');
-    return transform ? { x: transform.x + 8, y: transform.y + 12 } : { x: 0, y: 0 };
-  }
-
-  update(dtSec = 1 / 60): void {
-    if (this.services.input?.wasPressed('pause')) this.openPause();
-    if (this.services.input?.wasPressed('bag')) {
-      this.openOverlay(
-        new InventoryScene(this.services, {
-          bag: this.bag,
-          equipment: this.equipment,
-          content: this.content,
-        }),
-      );
-    }
-    if (!this.worldView || !this.currentMap || !this.collisionGrid) return;
-    this.simTimeMs += Number.isFinite(dtSec) && dtSec > 0 ? dtSec * 1000 : 1000 / 60;
-    const nowMs = this.simTimeMs;
-
-    if (!this.areaManager.isTransitioning) {
-      const input = this.services.input;
-      const moveInput = {
-        x: (input?.isDown('move_right') ? 1 : 0) - (input?.isDown('move_left') ? 1 : 0),
-        y: (input?.isDown('move_down') ? 1 : 0) - (input?.isDown('move_up') ? 1 : 0),
+      const requires = String(p.requires ?? 'item_dungeon_key');
+      const it: Interactable = {
+        kind: 'locked_gate',
+        id,
+        x: obj.x,
+        y: obj.y,
+        radius: 30,
+        object: obj,
+        container,
+        onInteract: () => this.useGate(it, requires),
       };
+      this.interactables.push(it);
+    }
+  }
 
-      const attackPress = this.consumePress('attack');
-      if (attackPress) {
-        const result = this.playerControlSystem.tryAttackPress(
-          this.world,
-          this.playerId,
-          attackPress,
-          nowMs,
-          this.content.combat,
-          this.combatSystem.activeAttacks,
-          this.weaponDef,
-          this.combatSystem,
-        );
-        if (result.parried) {
-          for (const attackerId of result.attackerIds) {
-            this.services.bus.emit('player:parry', { attackerId: String(attackerId) });
-          }
-          const center = this.entityCenter(this.playerId);
-          this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0xffe066);
-          this.services.audio?.playSfx('parry');
-        } else if (result.startedAttack) {
-          this.services.audio?.playSfx('swing');
+  private tryCreateNote(obj: TiledObjectDef): boolean {
+    const noteId = String(obj.props.noteId ?? '');
+    if (!noteId || !this.game.content.note(noteId)) return false;
+    if (this.journal.has(noteId)) return true;
+    const note = this.game.content.note(noteId);
+    if (!note.requires.every((f) => this.flags.isSet(f))) return false;
+    const key = obj.name || noteId;
+    if (this.noteSpawns.has(key)) return true;
+    this.noteSpawns.add(key);
+    const container = this.makeObjectSprite(noteId, 'note', obj.x, obj.y);
+    const it: Interactable = {
+      kind: 'note',
+      id: key,
+      x: obj.x,
+      y: obj.y,
+      radius: 22,
+      object: obj,
+      container,
+      onInteract: () => this.collectNote(noteId, it),
+    };
+    this.interactables.push(it);
+    return true;
+  }
+
+  private refreshNotes(): void {
+    if (!this.map) return;
+    for (const obj of this.map.objects) {
+      if (obj.type === 'note') this.tryCreateNote(obj);
+    }
+  }
+
+  private spawnEnemy(def: EnemyDef, spawnId: string, x: number, y: number): EnemyEntity {
+    const container = new Container();
+    const shadow = new Sprite(this.game.assets.frame('objects', 'shadow'));
+    shadow.position.set(-8, -6);
+    if (def.sprite === 'boss_warden' || def.sprite === 'demon_brute') shadow.scale.set(1.5, 1.5);
+    let idleAnim = `${def.sprite}_idle`;
+    let textures: import('pixi.js').Texture[];
+    try {
+      textures = this.game.assets.animationTextures('actors', idleAnim);
+    } catch {
+      idleAnim = `${def.sprite}_move`;
+      textures = this.game.assets.animationTextures('actors', idleAnim);
+    }
+    const sprite = new AnimatedSprite(textures);
+    sprite.anchor.set(0.5, 1);
+    sprite.animationSpeed = 0.06;
+    sprite.play();
+    container.addChild(shadow, sprite);
+    container.position.set(x, y);
+    container.zIndex = Math.round(y);
+    this.entityLayer.addChild(container);
+    const statuses = new StatusStore((id) => {
+      try {
+        return this.game.content.status(id);
+      } catch {
+        return undefined;
+      }
+    });
+    const isBoss = def.id === 'enemy_boss_warden';
+    const enemy: EnemyEntity = {
+      id: this.nextEnemyId++,
+      spawnId,
+      def,
+      x,
+      y,
+      facing: 'down',
+      hp: def.hp,
+      maxHp: def.hp,
+      state: 'idle',
+      stateSinceMs: this.simMs,
+      stateUntilMs: this.simMs + 500 + Math.floor(this.rng.next() * 700),
+      targetIsPlayer: false,
+      attackCooldownUntilMs: this.simMs + 400,
+      attackDefId: null,
+      attackIndex: Math.floor(this.rng.next() * def.attacks.length),
+      attackActiveUntilMs: 0,
+      attackRecoverUntilMs: 0,
+      patrolHomeX: x,
+      patrolHomeY: y,
+      patrolTX: x,
+      patrolTY: y,
+      statuses,
+      knockVx: 0,
+      knockVy: 0,
+      hitFlashUntilMs: 0,
+      isBoss,
+      alive: true,
+      currentAttackId: null,
+      container,
+      sprite,
+      currentAnim: idleAnim,
+    };
+    this.enemies.push(enemy);
+    return enemy;
+  }
+
+  private spawnPickup(itemId: string, qty: number, x: number, y: number): void {
+    let frame = 'pickup_meat';
+    if (itemId === 'item_strange_meat_cooked') frame = 'pickup_cooked';
+    else if (itemId === 'item_dungeon_key') frame = 'pickup_key';
+    let sprite: Sprite;
+    try {
+      sprite = new Sprite(this.game.assets.frame('objects', frame));
+    } catch {
+      sprite = new Sprite();
+    }
+    sprite.anchor.set(0.5, 0.5);
+    sprite.position.set(x, y);
+    sprite.zIndex = y;
+    this.entityLayer.addChild(sprite);
+    this.pickups.push({ x, y, itemId, qty, spawnMs: this.simMs, sprite });
+  }
+
+  // ================= Collision =================
+
+  private boxCollides(cx: number, cy: number, halfW: number, feetH: number): boolean {
+    const map = this.map;
+    if (!map) return true;
+    const left = cx - halfW;
+    const right = cx + halfW - 0.001;
+    const top = cy - feetH;
+    const bottom = cy - 0.001;
+    const tx0 = Math.floor(left / 16);
+    const tx1 = Math.floor(right / 16);
+    const ty0 = Math.floor(top / 16);
+    const ty1 = Math.floor(bottom / 16);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
+        if ((map.collision[ty * map.width + tx] ?? 0) !== 0) return true;
+        for (const g of this.gateSolidTiles) if (g.tx === tx && g.ty === ty) return true;
+      }
+    }
+    return false;
+  }
+
+  private moveEntity(target: { x: number; y: number }, dx: number, dy: number, halfW: number, feetH: number): void {
+    const map = this.map;
+    if (!map) return;
+    if (dx !== 0) {
+      const nx = target.x + dx;
+      if (!this.boxCollides(nx, target.y, halfW, feetH)) target.x = nx;
+    }
+    if (dy !== 0) {
+      const ny = target.y + dy;
+      if (!this.boxCollides(target.x, ny, halfW, feetH)) target.y = ny;
+    }
+    target.x = clamp(target.x, 6, map.width * map.tileWidth - 6);
+    target.y = clamp(target.y, 10, map.height * map.tileHeight - 2);
+  }
+
+  private playerHurtbox(): Rect {
+    return { x: this.player.x - 5, y: this.player.y - 13, w: 10, h: 12 };
+  }
+  private enemyHurtbox(e: EnemyEntity): Rect {
+    if (e.isBoss) return { x: e.x - 10, y: e.y - 24, w: 20, h: 22 };
+    if (e.def.sprite === 'demon_brute') return { x: e.x - 8, y: e.y - 18, w: 16, h: 18 };
+    if (e.def.sprite === 'slime') return { x: e.x - 6, y: e.y - 10, w: 12, h: 10 };
+    return { x: e.x - 6, y: e.y - 15, w: 12, h: 14 };
+  }
+
+  // ================= Update loop =================
+
+  update(dtSec: number): void {
+    this.simMs += dtSec * 1000;
+    const now = this.simMs;
+
+    if (this.fadeState === 'out') {
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dtSec * 7);
+      this.drawFade();
+      if (this.fadeAlpha >= 1) {
+        this.fadeState = 'loading';
+        const t = this.pendingTransition;
+        this.pendingTransition = null;
+        if (t) void this.finishTransition(t);
+      }
+      return;
+    }
+    if (this.fadeState === 'loading') {
+      this.drawFade();
+      return;
+    }
+    if (this.fadeState === 'in') {
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dtSec * 5);
+      if (this.fadeAlpha <= 0) {
+        this.fadeAlpha = 0;
+        this.fadeState = 'none';
+      }
+    }
+    this.drawFade();
+
+    this.tickPendingPanels(now);
+    if (!this.map || this.dead) {
+      this.updateHud();
+      return;
+    }
+
+    this.playTimeSec += dtSec;
+    const input = this.game.input;
+
+    // buffer input
+    if (input.wasPressed('attack')) this.inputBuffer.push('attack', now);
+    if (input.wasPressed('dash')) this.inputBuffer.push('dash', now);
+
+    if (input.wasPressed('pause') && this.fadeState === 'none') {
+      this.openOverlay(PausePanel.open(this, 'menu'));
+      if (this.game.scenes.top() instanceof UiScene) return;
+    }
+    if (input.wasPressed('bag') && this.fadeState === 'none') {
+      this.openOverlay(PausePanel.open(this, 'bag'));
+      if (this.game.scenes.top() instanceof UiScene) return;
+    }
+
+    // tombol cepat item tas (1/2/3)
+    const hotkeys = [
+      ['use_item_1', 0],
+      ['use_item_2', 1],
+      ['use_item_3', 2],
+    ] as const;
+    for (const [action, i] of hotkeys) {
+      if (input.wasPressed(action)) {
+        const res = this.useBagItem(i);
+        if (res === 'Slot kosong.' || res === 'HP sudah penuh.' || res.endsWith('tidak bisa dipakai.')) {
+          this.showToast(res, 1400);
         }
-      }
-
-      const dashPress = this.consumePress('dash');
-      if (dashPress) {
-        const result = this.playerControlSystem.tryPerfectDodge(
-          this.world,
-          this.playerId,
-          dashPress,
-          nowMs,
-          this.content.combat,
-          moveInput,
-          this.combatSystem.activeAttacks,
-          getEngagedEnemyIds(this.world, this.playerId),
-          this.statusEffectSystem.statusesById,
-        );
-        if (result.perfect) {
-          this.services.bus.emit('player:perfectDodge', { enemiesSlowed: result.enemiesSlowed });
-          const center = this.entityCenter(this.playerId);
-          this.feedback.spawnHitFlash(center.x, center.y, nowMs, 0x66ccff);
-          this.services.audio?.playSfx('perfectDodge');
-          this.startShake(1.5);
-        }
-      }
-
-      this.movementInputs.set(this.playerId, moveInput);
-      this.movementSystem.update(this.world, this.movementInputs);
-      this.playerControlSystem.update(this.world, this.playerId, nowMs, moveInput);
-      this.enemyAiSystem.update(this.world, nowMs, this.playerId);
-      this.collisionSystem.update(this.world, this.collisionGrid, dtSec);
-
-      for (const hit of this.combatSystem.update(this.world, nowMs)) {
-        const center = this.entityCenter(hit.targetId);
-        this.feedback.spawnDamageNumber(center.x, center.y, hit.damage, nowMs);
-        this.feedback.spawnHitFlash(center.x, center.y, nowMs);
-        if (hit.targetId === this.playerId) {
-          this.services.audio?.playSfx('hurt');
-          this.startShake(3);
-        } else {
-          this.services.audio?.playSfx('hit');
-        }
-        if (hit.killed && hit.targetId !== this.playerId) {
-          const ai = this.world.get<EnemyAi>(hit.targetId, 'enemyAi');
-          this.services.bus.emit('enemy:killed', {
-            enemyId: String(hit.targetId),
-            defId: ai?.defId ?? '',
-          });
-          const transform = this.world.get<Transform>(hit.targetId, 'transform');
-          if (transform && ai?.defId) {
-            try {
-              const def = this.content.enemy(ai.defId);
-              this.pickupSystem.spawnEnemyDrops(
-                this.world,
-                def,
-                transform.x,
-                transform.y,
-                this.dropRng,
-              );
-            } catch {
-              // Unknown enemy defs simply drop nothing.
-            }
-          }
-        }
-      }
-      for (const tick of this.statusEffectSystem.update(this.world, nowMs)) {
-        const center = this.entityCenter(tick.entityId);
-        this.feedback.spawnDamageNumber(center.x, center.y, tick.damage, nowMs);
-      }
-
-      const cookingDone = this.campfireSystem.updateCooking(this.bag, nowMs);
-      if (cookingDone.completed) {
-        this.services.bus.emit('food:cooked', { itemId: cookingDone.outputItemId });
-        const center = this.entityCenter(this.playerId);
-        if (cookingDone.leftoverQty > 0) {
-          const transform = this.world.get<Transform>(this.playerId, 'transform');
-          if (transform) {
-            createPickup(
-              this.world,
-              cookingDone.outputItemId,
-              cookingDone.leftoverQty,
-              transform.x,
-              transform.y,
-            );
-          }
-        }
-        this.feedback.spawnPopupText(center.x, center.y, `+${cookingDone.addedQty} MASAKAN`, nowMs);
-        this.services.audio?.playSfx('perfectDodge');
-      }
-
-      const overlappingPickups = this.pickupSystem.findOverlapping(this.world, this.playerId);
-      for (const pickupId of overlappingPickups) {
-        const result = this.pickupSystem.tryPickup(this.world, pickupId, this.bag);
-        if (!result) continue;
-        const center = this.entityCenter(this.playerId);
-        if (result.pickedQty > 0) {
-          this.services.bus.emit('item:picked', { itemId: result.itemId, qty: result.pickedQty });
-          this.feedback.spawnPopupText(center.x, center.y, `+${result.pickedQty}`, nowMs);
-        } else if (!this.fullPickupNotified.has(pickupId)) {
-          this.fullPickupNotified.add(pickupId);
-          this.services.bus.emit('item:pickupFailed', { itemId: result.itemId });
-          this.feedback.spawnPopupText(center.x, center.y, 'TAS PENUH', nowMs);
-        }
-      }
-      for (const notifiedId of [...this.fullPickupNotified]) {
-        if (!overlappingPickups.includes(notifiedId)) this.fullPickupNotified.delete(notifiedId);
-      }
-
-      if (this.services.input?.wasPressed('interact')) {
-        const result = this.interactionSystem.interact(this.world, this.playerId);
-        const center = this.entityCenter(this.playerId);
-        switch (result.kind) {
-          case 'note':
-            if (result.collected) {
-              this.services.bus.emit('note:collected', { noteId: result.noteId });
-              // Reader and dialog both take over the input, so the prompt hides.
-              this.hud.hidePrompt();
-              const remaining = this.journal.remainingCount(this.content.notes());
-              this.feedback.spawnPopupText(
-                center.x,
-                center.y,
-                result.noteId === 'note_cave_01' ? `CATATAN ${remaining} LAGI` : 'CATATAN',
-                nowMs,
-              );
-              this.openOverlay(
-                new NoteReaderScene(this.services, {
-                  journal: this.journal,
-                  notes: this.content.notes(),
-                }),
-              );
-            } else {
-              this.feedback.spawnPopupText(center.x, center.y, 'TERKUNCI', nowMs);
-            }
-            break;
-          case 'chest':
-            this.feedback.spawnPopupText(center.x, center.y, 'PETI', nowMs);
-            for (const grant of result.grants) {
-              if (grant.addedQty > 0) {
-                this.services.bus.emit('item:picked', {
-                  itemId: grant.itemId,
-                  qty: grant.addedQty,
-                });
-              }
-            }
-            break;
-          case 'none':
-            break;
-          default:
-            break;
-        }
-      }
-
-      for (const enemy of this.world.query(['enemyAi', 'health'], ['enemy'])) {
-        if ((enemy.components.get('health') as Health).hp <= 0) this.world.destroy(enemy.id);
-      }
-
-      const control = this.world.get<PlayerControl>(this.playerId, 'playerControl');
-      const dead = control?.mode === 'dead';
-      if (dead && !this.playerDiedEmitted) {
-        this.playerDiedEmitted = true;
-        this.services.bus.emit('player:died', {});
-        this.openOverlay(
-          new GameOverScene(this.services, { onExitToMenu: this.returnToMenu }),
-        );
       }
     }
 
-    this.cameraSystem.update(this.world, this.playerId, this.camera, dtSec);
-    const shake = screenShakeOffset(
-      nowMs,
-      this.shakeStartedAtMs,
-      SHAKE_DURATION_MS,
-      this.shakeAmplitude,
-    );
-    this.worldView.position.set(
-      -this.camera.position.x * PREVIEW_SCALE + shake.x,
-      -this.camera.position.y * PREVIEW_SCALE + shake.y,
-    );
-    this.worldView.updateCulling(
-      this.camera.position.x,
-      this.camera.position.y,
-      this.camera.viewportWidth,
-      this.camera.viewportHeight,
-    );
-    this.renderSync.sync(this.world, this.worldView.entityLayer);
-    this.feedback.sync(this.combatSystem.activeAttacks, nowMs, this.world);
-    this.syncHud(nowMs);
+    this.game.clock.advance(dtSec);
 
-    if (!this.areaManager.isTransitioning) {
-      const transform = this.world.get<Transform>(this.playerId, 'transform');
-      const collider = this.world.get<Collider>(this.playerId, 'collider');
-      if (transform && collider) {
-        // Overlap covers approaches along a wall; the center-point check
-        // covers spawns aligned exactly on a tile boundary with the door.
-        const door =
-          findDoorOverlappingRect(this.currentMap, {
-            x: transform.x + collider.offsetX,
-            y: transform.y + collider.offsetY,
-            width: collider.width,
-            height: collider.height,
-          }) ?? findDoorAtPosition(this.currentMap, transform.x + 8, transform.y + 12);
-        if (door) {
-          void this.areaManager.transitionTo(
-            String(door.properties.toArea),
-            String(door.properties.toSpawn),
-          );
+    // status effect pemain
+    const dot = this.statusStore.update(dtSec * 1000);
+    if (dot > 0) this.applyPoison(dot);
+
+    this.updatePlayer(dtSec, now);
+    this.updateEnemies(dtSec, now);
+    this.updateAttacks(now);
+    this.updatePickups(now);
+    this.updateTriggers(now);
+    this.updateInteraction(now);
+
+    // kamera dan guncangan layar
+    this.camera.follow(this.player.x, this.player.y - 8, dtSec);
+    const shake = screenShakeOffset(now, this.shakeStartMs, this.shakeDurationMs, this.shakeAmp, this.game.settings.value.reduceScreenShake);
+    this.worldLayer.position.set(-this.camera.pixelX + shake.x, -this.camera.pixelY + shake.y);
+
+    this.syncSprites();
+    this.updateFx(now);
+    this.updateLighting();
+    this.updateHud();
+  }
+
+  private drawFade(): void {
+    this.fadeG.clear();
+    if (this.fadeAlpha > 0.001) {
+      this.fadeG.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0x070a09, alpha: Math.min(1, this.fadeAlpha) });
+    }
+    this.loadingText.visible = this.fadeState === 'loading' || this.fadeState === 'out';
+    if (this.loadingText.visible) {
+      const areaName = this.pendingTransition ? this.pendingTransition.areaId : '';
+      this.loadingText.text = this.fadeState === 'out' ? '...' : 'Memuat...';
+      void areaName;
+    }
+  }
+
+  // ================= Player =================
+
+  private canActNow(now: number): boolean {
+    return !this.dead && this.fadeState === 'none' && now >= this.transient.actionLockUntilMs && now >= this.transient.hurtUntilMs;
+  }
+
+  private updatePlayer(dtSec: number, now: number): void {
+    const input = this.game.input;
+    const active = this.canActNow(now);
+
+    if (active) {
+      const dashPress = this.inputBuffer.consume('dash', now);
+      if (dashPress) this.handleDash(dashPress.pressedAtMs);
+      const atkPress = this.inputBuffer.consume('attack', now);
+      if (atkPress) this.handleAttackPress(atkPress.pressedAtMs);
+    }
+
+    const canMove = this.canActNow(now);
+    if (canMove) {
+      let dx = 0;
+      let dy = 0;
+      if (input.down('move_left')) dx -= 1;
+      if (input.down('move_right')) dx += 1;
+      if (input.down('move_up')) dy -= 1;
+      if (input.down('move_down')) dy += 1;
+      this.playerMoving = dx !== 0 || dy !== 0;
+      if (this.playerMoving) {
+        this.player.facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+        const len = Math.hypot(dx, dy) || 1;
+        const speed = this.player.speed() * this.statusStore.speedMult();
+        this.moveEntity(this.player, (dx / len) * speed * dtSec, (dy / len) * speed * dtSec, 5, 8);
+      }
+    } else {
+      this.playerMoving = false;
+    }
+
+    if (now < this.dashUntilMs) {
+      this.moveEntity(this.player, this.dashVelX * dtSec, this.dashVelY * dtSec, 5, 8);
+    }
+
+    if (Math.abs(this.knockVx) > 1 || Math.abs(this.knockVy) > 1) {
+      this.moveEntity(this.player, this.knockVx * dtSec, this.knockVy * dtSec, 5, 8);
+      const decay = Math.exp(-dtSec * 13);
+      this.knockVx *= decay;
+      this.knockVy *= decay;
+    } else {
+      this.knockVx = 0;
+      this.knockVy = 0;
+    }
+
+    if (now >= this.transient.staminaRegenDelayUntilMs) {
+      this.player.restoreStamina(24 * dtSec);
+    }
+  }
+
+  private handleDash(pressedAtMs: number): void {
+    const input = this.game.input;
+    let dx = 0;
+    let dy = 0;
+    if (input.down('move_left')) dx -= 1;
+    if (input.down('move_right')) dx += 1;
+    if (input.down('move_up')) dy -= 1;
+    if (input.down('move_down')) dy += 1;
+    let dirX: number;
+    let dirY: number;
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      dirX = dx / len;
+      dirY = dy / len;
+      this.dashFacing = facingFromDir(dx, dy);
+    } else {
+      const fv = facingVector(this.player.facing);
+      dirX = fv.x;
+      dirY = fv.y;
+      this.dashFacing = this.player.facing;
+    }
+    const cfg = this.game.content.combat;
+    const decision = evaluateDash({
+      canAct: this.canActNow(this.simMs),
+      dashReadyAtMs: this.transient.dashReadyAtMs,
+      perfectDodgeReadyAtMs: this.transient.perfectDodgeReadyAtMs,
+      stamina: this.player.stamina,
+      hurtbox: this.playerHurtbox(),
+      attacks: this.transient.attacks,
+      config: cfg,
+      pressedAtMs,
+    });
+    if (decision.kind === 'none') return;
+
+    this.player.spendStamina(cfg.dash.staminaCost);
+    this.transient.staminaRegenDelayUntilMs = this.simMs + 450;
+    this.transient.dashReadyAtMs = pressedAtMs + cfg.dash.cooldownMs;
+    this.transient.actionLockUntilMs = Math.max(this.transient.actionLockUntilMs, this.simMs + cfg.dash.durationMs);
+    this.dashUntilMs = this.simMs + cfg.dash.durationMs;
+    const dashSpeed = cfg.dash.distancePx / (cfg.dash.durationMs / 1000);
+    this.dashVelX = dirX * dashSpeed;
+    this.dashVelY = dirY * dashSpeed;
+    this.player.facing = this.dashFacing;
+    this.playerAction = 'dash';
+    this.playerActionUntilMs = this.dashUntilMs;
+    this.game.audio.playSfx('sfx_dodge');
+
+    if (decision.kind !== 'perfectDodge') return;
+
+    // dodge sempurna: kebal singkat, slow 80% ke musuh yang sedang bertarung, cooldown 15 detik
+    this.transient.iframesUntilMs = this.simMs + cfg.perfectDodge.iframesMs;
+    this.transient.perfectDodgeReadyAtMs = pressedAtMs + cfg.perfectDodge.cooldownMs;
+    this.transient.lastPerfectDodgeAtMs = this.simMs;
+    let slowed = 0;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (!isEngaged({ targetIsPlayer: e.targetIsPlayer, state: e.state })) continue;
+      e.statuses.apply(cfg.perfectDodge.slow.statusId, cfg.perfectDodge.slow.durationMs);
+      slowed++;
+    }
+    this.game.bus.emit('player:perfectDodge', { enemiesSlowed: slowed });
+    this.addShake(160, 3);
+    this.game.audio.playSfx('sfx_parry');
+    this.addDamageText('DODGE!', this.player.x, this.player.y - 28, COLORS.stamina);
+    this.showToast(slowed > 0 ? `DODGE SEMPURNA! ${slowed} musuh melambat.` : 'DODGE SEMPURNA!', 1600);
+  }
+
+  private handleAttackPress(pressedAtMs: number): void {
+    const cfg = this.game.content.combat;
+    const threats = evaluateAttackPress({
+      attacks: this.transient.attacks,
+      hurtbox: this.playerHurtbox(),
+      pressedAtMs,
+      windowMs: cfg.parry.windowMs,
+    });
+    if (threats.length > 0) {
+      let any = false;
+      for (const { attack } of threats) {
+        attack.phase = 'cancelled';
+        any = true;
+        const enemy = this.enemies.find((e) => e.id === attack.ownerId && e.alive);
+        if (!enemy) continue;
+        enemy.currentAttackId = null;
+        enemy.state = 'stagger';
+        enemy.stateSinceMs = this.simMs;
+        enemy.stateUntilMs = this.simMs + cfg.parry.enemyStaggerMs;
+        enemy.attackCooldownUntilMs = Math.max(enemy.attackCooldownUntilMs, enemy.stateUntilMs + 250);
+        const dx = enemy.x - this.player.x;
+        const dy = enemy.y - this.player.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const impulse = cfg.parry.knockbackPx / 0.12;
+        enemy.knockVx = (dx / len) * impulse;
+        enemy.knockVy = (dy / len) * impulse;
+        enemy.hitFlashUntilMs = this.simMs + 150;
+        this.game.bus.emit('player:parry', { attackerId: String(enemy.id) });
+      }
+      if (any) {
+        this.playerAction = 'parry';
+        this.attackFacing = this.player.facing;
+        this.attackIsParry = true;
+        this.playerActionUntilMs = this.simMs + 220;
+        this.transient.actionLockUntilMs = Math.max(this.transient.actionLockUntilMs, this.simMs + 110);
+        this.game.audio.playSfx('sfx_parry');
+        this.addShake(110, 2.5);
+        this.addDamageText('PARRY!', this.player.x, this.player.y - 28, COLORS.accent);
+      }
+      return;
+    }
+
+    const weaponId = this.equipment.weapon;
+    let attackId = 'attack_player_slash';
+    if (weaponId) {
+      try {
+        attackId = this.game.content.equipment(weaponId).attackId ?? attackId;
+      } catch {
+        // pakai serangan default
+      }
+    }
+    const def = this.game.content.attack(attackId);
+    const fv = facingVector(this.player.facing);
+    const hitbox = computeHitbox(this.player.x, this.player.y, fv.x, fv.y, def.hitbox.w, def.hitbox.h, def.hitbox.reach);
+    const inst: AttackInstance = {
+      id: this.nextAttackId++,
+      ownerId: PLAYER_ENTITY_ID,
+      ownerTeam: 'player',
+      defId: attackId,
+      phase: 'windup',
+      startedAtMs: this.simMs,
+      hitAtMs: this.simMs + def.windupMs,
+      activeUntilMs: this.simMs + def.windupMs + def.activeMs,
+      recoveryUntilMs: this.simMs + def.windupMs + def.activeMs + def.recoveryMs,
+      hitbox,
+      alreadyHit: new Set<EntityId>(),
+      power: def.power,
+      knockbackPx: def.knockbackPx,
+      dirX: fv.x,
+      dirY: fv.y,
+    };
+    this.transient.attacks.push(inst);
+    this.playerAction = 'attack';
+    this.attackFacing = this.player.facing;
+    this.attackIsParry = false;
+    this.playerActionUntilMs = inst.recoveryUntilMs;
+    this.transient.actionLockUntilMs = Math.max(this.transient.actionLockUntilMs, inst.recoveryUntilMs);
+    this.game.audio.playSfx('sfx_attack');
+  }
+
+  private applyPoison(dot: number): void {
+    if (this.dead) return;
+    const before = this.player.hp;
+    // racun tidak membunuh: HP minimal 1
+    this.player.hp = Math.max(1, this.player.hp - dot);
+    const lost = before - this.player.hp;
+    if (lost > 0) {
+      this.addDamageText(String(lost), this.player.x, this.player.y - 24, COLORS.ok);
+    }
+  }
+
+  // ================= Combat resolution =================
+
+  private updateAttacks(now: number): void {
+    for (const a of this.transient.attacks) {
+      if (a.phase === 'cancelled' || a.phase === 'recovery') continue;
+      if (a.phase === 'windup') {
+        if (now >= a.hitAtMs) a.phase = 'active';
+        else continue;
+      }
+      if (a.phase !== 'active') continue;
+      if (a.ownerTeam === 'player') {
+        for (const e of this.enemies) {
+          if (!e.alive || a.alreadyHit.has(e.id)) continue;
+          if (!intersects(a.hitbox, this.enemyHurtbox(e))) continue;
+          a.alreadyHit.add(e.id);
+          this.hitEnemy(e, a);
+        }
+      } else {
+        if (!this.dead && !a.alreadyHit.has(PLAYER_ENTITY_ID) && intersects(a.hitbox, this.playerHurtbox())) {
+          a.alreadyHit.add(PLAYER_ENTITY_ID);
+          this.hitPlayer(a);
+        }
+      }
+      if (now >= a.activeUntilMs) a.phase = 'recovery';
+    }
+    // buang serangan yang selesai/dibatalkan
+    for (let i = this.transient.attacks.length - 1; i >= 0; i--) {
+      const a = this.transient.attacks[i]!;
+      if (a.phase === 'cancelled') {
+        this.transient.attacks.splice(i, 1);
+      } else if (a.phase === 'recovery' && now >= a.recoveryUntilMs) {
+        this.transient.attacks.splice(i, 1);
+      }
+    }
+  }
+
+  private playerAtk(): number {
+    return this.player.atk(this.equipment, (id) => {
+      try {
+        return this.game.content.equipment(id).atk ?? 0;
+      } catch {
+        return 0;
+      }
+    });
+  }
+
+  private playerDef(): number {
+    return this.player.def(this.equipment, (id) => {
+      try {
+        return this.game.content.equipment(id).def ?? 0;
+      } catch {
+        return 0;
+      }
+    });
+  }
+
+  private hitEnemy(e: EnemyEntity, a: AttackInstance): void {
+    const variance = this.game.content.combat.damage.variance;
+    const dmg = calcDamage(this.playerAtk() + a.power, e.def.def, this.rng, variance);
+    e.hp -= dmg;
+    e.hitFlashUntilMs = this.simMs + 110;
+    const dx = e.x - this.player.x;
+    const dy = e.y - this.player.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const impulse = a.knockbackPx / 0.15;
+    e.knockVx = (dx / len) * impulse;
+    e.knockVy = (dy / len) * impulse;
+    this.addDamageText(String(dmg), e.x, e.y - (e.isBoss ? 38 : 24), COLORS.fg);
+    this.addShake(90, 2.2);
+    this.game.audio.playSfx('sfx_hit');
+    if (e.hp <= 0) {
+      this.killEnemy(e);
+    } else if (e.state === 'idle' || e.state === 'patrol') {
+      e.targetIsPlayer = true;
+      e.state = 'chase';
+      e.stateSinceMs = this.simMs;
+    }
+  }
+
+  private hitPlayer(a: AttackInstance): void {
+    if (this.dead) return;
+    if (this.simMs <= this.transient.iframesUntilMs) {
+      this.addDamageText('MISS', this.player.x, this.player.y - 24, COLORS.stamina);
+      return;
+    }
+    const enemy = this.enemies.find((e) => e.id === a.ownerId);
+    const atk = (enemy?.def.atk ?? 4) + a.power;
+    const dmg = calcDamage(atk, this.playerDef(), this.rng, this.game.content.combat.damage.variance);
+    this.player.hp = Math.max(0, this.player.hp - dmg);
+    const sx = enemy?.x ?? this.player.x;
+    const sy = enemy?.y ?? this.player.y - 1;
+    const dx = this.player.x - sx;
+    const dy = this.player.y - sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const impulse = a.knockbackPx / 0.15;
+    this.knockVx = (dx / len) * impulse;
+    this.knockVy = (dy / len) * impulse;
+    this.transient.hurtUntilMs = this.simMs + 200;
+    this.transient.actionLockUntilMs = Math.max(this.transient.actionLockUntilMs, this.simMs + 200);
+    this.playerAction = 'hurt';
+    this.hurtAnimUntilMs = this.simMs + 220;
+    this.addDamageText(String(dmg), this.player.x, this.player.y - 26, COLORS.danger);
+    this.addShake(130, 4);
+    this.game.audio.playSfx('sfx_hurt');
+    if (this.player.hp <= 0) this.onPlayerDied();
+  }
+
+  private killEnemy(e: EnemyEntity): void {
+    e.alive = false;
+    e.state = 'dead';
+    e.hp = 0;
+    if (e.container.parent) e.container.parent.removeChild(e.container);
+    e.container.destroy({ children: true });
+    this.game.audio.playSfx('sfx_enemy_die');
+    for (const d of e.def.drops) {
+      if (this.rng.next() <= d.chance) {
+        const qty = this.rng.int(d.qty[0], d.qty[1]);
+        for (let i = 0; i < qty; i++) {
+          this.spawnPickup(d.itemId, 1, e.x + (this.rng.next() * 18 - 9), e.y + (this.rng.next() * 10 - 2));
+        }
+      }
+    }
+    this.grantXp(e.def.xp);
+    if (e.isBoss) {
+      if (!this.worldProgress.defeatedBosses.includes(e.spawnId)) this.worldProgress.defeatedBosses.push(e.spawnId);
+      this.showToast(`${e.def.name} dikalahkan!`, 2600);
+      this.addShake(260, 5);
+    }
+    this.game.bus.emit('enemy:killed', { enemyId: e.spawnId, defId: e.def.id, isBoss: e.isBoss, x: e.x, y: e.y });
+    this.completeIfDone(this.questLog.handleKill(e.def.id));
+  }
+
+  private onPlayerDied(): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.playerAction = 'dead';
+    this.player.hp = 0;
+    this.game.bus.emit('player:died', { areaId: this.areaId });
+    this.game.audio.playSfx('sfx_hurt');
+    if (!this.gameOverShown) {
+      this.gameOverShown = true;
+      this.closeOverlayIfAny();
+      this.openOverlay(new GameOverPanel(this), true);
+    }
+  }
+
+  private grantXp(amount: number): void {
+    const gained = this.player.addXp(amount);
+    if (gained > 0) {
+      this.game.bus.emit('player:levelUp', { level: this.player.level });
+      this.game.audio.playSfx('sfx_levelup');
+      this.showToast(`Naik ke Level ${this.player.level}!`, 2400);
+    }
+  }
+
+  // ================= Enemy AI =================
+
+  private updateEnemies(dtSec: number, now: number): void {
+    const aggroMult = this.game.clock.enemyAggroMult();
+    for (const e of this.enemies) {
+      if (!e.alive || e.state === 'dead') continue;
+      e.statuses.update(dtSec * 1000);
+      const speedMult = e.statuses.speedMult();
+
+      if (Math.abs(e.knockVx) > 1 || Math.abs(e.knockVy) > 1) {
+        this.moveEntity(e, e.knockVx * dtSec, e.knockVy * dtSec, e.isBoss ? 9 : 5, 8);
+        const decay = Math.exp(-dtSec * 13);
+        e.knockVx *= decay;
+        e.knockVy *= decay;
+      } else {
+        e.knockVx = 0;
+        e.knockVy = 0;
+      }
+
+      const dxp = this.player.x - e.x;
+      const dyp = this.player.y - e.y;
+      const distP = Math.hypot(dxp, dyp);
+      const aggro = e.def.aggroRadius * aggroMult;
+      const halfW = e.isBoss ? 9 : e.def.sprite === 'demon_brute' ? 7 : 5;
+
+      switch (e.state) {
+        case 'idle': {
+          if (!this.dead && distP <= aggro) {
+            e.state = 'chase';
+            e.targetIsPlayer = true;
+            e.stateSinceMs = now;
+            break;
+          }
+          if (now >= e.stateUntilMs) {
+            const ang = this.rng.next() * Math.PI * 2;
+            const rad = 20 + this.rng.next() * 28;
+            e.patrolTX = clamp(e.patrolHomeX + Math.cos(ang) * rad, 24, (this.map?.width ?? 60) * 16 - 24);
+            e.patrolTY = clamp(e.patrolHomeY + Math.sin(ang) * rad, 24, (this.map?.height ?? 34) * 16 - 8);
+            e.state = 'patrol';
+            e.stateSinceMs = now;
+            e.stateUntilMs = now + 2400;
+          }
+          break;
+        }
+        case 'patrol': {
+          if (!this.dead && distP <= aggro) {
+            e.state = 'chase';
+            e.targetIsPlayer = true;
+            e.stateSinceMs = now;
+            break;
+          }
+          const tx = e.patrolTX - e.x;
+          const ty = e.patrolTY - e.y;
+          const td = Math.hypot(tx, ty);
+          if (td < 4 || now >= e.stateUntilMs) {
+            e.state = 'idle';
+            e.stateUntilMs = now + 600 + this.rng.next() * 900;
+            break;
+          }
+          const spd = e.def.speed * 0.4 * speedMult;
+          this.moveEntity(e, (tx / td) * spd * dtSec, (ty / td) * spd * dtSec, halfW, 8);
+          e.facing = facingFromDir(tx, ty);
+          break;
+        }
+        case 'chase': {
+          if (this.dead || (distP > aggro * 1.9 && now >= e.attackCooldownUntilMs)) {
+            e.targetIsPlayer = false;
+            e.state = 'idle';
+            e.stateSinceMs = now;
+            e.stateUntilMs = now + 700;
+            break;
+          }
+          if (distP <= e.def.attackRange && now >= e.attackCooldownUntilMs) {
+            this.startEnemyAttack(e, dxp, dyp, distP, now);
+            break;
+          }
+          if (distP > 2) {
+            const spd = e.def.speed * speedMult;
+            const nx = dxp / distP;
+            const ny = dyp / distP;
+            this.moveEntity(e, nx * spd * dtSec, ny * spd * dtSec, halfW, 8);
+            e.facing = facingFromDir(nx, ny);
+          }
+          break;
+        }
+        case 'windup': {
+          if (now >= e.stateUntilMs) {
+            e.state = 'attack';
+            e.stateUntilMs = e.attackActiveUntilMs;
+          }
+          break;
+        }
+        case 'attack': {
+          if (now >= e.stateUntilMs) {
+            e.state = 'recover';
+            e.stateUntilMs = e.attackRecoverUntilMs;
+            e.currentAttackId = null;
+          }
+          break;
+        }
+        case 'recover': {
+          if (now >= e.stateUntilMs) {
+            e.state = 'chase';
+            e.stateSinceMs = now;
+            e.targetIsPlayer = !this.dead;
+          }
+          break;
+        }
+        case 'stagger': {
+          if (now >= e.stateUntilMs) {
+            e.state = e.targetIsPlayer && !this.dead ? 'chase' : 'idle';
+            e.stateSinceMs = now;
+            e.stateUntilMs = now + 400;
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    // buang musuh mati dari daftar setelah satu langkah agar HUD tidak menghitungnya
+    if (this.enemies.some((e) => !e.alive)) {
+      this.enemies = this.enemies.filter((e) => e.alive);
+    }
+  }
+
+  private startEnemyAttack(e: EnemyEntity, dxp: number, dyp: number, distP: number, now: number): void {
+    const defId = e.def.attacks[e.attackIndex % e.def.attacks.length]!;
+    e.attackIndex += 1;
+    const def: AttackDef = this.game.content.attack(defId);
+    const nx = dxp / (distP || 1);
+    const ny = dyp / (distP || 1);
+    const hitbox = computeHitbox(e.x, e.y, nx, ny, def.hitbox.w, def.hitbox.h, def.hitbox.reach);
+    const inst: AttackInstance = {
+      id: this.nextAttackId++,
+      ownerId: e.id,
+      ownerTeam: 'demon',
+      defId,
+      phase: 'windup',
+      startedAtMs: now,
+      hitAtMs: now + def.windupMs,
+      activeUntilMs: now + def.windupMs + def.activeMs,
+      recoveryUntilMs: now + def.windupMs + def.activeMs + def.recoveryMs,
+      hitbox,
+      alreadyHit: new Set<EntityId>(),
+      power: def.power,
+      knockbackPx: def.knockbackPx,
+      dirX: nx,
+      dirY: ny,
+    };
+    this.transient.attacks.push(inst);
+    e.currentAttackId = inst.id;
+    e.attackDefId = defId;
+    e.facing = facingFromDir(nx, ny);
+    e.state = 'windup';
+    e.stateSinceMs = now;
+    e.stateUntilMs = inst.hitAtMs;
+    e.attackActiveUntilMs = inst.activeUntilMs;
+    e.attackRecoverUntilMs = inst.recoveryUntilMs;
+    e.attackCooldownUntilMs = inst.recoveryUntilMs + 250;
+  }
+
+  // ================= Pickups & triggers =================
+
+  private updatePickups(now: number): void {
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i]!;
+      if (now - p.spawnMs < 260) continue;
+      const bob = Math.sin((now - p.spawnMs) * 0.006) * 1.5;
+      p.sprite.position.set(Math.round(p.x), Math.round(p.y + bob));
+      if (dist(this.player.x, this.player.y - 4, p.x, p.y) > 15) continue;
+      if (now < this.pickupBlockedUntilMs) continue;
+      const added = this.bag.add(p.itemId, p.qty);
+      if (added > 0) {
+        p.qty -= added;
+        const item = this.game.content.item(p.itemId);
+        this.game.bus.emit('item:picked', { itemId: p.itemId, qty: added });
+        this.completeIfDone(this.questLog.handleItem(p.itemId, added));
+        this.game.audio.playSfx('sfx_pickup');
+        this.showToast(`+${added} ${item.name}`, 1400);
+        if (p.qty <= 0) {
+          if (p.sprite.parent) p.sprite.parent.removeChild(p.sprite);
+          p.sprite.destroy();
+          this.pickups.splice(i, 1);
+        }
+      } else {
+        this.pickupBlockedUntilMs = now + 1600;
+        this.game.bus.emit('item:pickupFailed', { itemId: p.itemId });
+        this.showToast('Tas penuh! Buang item dulu (I).', 1800);
+        this.game.audio.playSfx('sfx_error');
+      }
+    }
+  }
+
+  private updateTriggers(now: number): void {
+    if (!this.portalTrigger || this.dialogOpen || this.fadeState !== 'none') return;
+    if (now < this.portalCooldownUntilMs) return;
+    const t = this.portalTrigger;
+    if (Math.abs(this.player.x - t.x) < 18 && Math.abs(this.player.y - 8 - t.y) < 20) {
+      this.portalCooldownUntilMs = now + 5000;
+      if (this.flags.isSet('quest_first_hunt_done')) {
+        this.openDialog('dlg_portal_forest', () => this.requestTransition('demon_1', 'from_forest'));
+      } else {
+        this.openDialog('dlg_portal_locked');
+      }
+    }
+  }
+
+  private updateInteraction(now: number): void {
+    let best: Interactable | null = null;
+    let bestDist = Infinity;
+    for (const it of this.interactables) {
+      if (it.removed) continue;
+      const d = dist(this.player.x, this.player.y - 8, it.x, it.y - 8);
+      if (d <= it.radius && d < bestDist) {
+        best = it;
+        bestDist = d;
+      }
+    }
+    this.promptTarget = best;
+    if (best) {
+      const locked = best.kind === 'locked_gate';
+      this.prompt = promptFor(best.kind, locked);
+    } else {
+      this.prompt = null;
+    }
+    if (best && this.fadeState === 'none' && this.game.input.wasPressed('interact')) {
+      best.onInteract();
+    }
+    void now;
+  }
+
+  // ================= Interaction handlers =================
+
+  useBagItem(index: number): string {
+    const slot = this.bag.slots[index];
+    if (!slot) return 'Slot kosong.';
+    let item: import('@/content/schema').ItemDef;
+    try {
+      item = this.game.content.item(slot.itemId);
+    } catch {
+      return 'Item tidak dikenal.';
+    }
+    if (!item.use || item.use.length === 0) return `${item.name} tidak bisa dipakai.`;
+    const effects = item.use;
+    let removed = false;
+    // hanya konsumsi item bila efek bisa diterapkan
+    for (const eff of effects) {
+      if (eff.type === 'heal') {
+        if (this.player.hp >= this.player.maxHp()) return 'HP sudah penuh.';
+      }
+    }
+    const msgs: string[] = [];
+    for (const eff of effects) {
+      if (eff.type === 'heal') {
+        const healed = this.player.heal(eff.amount);
+        msgs.push(`HP +${healed}`);
+        this.addDamageText(`+${healed}`, this.player.x, this.player.y - 26, COLORS.ok);
+      } else if (eff.type === 'status') {
+        const def = this.game.content.status(eff.id);
+        this.statusStore.apply(eff.id, def.durationMs);
+        if (eff.id === 'poison') msgs.push('Keracunan!');
+      }
+    }
+    if (!removed) {
+      this.bag.remove(index, 1);
+      removed = true;
+    }
+    this.game.bus.emit('item:used', { itemId: slot.itemId });
+    this.game.audio.playSfx('sfx_eat');
+    const result = `${item.name}: ${msgs.join(', ')}`;
+    this.showToast(result, 1800);
+    return result;
+  }
+
+  discardBagItem(index: number): string {
+    const slot = this.bag.slots[index];
+    if (!slot) return 'Slot kosong.';
+    const item = this.game.content.item(slot.itemId);
+    this.bag.remove(index, 1);
+    this.game.audio.playSfx('sfx_ui');
+    this.showToast(`Dibuang: ${item.name}`, 1400);
+    return `Dibuang: ${item.name} (sisa ${this.bag.count(slot.itemId)}).`;
+  }
+
+  private useCampfire(obj: TiledObjectDef, container: Container | null): void {
+    const areaDef = this.game.content.area(this.areaId);
+    if (!areaDef.safe) {
+      this.showToast('Api unggun hanya bisa dinyalakan di tempat aman.', 2000);
+      this.game.audio.playSfx('sfx_error');
+      return;
+    }
+    const lit = this.worldProgress.litCampfires.includes(this.areaId);
+    if (!lit) {
+      this.worldProgress.litCampfires.push(this.areaId);
+      this.flags.set(`campfire_lit:${this.areaId}`, true);
+      this.swapCampfireLit(container);
+      this.game.bus.emit('campfire:lit', { areaId: this.areaId });
+      this.game.audio.playSfx('sfx_cook');
+      const prevParry = this.transient.actionLockUntilMs;
+      void prevParry;
+      // beri jeda singkat agar pemain melihat api menyala sebelum panel terbuka
+      this.pendingCampfirePanelAtMs = this.simMs + 350;
+      this.completeIfDone(this.questLog.handleCampfire());
+      this.showToast('Api unggun menyala.', 1600);
+    } else {
+      this.openOverlay(PausePanel.open(this, 'campfire'));
+    }
+    void obj;
+  }
+
+  private pendingCampfirePanelAtMs = -1;
+
+  cookAtCampfire(): string {
+    const content = this.game.content;
+    const recipe = content.recipes.find((r) => r.station === 'campfire');
+    if (!recipe) return 'Tidak ada resep.';
+    if (!this.bag.has(recipe.input.itemId, recipe.input.qty)) {
+      this.game.audio.playSfx('sfx_error');
+      return 'Tidak ada daging aneh untuk dimasak.';
+    }
+    const item = content.item(recipe.input.itemId);
+    const outItem = content.item(recipe.output.itemId);
+    // ruang pasti cukup: kurangi input dulu, lalu tambahkan output
+    this.bag.removeItem(recipe.input.itemId, recipe.input.qty);
+    const added = this.bag.add(recipe.output.itemId, recipe.output.qty);
+    if (added < recipe.output.qty) {
+      // kembalikan input bila output tidak muat
+      this.bag.removeItem(recipe.output.itemId, added);
+      this.bag.add(recipe.input.itemId, recipe.input.qty);
+      this.game.audio.playSfx('sfx_error');
+      return 'Tas penuh!';
+    }
+    this.game.bus.emit('food:cooked', { itemId: recipe.output.itemId });
+    this.game.audio.playSfx('sfx_cook');
+    this.showToast(`${item.name} dibakar menjadi ${outItem.name}.`, 1800);
+    return `${outItem.name} siap (${this.bag.count(recipe.output.itemId)}).`;
+  }
+
+  restAtCampfire(): string {
+    if (!this.game.content.area(this.areaId).safe) return 'Tidak bisa beristirahat di sini.';
+    this.player.refill();
+    this.autosave.trigger('rest');
+    this.game.audio.playSfx('sfx_confirm');
+    this.showToast('Beristirahat... HP dan stamina pulih.', 2000);
+    return 'HP dan stamina pulih penuh. Progres disimpan.';
+  }
+
+  private collectNote(noteId: string, it: Interactable): void {
+    const note = this.game.content.note(noteId);
+    if (!this.journal.collect(noteId)) return;
+    it.removed = true;
+    if (it.container) {
+      if (it.container.parent) it.container.parent.removeChild(it.container);
+      it.container.destroy({ children: true });
+      it.container = null;
+    }
+    this.game.bus.emit('note:collected', { noteId });
+    this.game.audio.playSfx('sfx_pickup');
+    this.completeIfDone(this.questLog.handleNote(noteId));
+    this.journalInitialNote = noteId;
+    this.showToast(`Catatan dikumpulkan: ${note.title}`, 2000);
+    this.openOverlay(PausePanel.open(this, 'journal'));
+  }
+
+  private openChest(obj: TiledObjectDef, container: Container | null): void {
+    const p = obj.props;
+    const chestId = String(p.id ?? obj.name);
+    if (this.worldProgress.openedChests.includes(chestId)) return;
+    const lootKind = String(p.lootKind ?? 'item');
+    const lootId = String(p.lootId ?? '');
+    const lootQtyNum = Number(p.lootQty ?? 1);
+    const lootQty = Number.isFinite(lootQtyNum) && lootQtyNum > 0 ? Math.floor(lootQtyNum) : 1;
+    if (lootKind === 'item') {
+      let item: import('@/content/schema').ItemDef;
+      try {
+        item = this.game.content.item(lootId);
+      } catch {
+        return;
+      }
+      if (this.bag.spaceFor(lootId) < lootQty) {
+        this.showToast('Tas penuh! Peti belum bisa dibuka.', 2200);
+        this.game.audio.playSfx('sfx_error');
+        return;
+      }
+      this.bag.add(lootId, lootQty);
+      this.completeIfDone(this.questLog.handleItem(lootId, lootQty));
+      this.game.bus.emit('item:picked', { itemId: lootId, qty: lootQty });
+      this.showToast(`Mendapat ${item.name} x${lootQty}`, 2200);
+    } else if (lootKind === 'equipment') {
+      let eqDef: EquipmentDef;
+      try {
+        eqDef = this.game.content.equipment(lootId);
+      } catch {
+        return;
+      }
+      equipItem(this.equipment, eqDef.slot, lootId);
+      this.game.bus.emit('equipment:equipped', { equipmentId: lootId, slot: eqDef.slot });
+      const bonus = eqDef.slot === 'weapon' ? `ATK +${eqDef.atk ?? 0}` : `DEF +${eqDef.def ?? 0}`;
+      this.showToast(`Mendapat ${eqDef.name}! (${bonus}, otomatis dipakai)`, 2400);
+    } else {
+      return;
+    }
+    this.worldProgress.openedChests.push(chestId);
+    this.swapObjectFrame(container, 'chest_open');
+    this.game.audio.playSfx('sfx_pickup');
+  }
+
+  private useGate(it: Interactable, requires: string): void {
+    const id = it.id;
+    if (this.flags.isSet(`${id}_open`)) {
+      this.unlockGate(it, requires);
+      return;
+    }
+    if (this.bag.has(requires)) {
+      this.openDialog('dlg_gate_open', () => {
+        if (this.flags.isSet('gate_boss_open') || this.flags.isSet(`${id}_open`)) this.unlockGate(it, requires);
+      });
+    } else {
+      this.openDialog('dlg_gate_locked');
+    }
+  }
+
+  private unlockGate(it: Interactable, requires: string, consume = true): void {
+    if (this.gatesUnlocked.has(it.id)) return;
+    this.gatesUnlocked.add(it.id);
+    this.flags.set(`${it.id}_open`, true);
+    const p = it.object.props;
+    const tilesRaw = String(p.tiles ?? '');
+    const tiles = new Set<string>();
+    for (const part of tilesRaw.split(';')) {
+      const [txs, tys] = part.split(',');
+      tiles.add(`${txs},${tys}`);
+    }
+    this.gateSolidTiles = this.gateSolidTiles.filter((g) => !tiles.has(`${g.tx},${g.ty}`));
+    if (it.container) {
+      if (it.container.parent) it.container.parent.removeChild(it.container);
+      it.container.destroy({ children: true });
+      it.container = null;
+    }
+    it.removed = true;
+    if (consume) this.bag.removeItem(requires, 1);
+    this.game.audio.playSfx('sfx_door');
+    this.showToast('Gerbang ruang bawah terbuka.', 2000);
+  }
+
+  private showSign(text: string): void {
+    const def: DialogDef = {
+      id: 'dlg_sign',
+      start: 'n0',
+      nodes: [{ id: 'n0', speaker: 'Papan', lines: [text || 'Tulisan sudah pudar.'] }],
+    };
+    this.openDialogDef(def);
+  }
+
+  // ================= Dialog / quest =================
+
+  private openDialog(dialogId: string, onEnd?: () => void): void {
+    if (this.dialogOpen) return;
+    if (!this.game.content.hasDialog(dialogId)) return;
+    this.openDialogDef(this.game.content.dialog(dialogId), onEnd);
+  }
+
+  private openDialogDef(def: DialogDef, onEnd?: () => void): void {
+    if (this.dialogOpen || this.fadeState === 'out' || this.fadeState === 'loading') return;
+    this.dialogOpen = true;
+    this.prompt = null;
+    this.updateHud();
+    // dialog yang terbuka saat fade-in: tampilkan dunia langsung di belakang dialog
+    if (this.fadeState === 'in') {
+      this.fadeAlpha = 0;
+      this.fadeState = 'none';
+    }
+    const scene = new DialogScene(this.game);
+    const params = {
+      dialog: def,
+      onEffect: (eff: DialogEffect) => this.applyDialogEffect(eff),
+      onEnd: () => {
+        this.dialogOpen = false;
+        this.completeIfDone(this.questLog.handleTalk(def.id));
+        onEnd?.();
+      },
+    };
+    void this.game.scenes.push(scene, params).catch((err) => {
+      this.dialogOpen = false;
+      console.error('Dialog gagal dibuka', err);
+      this.showToast('Dialog gagal dibuka.', 2000);
+    });
+  }
+
+  private applyDialogEffect(eff: DialogEffect): void {
+    if (eff.type === 'setFlag') {
+      this.flags.set(eff.flag, true);
+      if (eff.flag === 'cave_found') this.refreshNotes();
+      if (eff.flag === 'gate_boss_open') {
+        const gate = this.interactables.find((i) => i.kind === 'locked_gate' && !i.removed);
+        if (gate) this.unlockGate(gate, String(gate.object.props.requires ?? 'item_dungeon_key'));
+      }
+    } else if (eff.type === 'startQuest') {
+      this.startQuest(eff.questId);
+    } else if (eff.type === 'giveItem') {
+      this.bag.add(eff.itemId, eff.qty);
+    }
+  }
+
+  private startQuest(questId: string): void {
+    if (!this.questLog.start(questId)) return;
+    this.flags.set(`${questId}_active`, true);
+    const def = this.game.content.quest(questId);
+    this.showToast(`Quest baru: ${def.title}`, 2400);
+    this.game.audio.playSfx('sfx_confirm');
+  }
+
+  private completeIfDone(completed: string[]): void {
+    for (const questId of completed) this.completeQuest(questId);
+  }
+
+  private completeQuest(questId: string): void {
+    let def: import('@/content/schema').QuestDef;
+    try {
+      def = this.game.content.quest(questId);
+    } catch {
+      return;
+    }
+    this.flags.set(`${questId}_active`, false);
+    this.flags.set(`${questId}_done`, true);
+    if (questId === 'quest_first_hunt') this.flags.set('quest_first_hunt_done', true);
+    if (def.rewards.xp) this.grantXp(def.rewards.xp);
+    for (const r of def.rewards.items ?? []) {
+      const added = this.bag.add(r.itemId, r.qty);
+      if (added < r.qty) {
+        for (let i = 0; i < r.qty - added; i++) {
+          this.spawnPickup(r.itemId, 1, this.player.x + (this.rng.next() * 14 - 7), this.player.y + 8);
+        }
+        this.showToast('Tas penuh! Hadiah quest jatuh di dekatmu.', 2200);
+      }
+    }
+    this.game.bus.emit('quest:completed', { questId });
+    this.showToast(`Quest selesai: ${def.title}`, 2600);
+    this.game.audio.playSfx('sfx_confirm');
+  }
+
+  // ================= Pause / overlay =================
+
+  private openOverlay(panel: import('./UiScene').UiPanel, modal = false): void {
+    if (this.overlayOpen) return;
+    this.overlayOpen = true;
+    this.prompt = null;
+    this.updateHud();
+    const scene = new UiScene(this.game);
+    void this.game.scenes
+      .push(scene, {
+        panel,
+        modal,
+        onCloseRequest: modal ? undefined : () => this.closeOverlay(),
+      })
+      .catch((err) => {
+        this.overlayOpen = false;
+        console.error('Overlay gagal dibuka', err);
+      });
+  }
+
+  closeOverlay(): void {
+    const top = this.game.scenes.top();
+    if (top instanceof UiScene) this.game.scenes.pop();
+    this.overlayOpen = false;
+  }
+
+  private requestTransition(areaId: string, spawnId: string, sfx?: string): void {
+    if (this.fadeState !== 'none') return;
+    if (!this.game.content.hasArea(areaId)) return;
+    if (sfx) this.game.audio.playSfx(sfx);
+    this.pendingTransition = { areaId, spawnId };
+    this.fadeState = 'out';
+    this.fadeAlpha = 0;
+    this.inputBuffer.clear();
+  }
+
+  private async finishTransition(t: { areaId: string; spawnId: string }): Promise<void> {
+    try {
+      await this.loadArea(t.areaId, t.spawnId, null);
+      this.autosave.trigger('area');
+      this.fadeState = 'in';
+      this.fadeAlpha = 1;
+      this.postAreaEnter(false, false);
+    } catch (e) {
+      const msg = e instanceof AssetLoadError ? e.message : 'Gagal memuat area.';
+      this.showToast(msg, 3600);
+      this.fadeState = 'in';
+      this.fadeAlpha = 1;
+    }
+  }
+
+  // ================= Presentation sync =================
+
+  private setPlayerAnim(anim: string): void {
+    const sprite = this.playerSprite;
+    if (!sprite) return;
+    if (this.playerAnim === anim) return;
+    let textures: import('pixi.js').Texture[];
+    try {
+      textures = this.game.assets.animationTextures('player', anim);
+    } catch {
+      return;
+    }
+    this.playerAnim = anim;
+    sprite.textures = textures;
+    const loop = anim.startsWith('idle') || anim.startsWith('walk');
+    sprite.loop = loop;
+    if (anim.startsWith('walk')) sprite.animationSpeed = 0.14;
+    else if (anim.startsWith('attack')) sprite.animationSpeed = 0.16;
+    else if (anim.startsWith('parry')) sprite.animationSpeed = 0.08;
+    else if (anim.startsWith('dash')) sprite.animationSpeed = 0.12;
+    else sprite.animationSpeed = 0.045;
+    sprite.gotoAndPlay(0);
+  }
+
+  private syncSprites(): void {
+    const now = this.simMs;
+    const p = this.player;
+    if (this.playerContainer) {
+      this.playerContainer.position.set(Math.round(p.x), Math.round(p.y));
+      this.playerContainer.zIndex = Math.round(p.y);
+    }
+    if (this.playerSprite) {
+      const sprite = this.playerSprite;
+      let anim: string;
+      if (this.dead) anim = `idle_${p.facing}`;
+      else if (this.playerAction === 'attack' && now < this.playerActionUntilMs) anim = `attack_${this.attackFacing}`;
+      else if (this.playerAction === 'parry' && now < this.playerActionUntilMs) anim = `parry_${this.attackFacing}`;
+      else if (this.playerAction === 'dash' && now < this.playerActionUntilMs) anim = `dash_${this.dashFacing}`;
+      else if (now < this.hurtAnimUntilMs) anim = `idle_${p.facing}`;
+      else anim = this.playerMoving ? `walk_${p.facing}` : `idle_${p.facing}`;
+      this.setPlayerAnim(anim);
+      sprite.tint = now < this.transient.hurtUntilMs ? 0xff8a8a : now < this.transient.iframesUntilMs ? 0xa8d8ff : 0xffffff;
+      sprite.alpha = this.dead ? 0.7 : 1;
+    }
+
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.container.position.set(Math.round(e.x), Math.round(e.y));
+      e.container.zIndex = Math.round(e.y);
+      const movingState = e.state === 'chase' || e.state === 'patrol';
+      let animName: string;
+      if (movingState) animName = `${e.def.sprite}_move`;
+      else {
+        try {
+          this.game.assets.animationTextures('actors', `${e.def.sprite}_idle`);
+          animName = `${e.def.sprite}_idle`;
+        } catch {
+          animName = `${e.def.sprite}_move`;
+        }
+      }
+      if (e.currentAnim !== animName) {
+        try {
+          const texs = this.game.assets.animationTextures('actors', animName);
+          e.sprite.textures = texs;
+          e.sprite.animationSpeed = movingState ? 0.14 : 0.06;
+          e.sprite.gotoAndPlay(0);
+          e.currentAnim = animName;
+        } catch {
+          // biarkan animasi sebelumnya
+        }
+      }
+      e.sprite.tint = now < e.hitFlashUntilMs ? 0xffffff : e.statuses.has('slow') ? 0x88aaff : 0xffffff;
+      if (now < e.hitFlashUntilMs) e.sprite.tint = 0xffb0b0;
+    }
+  }
+
+  private addShake(durationMs: number, amplitude: number): void {
+    if (amplitude >= this.shakeAmp || this.simMs > this.shakeStartMs + this.shakeDurationMs) {
+      this.shakeStartMs = this.simMs;
+      this.shakeDurationMs = durationMs;
+      this.shakeAmp = amplitude;
+    }
+  }
+
+  private addDamageText(text: string, x: number, y: number, color: number): void {
+    let d = this.damageTexts.find((t) => !t.active);
+    if (!d) {
+      if (this.damageTexts.length >= 28) return;
+      const t = makeText('', 'micro', COLORS.fg);
+      t.anchor.set(0.5, 0.5);
+      t.visible = false;
+      this.fxLayer.addChild(t);
+      d = { text: t, x: 0, y: 0, startMs: 0, durationMs: 700, active: false };
+      this.damageTexts.push(d);
+    }
+    d.text.text = text;
+    d.text.style.fill = color;
+    d.x = x;
+    d.y = y;
+    d.startMs = this.simMs;
+    d.durationMs = 700;
+    d.active = true;
+    d.text.visible = true;
+    d.text.position.set(Math.round(x), Math.round(y));
+    d.text.alpha = 1;
+  }
+
+  private updateFx(now: number): void {
+    // angka damage
+    for (const d of this.damageTexts) {
+      if (!d.active) continue;
+      const t = (now - d.startMs) / d.durationMs;
+      if (t >= 1) {
+        d.active = false;
+        d.text.visible = false;
+        continue;
+      }
+      d.text.position.set(Math.round(d.x), Math.round(d.y - t * 14));
+      d.text.alpha = t > 0.6 ? Math.max(0, 1 - (t - 0.6) / 0.4) : 1;
+    }
+    // telegraph serangan musuh (outline gelap + putih agar terbaca)
+    const g = this.telegraphG;
+    g.clear();
+    for (const a of this.transient.attacks) {
+      if (a.phase !== 'windup' || a.ownerTeam === 'player') continue;
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.025);
+      const alpha = 0.16 + 0.22 * pulse;
+      const hb = a.hitbox;
+      g.rect(hb.x - 1, hb.y - 1, hb.w + 2, hb.h + 2).fill({ color: 0x0b0f0d, alpha: 0.5 });
+      g.rect(hb.x, hb.y, hb.w, hb.h).fill({ color: 0xff5a3a, alpha });
+      g.rect(hb.x, hb.y, hb.w, hb.h).stroke({ width: 1, color: 0xffffff, alpha: 0.85 });
+      // garis arah dari pemilik ke kotak serangan
+      const ox = this.enemies.find((e) => e.id === a.ownerId)?.x ?? hb.x - a.dirX * 20;
+      const oy = (this.enemies.find((e) => e.id === a.ownerId)?.y ?? hb.y) - 8;
+      g.moveTo(ox, oy).lineTo(hb.x + hb.w / 2, hb.y + hb.h / 2).stroke({ width: 1, color: 0xffb0a0, alpha: 0.55 });
+    }
+  }
+
+  private updateLighting(): void {
+    const g = this.lighting;
+    g.clear();
+    const ov = this.game.clock.overlay();
+    if (ov.alpha > 0) {
+      g.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: ov.color, alpha: ov.alpha });
+      const nightStrength = Math.min(1, ov.alpha / 0.4);
+      const sx = this.player.x - this.camera.pixelX;
+      const sy = this.player.y - 10 - this.camera.pixelY;
+      g.circle(sx, sy, 46).fill({ color: 0xffd890, alpha: 0.07 * nightStrength });
+      for (const it of this.interactables) {
+        if (it.kind === 'campfire' && this.worldProgress.litCampfires.includes(this.areaId)) {
+          const fx = it.x - this.camera.pixelX;
+          const fy = it.y - 10 - this.camera.pixelY;
+          g.circle(fx, fy, 56).fill({ color: 0xffb060, alpha: 0.1 * nightStrength });
         }
       }
     }
   }
+
+  private updateHud(): void {
+    const now = this.simMs;
+    const content = this.game.content;
+    const itemInfo = (id: string) => {
+      try {
+        const it = content.item(id);
+        return { name: it.name, icon: it.icon, stackMax: it.stackMax };
+      } catch {
+        return undefined;
+      }
+    };
+    const bossEntity = this.enemies.find((e) => e.alive && e.isBoss);
+    const boss =
+      bossEntity && (isEngaged({ targetIsPlayer: bossEntity.targetIsPlayer, state: bossEntity.state }) || bossEntity.hp < bossEntity.maxHp)
+        ? bossEntity
+        : null;
+    const model = buildHudModel({
+      hp: this.player.hp,
+      maxHp: this.player.maxHp(),
+      stamina: this.player.stamina,
+      maxStamina: this.player.maxStamina(),
+      clock: { day: this.game.clock.day, minute: this.game.clock.dayMinutes },
+      perfectDodgeCooldownRemainingMs: Math.max(0, this.transient.perfectDodgeReadyAtMs - now),
+      perfectDodgeJustUsedMs: this.transient.lastPerfectDodgeAtMs > 0 ? now - this.transient.lastPerfectDodgeAtMs : 99999,
+      bag: this.bag.slots,
+      itemInfo,
+      boss: boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null,
+      prompt: this.prompt,
+      toast: now < this.toastUntilMs ? this.toastText : null,
+    });
+    this.hud.setPromptKey(keyLabel(this.game.input.bindings.interact[0] ?? 'KeyE'));
+    this.hud.updateHud(model);
+  }
+
+  private showToast(text: string, durationMs = 1800): void {
+    this.toastText = text;
+    this.toastUntilMs = this.simMs + durationMs;
+  }
+
+  /** Titik sambung untuk pengujian/lanjutan: info area aktif. */
+  get currentAreaId(): string {
+    return this.areaId;
+  }
+
+  /** Diperiksa WorldScene.update dan dipakai untuk membuka panel api unggun setelah jeda singkat. */
+  private tickPendingPanels(now: number): void {
+    if (this.pendingCampfirePanelAtMs > 0 && now >= this.pendingCampfirePanelAtMs) {
+      this.pendingCampfirePanelAtMs = -1;
+      if (!this.overlayOpen && this.fadeState === 'none') this.openOverlay(PausePanel.open(this, 'campfire'));
+    }
+  }
+
 }

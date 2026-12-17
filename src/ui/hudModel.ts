@@ -1,147 +1,190 @@
-import type { BagSlot } from '../game/Bag';
-import type { BarModel } from './primitives';
+// Model HUD murni (tanpa PixiJS) agar bisa diuji headless.
+import type { BagSlot } from '@/game/Bag';
+import type { DayPhase } from '@/core/GameClock';
 
-export const LOW_RATIO = 0.25;
+export type VitalLabel = '' | 'KURANG' | 'KRITIS' | 'HABIS';
 
-export function clampRatio(value: number, max: number): number {
-  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return 0;
-  return Math.max(0, Math.min(1, value / max));
-}
-
-export function hpBarModel(hp: number, maxHp: number): BarModel {
-  const ratio = clampRatio(hp, maxHp);
-  const empty = !(hp > 0);
-  const low = !empty && ratio <= LOW_RATIO;
-  let extra: string | undefined;
-  if (empty) extra = 'HABIS';
-  else if (low) extra = 'KRITIS';
-  return {
-    label: `HP ${Math.max(0, Math.round(hp))}/${Math.max(0, Math.round(maxHp))}`,
-    ratio,
-    tone: 'hp',
-    extra,
-    extraTone: extra ? 'danger' : undefined,
-  };
-}
-
-export function staminaBarModel(value: number, max: number): BarModel {
-  const ratio = clampRatio(value, max);
-  const low = ratio <= LOW_RATIO;
-  return {
-    label: `STAMINA ${Math.max(0, Math.round(value))}/${Math.max(0, Math.round(max))}`,
-    ratio,
-    tone: 'stamina',
-    extra: low ? 'KURANG' : undefined,
-    extraTone: low ? 'metadata' : undefined,
-  };
-}
-
-export interface DodgeIndicatorModel {
-  glyph: string;
-  label: string;
-  tone: 'metadata' | 'accent' | 'danger';
-}
-
-/**
- * Perfect-dodge cooldown readout. `justUsed` covers the first second of the
- * cooldown so the HUD states plainly that the dodge was just spent instead of
- * relying on a colour change.
- */
-export function dodgeIndicatorModel(
-  nowMs: number,
-  perfectDodgeReadyAtMs: number,
-  cooldownMs: number,
-): DodgeIndicatorModel {
-  if (!Number.isFinite(nowMs) || !Number.isFinite(perfectDodgeReadyAtMs)) {
-    return { glyph: '»', label: 'DODGE SIAP', tone: 'metadata' };
-  }
-  const remaining = perfectDodgeReadyAtMs - nowMs;
-  if (remaining <= 0) return { glyph: '»', label: 'DODGE SIAP', tone: 'metadata' };
-  const remainingSec = remaining / 1000;
-  const justUsed = Number.isFinite(cooldownMs) && cooldownMs > 0 && cooldownMs - remaining < 1000;
-  if (justUsed) return { glyph: '✓', label: 'BARU TERPAKAI', tone: 'metadata' };
-  return {
-    glyph: `${Math.max(1, Math.ceil(remainingSec))}s`,
-    label: `DODGE ${remainingSec.toFixed(1)}s`,
-    tone: 'metadata',
-  };
-}
-
-export type DayPhase = 'Siang' | 'Sore' | 'Malam';
-
-export interface ClockModel {
-  phase: DayPhase;
-  day: number;
-  hour: number;
-  minute: number;
-  glyph: string;
-  label: string;
-  shortLabel: string;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export function dayPhase(hour: number): DayPhase {
-  if (hour >= 6 && hour < 17) return 'Siang';
-  if (hour >= 17 && hour < 20) return 'Sore';
-  return 'Malam';
-}
-
-export function clockModel(timeOfDayMs: number, dayNumber = 1): ClockModel {
-  const normalized =
-    Number.isFinite(timeOfDayMs) && timeOfDayMs >= 0 ? timeOfDayMs % DAY_MS : 0;
-  const totalMinutes = Math.floor(normalized / 60000);
-  const hour = Math.floor(totalMinutes / 60) % 24;
-  const minute = totalMinutes % 60;
-  const phase = dayPhase(hour);
-  const glyph = phase === 'Siang' ? '☀' : phase === 'Sore' ? '◐' : '☾';
-  const day = Number.isFinite(dayNumber) && dayNumber > 0 ? Math.floor(dayNumber) : 1;
-  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-  return {
-    phase,
-    day,
-    hour,
-    minute,
-    glyph,
-    label: `${phase} · Hari ${day} · ${time}`,
-    shortLabel: `${phase} · ${time}`,
-  };
-}
-
-export interface BagSlotHudModel {
-  empty: boolean;
-  qty: number;
+export interface VitalModel {
+  value: number;
   max: number;
-}
-
-export function bagSlotHudModel(slot: BagSlot, stackMax: number): BagSlotHudModel {
-  if (!slot) return { empty: true, qty: 0, max: Math.max(1, stackMax) };
-  return { empty: false, qty: slot.qty, max: Math.max(1, stackMax) };
-}
-
-export interface BossHudModel {
-  name: string;
   ratio: number;
-  low: boolean;
-  warning?: string;
+  label: VitalLabel;
 }
 
-export function bossHudModel(name: string, hp: number, maxHp: number): BossHudModel {
-  const ratio = clampRatio(hp, maxHp);
-  const low = hp > 0 && ratio <= LOW_RATIO;
+export interface HudBagSlot {
+  index: number;
+  empty: boolean;
+  itemId: string | null;
+  name: string;
+  icon: string | null;
+  qty: number;
+  stackMax: number;
+  qtyText: string;
+  full: boolean;
+}
+
+export interface HudClock {
+  phase: DayPhase;
+  glyph: string;
+  text: string;
+  /** teks pendek untuk chip: "Malam · Hari 1 · 21:00" */
+  chip: string;
+}
+
+export interface HudDodge {
+  text: string;
+  ready: boolean;
+  cooldownMs: number;
+  justUsed: boolean;
+}
+
+export interface HudBoss {
+  name: string;
+  hp: number;
+  maxHp: number;
+  ratio: number;
+  text: string;
+}
+
+export interface HudModel {
+  hp: VitalModel;
+  stamina: VitalModel;
+  clock: HudClock;
+  dodge: HudDodge;
+  bag: [HudBagSlot, HudBagSlot, HudBagSlot];
+  boss: HudBoss | null;
+  prompt: string | null;
+  toast: string | null;
+}
+
+export interface HudItemInfo {
+  name: string;
+  icon: string;
+  stackMax: number;
+}
+
+export interface HudInput {
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+  clock: { day: number; minute: number };
+  perfectDodgeCooldownRemainingMs: number;
+  perfectDodgeJustUsedMs: number;
+  bag: readonly BagSlot[];
+  itemInfo: (itemId: string) => HudItemInfo | undefined;
+  boss?: { name: string; hp: number; maxHp: number } | null;
+  prompt?: string | null;
+  toast?: string | null;
+}
+
+export function vitalModel(value: number, max: number): VitalModel {
+  const safeMax = Math.max(0, max);
+  const v = Math.max(0, Math.min(safeMax, value));
+  const ratio = safeMax > 0 ? v / safeMax : 0;
+  let label: VitalLabel = '';
+  if (safeMax <= 0 || v <= 0) label = 'HABIS';
+  else if (ratio <= 0.25) label = 'KRITIS';
+  else if (ratio <= 0.5) label = 'KURANG';
+  return { value: Math.round(v), max: Math.round(safeMax), ratio, label };
+}
+
+export function clockModel(day: number, minute: number): HudClock {
+  const m = ((Math.floor(minute) % 1440) + 1440) % 1440;
+  const hour = Math.floor(m / 60);
+  const mm = String(m % 60).padStart(2, '0');
+  const hh = String(hour).padStart(2, '0');
+  let phase: DayPhase = 'night';
+  if (m >= 360 && m < 1080) phase = 'day';
+  else if (m >= 1080 && m < 1260) phase = 'evening';
+  const label = phase === 'day' ? 'Siang' : phase === 'evening' ? 'Sore' : 'Malam';
+  const glyph = phase === 'day' ? '☀' : phase === 'evening' ? '◐' : '☾';
+  const d = Math.max(1, Math.floor(day));
+  return { phase, glyph, text: `${label} · Hari ${d} · ${hh}:${mm}`, chip: `${glyph} ${label} · Hari ${d} · ${hh}:${mm}` };
+}
+
+export function dodgeModel(cooldownRemainingMs: number, justUsedMs: number): HudDodge {
+  const remaining = Math.max(0, cooldownRemainingMs);
+  const justUsed = justUsedMs >= 0 && justUsedMs < 2000;
+  let text: string;
+  if (justUsed) text = 'BARU TERPAKAI';
+  else if (remaining > 0) text = `DODGE ${Math.ceil(remaining / 1000)}s`;
+  else text = 'DODGE SIAP';
+  return { text, ready: remaining <= 0, cooldownMs: remaining, justUsed };
+}
+
+export function bagSlotModel(
+  index: number,
+  slot: BagSlot,
+  itemInfo: (itemId: string) => HudItemInfo | undefined,
+): HudBagSlot {
+  if (!slot) {
+    return { index, empty: true, itemId: null, name: 'Kosong', icon: null, qty: 0, stackMax: 12, qtyText: '0/12', full: false };
+  }
+  const info = itemInfo(slot.itemId);
+  const stackMax = info?.stackMax ?? 12;
   return {
-    name,
-    ratio,
-    low,
-    warning: low ? '⚠ HP RENDAH' : undefined,
+    index,
+    empty: false,
+    itemId: slot.itemId,
+    name: info?.name ?? slot.itemId,
+    icon: info?.icon ?? null,
+    qty: slot.qty,
+    stackMax,
+    qtyText: `${slot.qty}/${stackMax}`,
+    full: slot.qty >= stackMax,
   };
 }
 
-export function interactionPromptLabel(
-  key: string,
-  target: string,
-  locked = false,
-  reason = 'butuh kunci',
-): string {
-  return locked ? `⊘ ${target} terkunci — ${reason}` : `${key} — ${target}`;
+export function buildHudModel(input: HudInput): HudModel {
+  const bag: [HudBagSlot, HudBagSlot, HudBagSlot] = [
+    bagSlotModel(0, input.bag[0] ?? null, input.itemInfo),
+    bagSlotModel(1, input.bag[1] ?? null, input.itemInfo),
+    bagSlotModel(2, input.bag[2] ?? null, input.itemInfo),
+  ];
+  let boss: HudBoss | null = null;
+  if (input.boss && input.boss.maxHp > 0) {
+    const hp = Math.max(0, Math.min(input.boss.maxHp, input.boss.hp));
+    boss = {
+      name: input.boss.name,
+      hp,
+      maxHp: input.boss.maxHp,
+      ratio: hp / input.boss.maxHp,
+      text: `${Math.ceil(hp)}/${input.boss.maxHp}`,
+    };
+  }
+  return {
+    hp: vitalModel(input.hp, input.maxHp),
+    stamina: vitalModel(input.stamina, input.maxStamina),
+    clock: clockModel(input.clock.day, input.clock.minute),
+    dodge: dodgeModel(input.perfectDodgeCooldownRemainingMs, input.perfectDodgeJustUsedMs),
+    bag,
+    boss,
+    prompt: input.prompt ?? null,
+    toast: input.toast ?? null,
+  };
+}
+
+export type InteractKind = 'npc' | 'door' | 'sign' | 'note' | 'chest' | 'campfire' | 'pickup' | 'locked_gate';
+
+export function promptFor(kind: InteractKind, locked = false): string {
+  if (locked) return '⊘ Pintu terkunci — butuh kunci';
+  switch (kind) {
+    case 'npc':
+      return 'Bicara';
+    case 'door':
+      return 'Pintu';
+    case 'sign':
+      return 'Periksa';
+    case 'note':
+      return 'Baca catatan';
+    case 'chest':
+      return 'Buka peti';
+    case 'campfire':
+      return 'Api Unggun';
+    case 'pickup':
+      return 'Ambil';
+    case 'locked_gate':
+      return '⊘ Pintu terkunci — butuh kunci';
+  }
 }

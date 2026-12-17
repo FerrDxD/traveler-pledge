@@ -1,19 +1,36 @@
 [
   {
-    "id": "equip_starter_sword",
-    "name": "Pedang petualang",
-    "description": "Equipment awal provisional.",
+    "id": "equip_rusty_sword",
+    "name": "Pedang Berkarat",
+    "description": "Pedang pinjaman guild. Tumpul, tapi cukup untuk slime.",
     "slot": "weapon",
-    "atk": 1,
+    "atk": 2,
     "attackId": "attack_player_slash",
-    "icon": "equip_starter_sword"
+    "icon": "icon_sword_rusty"
   },
   {
-    "id": "equip_starter_armor",
-    "name": "Pakaian petualang",
-    "description": "Equipment awal provisional.",
+    "id": "equip_iron_sword",
+    "name": "Pedang Besi",
+    "description": "Pedang besi tempa yang ditemukan di dunia iblis.",
+    "slot": "weapon",
+    "atk": 6,
+    "attackId": "attack_player_slash",
+    "icon": "icon_sword_iron"
+  },
+  {
+    "id": "equip_leather_armor",
+    "name": "Baju Kulit",
+    "description": "Pelindung kulit ringan. Menambah pertahanan.",
     "slot": "armor",
-    "def": 0,
-    "icon": "equip_starter_armor"
+    "def": 2,
+    "icon": "icon_armor_leather"
+  },
+  {
+    "id": "equip_demon_plate",
+    "name": "Zirah Iblis",
+    "description": "Zirah gelap dari dunia iblis. Kuat, tetapi dingin.",
+    "slot": "armor",
+    "def": 5,
+    "icon": "icon_armor_plate"
   }
 ]

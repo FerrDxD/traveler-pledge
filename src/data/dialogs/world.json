@@ -1,0 +1,108 @@
+[
+  {
+    "id": "dlg_portal_forest",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Ada cahaya aneh di depan... seperti celah di udara.",
+          "Ak... tubuhku tertarik!"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_portal_locked",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Cahaya aneh berdenyut di udara, tetapi belum stabil.",
+          "Aku belum menyelesaikan misi pertamaku. Seharusnya aku kembali ke guild dulu."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_enter_demon",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Ugh... kepalaku pusing.",
+          "Langitnya ungu. Udara ini... pedas di tenggorokan.",
+          "Ini bukan hutan. Di mana aku?"
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Regara",
+        "lines": [
+          "Celah tadi sudah hilang. Aku harus bertahan hidup.",
+          "Mungkin ada tempat aman di sekitar sini."
+        ],
+        "effects": [
+          { "type": "setFlag", "flag": "demon_world_entered" },
+          { "type": "startQuest", "questId": "quest_find_safe_place" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_cave_first",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Gua ini... terasa tenang. Tidak seperti di luar.",
+          "Sepertinya iblis-iblis itu menjauh dari tempat ini.",
+          "Ada catatan di dekat sini. Mungkin aku bisa beristirahat di sini."
+        ],
+        "effects": [{ "type": "setFlag", "flag": "cave_found" }]
+      }
+    ]
+  },
+  {
+    "id": "dlg_gate_locked",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": ["Gerbang ini terkunci rapat.", "Sepertinya butuh kunci dari ruangan lain."]
+      }
+    ]
+  },
+  {
+    "id": "dlg_gate_open",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": ["Kunci berkarat itu pas dengan lubangnya.", "Gerbang ruang bawah terbuka."],
+        "effects": [{ "type": "setFlag", "flag": "gate_boss_open" }]
+      }
+    ]
+  },
+  {
+    "id": "dlg_note_unreadable",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": ["Tidak ada yang bisa dibaca di sini."]
+      }
+    ]
+  }
+]

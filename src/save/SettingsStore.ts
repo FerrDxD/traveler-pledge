@@ -1,207 +1,133 @@
-import { DEFAULT_BINDINGS, INPUT_ACTIONS, type InputAction } from '../input/bindings';
+// Pengaturan pemain: volume, remap tombol, kurangi guncangan layar. Kunci "atp:settings" terpisah dari save.
+import { INPUT_ACTIONS, defaultBindings, type Bindings, type InputAction } from '@/input/bindings';
+import { clamp } from '@/utils/math';
+import type { KeyValueStore } from './KeyValueStore';
 
-/**
- * Player preferences live under their own storage key, separate from save
- * slots (`atp:save:<slot>`), per ARCHITECT §14.2. Losing a save must never
- * reset controls or volume, and clearing settings must never touch progress.
- */
-export const SETTINGS_STORAGE_KEY = 'atp:settings';
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_KEY = 'atp:settings';
 
-export type Bindings = Record<InputAction, string[]>;
-
-export interface GameSettings {
-  version: number;
+export interface Settings {
+  version: 1;
   musicVolume: number;
   sfxVolume: number;
   reduceScreenShake: boolean;
   bindings: Bindings;
 }
 
-export interface SettingsStorage {
-  read(key: string): string | null;
-  write(key: string, value: string): void;
-}
+export type SetBindingResult =
+  | { ok: true; settings: Settings }
+  | { ok: false; reason: 'conflict' | 'invalid'; conflictAction?: InputAction; settings: Settings };
 
-export function cloneBindings(
-  source: Readonly<Record<InputAction, readonly string[]>>,
-): Bindings {
-  return Object.fromEntries(
-    INPUT_ACTIONS.map((action) => [action, [...source[action]]]),
-  ) as Bindings;
-}
-
-export function defaultSettings(): GameSettings {
+export function defaultSettings(): Settings {
   return {
-    version: SETTINGS_VERSION,
+    version: 1,
     musicVolume: 70,
     sfxVolume: 80,
     reduceScreenShake: false,
-    bindings: cloneBindings(DEFAULT_BINDINGS),
+    bindings: defaultBindings(),
   };
 }
 
-function clampVolume(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(0, Math.min(100, Math.round(value)));
-}
+/** Sanitasi: clamp volume, normalisasi kode tombol; binding bentrok/tidak lengkap -> default semua. */
+export function sanitizeSettings(raw: unknown): Settings {
+  const def = defaultSettings();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const r = raw as Record<string, unknown>;
+  const musicVolume = typeof r.musicVolume === 'number' && Number.isFinite(r.musicVolume) ? clamp(Math.round(r.musicVolume), 0, 100) : def.musicVolume;
+  const sfxVolume = typeof r.sfxVolume === 'number' && Number.isFinite(r.sfxVolume) ? clamp(Math.round(r.sfxVolume), 0, 100) : def.sfxVolume;
+  const reduceScreenShake = typeof r.reduceScreenShake === 'boolean' ? r.reduceScreenShake : def.reduceScreenShake;
 
-function normalizeCodes(codes: unknown, fallback: readonly string[]): string[] {
-  if (!Array.isArray(codes)) return [...fallback];
-  const normalized: string[] = [];
-  for (const code of codes) {
-    if (typeof code !== 'string' || code.length === 0) continue;
-    if (!normalized.includes(code)) normalized.push(code);
-  }
-  return normalized.length > 0 ? normalized : [...fallback];
-}
-
-/**
- * Returns the action (other than `action`) that already owns `code`.
- * Used by the settings UI to explain a conflict before it is applied.
- */
-export function findBindingConflict(
-  bindings: Readonly<Record<InputAction, readonly string[]>>,
-  action: InputAction,
-  code: string,
-): InputAction | undefined {
-  if (!code) return undefined;
-  return INPUT_ACTIONS.find(
-    (candidate) => candidate !== action && bindings[candidate].includes(code),
-  );
-}
-
-function hasConflicts(bindings: Bindings): boolean {
-  const seen = new Set<string>();
-  for (const action of INPUT_ACTIONS) {
-    for (const code of bindings[action]) {
-      if (seen.has(code)) return true;
-      seen.add(code);
-    }
-  }
-  return false;
-}
-
-/**
- * Accepts unknown JSON from storage and always returns a complete, safe
- * settings object. Conflicting remaps fall back to all defaults instead of
- * leaving one action unusable.
- */
-export function sanitizeSettings(raw: unknown): GameSettings {
-  const fallback = defaultSettings();
-  if (!raw || typeof raw !== 'object') return fallback;
-  const record = raw as Record<string, unknown>;
-
-  const bindings = cloneBindings(DEFAULT_BINDINGS);
-  if (record.bindings && typeof record.bindings === 'object') {
-    const rawBindings = record.bindings as Record<string, unknown>;
+  let bindings: Bindings = defaultBindings();
+  const rb = r.bindings;
+  if (rb && typeof rb === 'object' && !Array.isArray(rb)) {
+    const candidate = {} as Bindings;
+    let valid = true;
+    const used = new Map<string, InputAction>();
     for (const action of INPUT_ACTIONS) {
-      bindings[action] = normalizeCodes(rawBindings[action], DEFAULT_BINDINGS[action]);
+      const rawKeys = (rb as Record<string, unknown>)[action];
+      if (!Array.isArray(rawKeys)) {
+        valid = false;
+        break;
+      }
+      const keys: string[] = [];
+      for (const k of rawKeys) {
+        if (typeof k !== 'string') {
+          valid = false;
+          break;
+        }
+        const code = k.trim();
+        if (!code || code.length > 40) continue;
+        if (keys.includes(code)) continue;
+        const owner = used.get(code);
+        if (owner && owner !== action) {
+          valid = false;
+          break;
+        }
+        used.set(code, action);
+        keys.push(code);
+      }
+      if (!valid || keys.length === 0) {
+        valid = false;
+        break;
+      }
+      candidate[action] = keys;
+    }
+    if (valid) bindings = candidate;
+  } else if (rb !== undefined) {
+    bindings = defaultBindings();
+  }
+  return { version: 1, musicVolume, sfxVolume, reduceScreenShake, bindings };
+}
+
+/** Pasang satu tombol ke aksi. Bentrok dengan aksi lain ditolak (tidak ditimpa diam-diam). */
+export function withBinding(settings: Settings, action: InputAction, code: string): SetBindingResult {
+  const clean = code.trim();
+  if (!clean || clean.length > 40) return { ok: false, reason: 'invalid', settings };
+  for (const other of INPUT_ACTIONS) {
+    if (other !== action && settings.bindings[other].includes(clean)) {
+      return { ok: false, reason: 'conflict', conflictAction: other, settings };
     }
   }
-
-  return {
-    version: SETTINGS_VERSION,
-    musicVolume: clampVolume(record.musicVolume, fallback.musicVolume),
-    sfxVolume: clampVolume(record.sfxVolume, fallback.sfxVolume),
-    reduceScreenShake:
-      typeof record.reduceScreenShake === 'boolean'
-        ? record.reduceScreenShake
-        : fallback.reduceScreenShake,
-    bindings: hasConflicts(bindings) ? cloneBindings(DEFAULT_BINDINGS) : bindings,
-  };
+  const bindings: Bindings = { ...settings.bindings, [action]: [clean] };
+  return { ok: true, settings: { ...settings, bindings } };
 }
 
-export interface BindingChangeResult {
-  ok: boolean;
-  conflict?: InputAction;
-}
-
-/** Mutable, persisted settings used by the settings panel and the game loop. */
 export class SettingsStore {
-  private current: GameSettings;
-  private readonly storage: SettingsStorage | undefined;
+  private current: Settings = defaultSettings();
 
-  constructor(storage?: SettingsStorage) {
-    this.storage = storage;
-    this.current = this.load();
-  }
+  constructor(private store: KeyValueStore) {}
 
-  get(): Readonly<GameSettings> {
+  get value(): Settings {
     return this.current;
   }
 
-  setMusicVolume(volume: number): void {
-    this.current.musicVolume = clampVolume(volume, this.current.musicVolume);
-    this.persist();
-  }
-
-  setSfxVolume(volume: number): void {
-    this.current.sfxVolume = clampVolume(volume, this.current.sfxVolume);
-    this.persist();
-  }
-
-  setReduceScreenShake(reduce: boolean): void {
-    this.current.reduceScreenShake = reduce;
-    this.persist();
-  }
-
-  /** Replaces one action's bindings; refuses a code owned by another action. */
-  setBinding(action: InputAction, codes: readonly string[]): BindingChangeResult {
-    const normalized = [...new Set(codes.filter((code) => code.length > 0))];
-    if (normalized.length === 0) return { ok: false };
-    for (const code of normalized) {
-      const conflict = findBindingConflict(this.current.bindings, action, code);
-      if (conflict) return { ok: false, conflict };
+  async load(): Promise<Settings> {
+    try {
+      const raw = await this.store.get<unknown>(SETTINGS_KEY);
+      this.current = sanitizeSettings(raw);
+    } catch {
+      this.current = defaultSettings();
     }
-    this.current.bindings[action] = normalized;
-    this.persist();
-    return { ok: true };
-  }
-
-  replaceBindings(bindings: Readonly<Record<InputAction, readonly string[]>>): void {
-    this.current.bindings = cloneBindings(bindings);
-    this.persist();
-  }
-
-  reset(): GameSettings {
-    this.current = defaultSettings();
-    this.persist();
     return this.current;
   }
 
-  private load(): GameSettings {
-    if (!this.storage) return defaultSettings();
+  async save(next: Settings): Promise<Settings> {
+    const clean = sanitizeSettings(next);
+    this.current = clean;
     try {
-      const raw = this.storage.read(SETTINGS_STORAGE_KEY);
-      if (!raw) return defaultSettings();
-      return sanitizeSettings(JSON.parse(raw) as unknown);
+      await this.store.set(SETTINGS_KEY, clean);
     } catch {
-      // Corrupt or unreadable settings must not stop the game from booting.
-      return defaultSettings();
+      // penyimpanan gagal: tetap pakai nilai di memori
     }
+    return clean;
   }
 
-  private persist(): void {
-    if (!this.storage) return;
-    try {
-      this.storage.write(SETTINGS_STORAGE_KEY, JSON.stringify(this.current));
-    } catch {
-      // Private-mode storage failures are non-fatal: keep in-memory values.
-    }
+  async setBinding(action: InputAction, code: string): Promise<SetBindingResult> {
+    const res = withBinding(this.current, action, code);
+    if (res.ok) await this.save(res.settings);
+    return res;
   }
-}
 
-/** localStorage-backed storage, or undefined where storage is unavailable. */
-export function createBrowserSettingsStorage(): SettingsStorage | undefined {
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return undefined;
-    return {
-      read: (key) => storage.getItem(key),
-      write: (key, value) => storage.setItem(key, value),
-    };
-  } catch {
-    return undefined;
+  async reset(): Promise<Settings> {
+    return this.save(defaultSettings());
   }
 }

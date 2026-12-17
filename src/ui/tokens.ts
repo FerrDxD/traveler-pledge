@@ -1,58 +1,66 @@
-/**
- * UI design tokens taken from the WP-02 FigCraft build (`design-wp02/gen.py`).
- *
- * The palette below is the UI-only palette the mock uses. Biome/world palettes
- * are still provisional per `docs/DESIGN.md`; do not reuse these values as a
- * final world palette.
- *
- * Fonts: the mock names "Press Start 2P" (display) and "VT323" (body), but
- * neither font is bundled and their licences are still unverified (A-02).
- * The families are listed first so a locally installed copy is used, with a
- * monospace fallback so the game always renders. Do not claim a font licence
- * until it is checked and credited in CREDITS.md.
- */
-export const colors = {
+// Token UI (M6). Warna dan ukuran dipakai bersama oleh HUD dan panel.
+// Font keluarga masih placeholder (A-02); fallback monospace dipakai agar tidak butuh berkas font.
+export const COLORS = {
   canvas: 0x0b0f0d,
   surface: 0x101a16,
+  surfaceAlt: 0x16231d,
   fg: 0xe6f2ea,
-  metadata: 0x9cb5a6,
+  meta: 0x9cb5a6,
   onAccent: 0x101a16,
   onDanger: 0x101a16,
   accent: 0xf2c14e,
+  accentDim: 0x8a6f2f,
   danger: 0xe2654f,
-  borderMuted: 0x6b8577,
+  border: 0x6b8577,
+  borderMuted: 0x3a4a41,
+  puppet: 0x101a16,
   world: 0x1d2d24,
   worldAlt: 0x2a4234,
   worldDeep: 0x141f19,
+  stamina: 0x5fb8d6,
+  hp: 0xe2654f,
+  ok: 0x7ed47e,
 } as const;
 
-export const fonts = {
-  display: '"Press Start 2P", monospace',
-  body: '"VT323", monospace',
+export const COLORS_CSS = {
+  canvas: '#0B0F0D',
+  surface: '#101A16',
+  surfaceAlt: '#16231D',
+  fg: '#E6F2EA',
+  meta: '#9CB5A6',
+  onAccent: '#101A16',
+  onDanger: '#101A16',
+  accent: '#F2C14E',
+  danger: '#E2654F',
+  border: '#6B8577',
+  borderMuted: '#3A4A41',
 } as const;
 
-export const fontSizes = {
+export const RADIUS = 0;
+export const INTERNAL_W = 480;
+export const INTERNAL_H = 270;
+export const TILE = 16;
+
+export const TYPO = {
   display: 16,
   body: 14,
   meta: 12,
   micro: 10,
 } as const;
 
-export const spacing = 4;
-export const viewport = { width: 480, height: 270 } as const;
+export const FONT_FAMILY = '"Press Start 2P", "VT323", "Courier New", monospace';
 
-/** Shared row heights from the mock, kept in one place so panels line up. */
-export const metrics = {
-  buttonHeight: 24,
-  barHeight: 24,
-  barTrackWidth: 120,
-  barTrackHeight: 8,
+export const FONT = {
+  display: { fontFamily: FONT_FAMILY, fontSize: TYPO.display, fontWeight: 'bold' as const, letterSpacing: 1 },
+  body: { fontFamily: FONT_FAMILY, fontSize: TYPO.body, fontWeight: 'normal' as const },
+  meta: { fontFamily: FONT_FAMILY, fontSize: TYPO.meta, fontWeight: 'normal' as const },
+  micro: { fontFamily: FONT_FAMILY, fontSize: TYPO.micro, fontWeight: 'normal' as const },
+} as const;
+
+export const LAYOUT = {
+  pad: 8,
+  hpBarW: 92,
+  hpBarH: 8,
   bagSlot: 36,
-  bagSlotPanel: 40,
-  dodgeWidth: 140,
-  clockWidth: 168,
-  bossWidth: 248,
-  toastWidth: 260,
-  toastHeight: 36,
-  promptHeight: 24,
+  hudMargin: 8,
 } as const;

@@ -1,122 +1,60 @@
-import type { AttackDef } from '../content/schema';
-import type { EntityId } from '../ecs/Entity';
-import type { Facing } from '../ecs/components/Transform';
-import type { Rect } from '../utils/Rect';
+// Model serangan bersama untuk pemain dan musuh: windup -> active -> recovery.
+import type { Rect } from '@/utils/math';
 
+export type EntityId = number;
 export type AttackPhase = 'windup' | 'active' | 'recovery' | 'cancelled';
-export type AttackerTeam = 'player' | 'demon' | 'human';
+export type Team = 'player' | 'demon' | 'human';
 
 export interface AttackInstance {
-  readonly id: number;
-  readonly ownerId: EntityId;
-  readonly ownerTeam: AttackerTeam;
-  readonly def: AttackDef;
-  /** Current phase; cancelled is sticky, other phases follow the timing windows. */
-  phase: AttackPhase;
-  readonly startedAtMs: number;
-  readonly hitAtMs: number;
-  /** World-space hitbox locked at creation (windup start); never follows the owner. */
-  readonly hitbox: Rect;
-  readonly alreadyHit: Set<EntityId>;
-}
-
-export interface CreateAttackInstanceInput {
+  id: number;
   ownerId: EntityId;
-  ownerTeam: AttackerTeam;
-  def: AttackDef;
-  facing: Facing;
-  ownerRect: Rect;
+  ownerTeam: Team;
+  defId: string;
+  phase: AttackPhase;
   startedAtMs: number;
+  /** saat serangan mulai aktif (startedAtMs + windupMs) */
+  hitAtMs: number;
+  /** saat fase aktif berakhir */
+  activeUntilMs: number;
+  /** saat pemulihan selesai */
+  recoveryUntilMs: number;
+  /** kotak serangan di koordinat dunia, dikunci di awal windup */
+  hitbox: Rect;
+  alreadyHit: Set<EntityId>;
+  power: number;
+  knockbackPx: number;
+  /** arah serangan (untuk efek visual) */
+  dirX: number;
+  dirY: number;
 }
 
-let nextAttackId = 1;
+export type Facing = 'down' | 'up' | 'left' | 'right';
 
-function validateDef(def: AttackDef): void {
-  for (const key of ['windupMs', 'activeMs', 'recoveryMs'] as const) {
-    if (!Number.isFinite(def[key]) || def[key] < 0) {
-      throw new RangeError(`Attack "${def.id}" ${key} must be finite and non-negative.`);
-    }
-  }
-  const { w, h, reach } = def.hitbox;
-  if (
-    !Number.isFinite(w) ||
-    !Number.isFinite(h) ||
-    !Number.isFinite(reach) ||
-    w <= 0 ||
-    h <= 0 ||
-    reach < 0
-  ) {
-    throw new RangeError(`Attack "${def.id}" hitbox dimensions must be finite and positive.`);
-  }
-}
-
-/**
- * Locked hitbox geometry: the hitbox centre sits `reach` px beyond the
- * owner's edge in the facing direction (so `reach ≈ w/2` starts the hitbox
- * right at the owner, matching the content data where reach is roughly half
- * the along-axis extent); `w` is the extent along the facing axis and `h`
- * the perpendicular extent, centred on the owner.
- */
-export function lockHitbox(def: AttackDef, facing: Facing, owner: Rect): Rect {
-  const { w, h, reach } = def.hitbox;
-  const centerX = owner.x + owner.width / 2;
-  const centerY = owner.y + owner.height / 2;
+export function facingVector(facing: Facing): { x: number; y: number } {
   switch (facing) {
-    case 'right':
-      return { x: owner.x + owner.width + reach - w / 2, y: centerY - h / 2, width: w, height: h };
-    case 'left':
-      return { x: owner.x - reach - w / 2, y: centerY - h / 2, width: w, height: h };
-    case 'down':
-      return { x: centerX - h / 2, y: owner.y + owner.height + reach - w / 2, width: h, height: w };
     case 'up':
-      return { x: centerX - h / 2, y: owner.y - reach - w / 2, width: h, height: w };
+      return { x: 0, y: -1 };
+    case 'down':
+      return { x: 0, y: 1 };
+    case 'left':
+      return { x: -1, y: 0 };
+    case 'right':
+      return { x: 1, y: 0 };
   }
 }
 
-export function createAttackInstance(input: CreateAttackInstanceInput): AttackInstance {
-  validateDef(input.def);
-  const { ownerRect, startedAtMs } = input;
-  if (
-    !Number.isFinite(ownerRect.x) ||
-    !Number.isFinite(ownerRect.y) ||
-    !Number.isFinite(ownerRect.width) ||
-    !Number.isFinite(ownerRect.height) ||
-    ownerRect.width <= 0 ||
-    ownerRect.height <= 0
-  ) {
-    throw new RangeError('Attack owner rect must be finite with positive dimensions.');
-  }
-  if (!Number.isFinite(startedAtMs) || startedAtMs < 0) {
-    throw new RangeError('Attack startedAtMs must be finite and non-negative.');
-  }
-  return {
-    id: nextAttackId++,
-    ownerId: input.ownerId,
-    ownerTeam: input.ownerTeam,
-    def: input.def,
-    phase: 'windup',
-    startedAtMs,
-    hitAtMs: startedAtMs + input.def.windupMs,
-    hitbox: lockHitbox(input.def, input.facing, ownerRect),
-    alreadyHit: new Set(),
-  };
-}
-
-export function getAttackPhase(attack: AttackInstance, nowMs: number): AttackPhase {
-  if (attack.phase === 'cancelled') return 'cancelled';
-  if (!Number.isFinite(nowMs) || nowMs < attack.hitAtMs) return 'windup';
-  const elapsed = nowMs - attack.startedAtMs;
-  if (elapsed < attack.def.windupMs + attack.def.activeMs) return 'active';
-  return 'recovery';
-}
-
-export function isAttackFinished(attack: AttackInstance, nowMs: number): boolean {
-  if (attack.phase === 'cancelled') return true;
-  if (!Number.isFinite(nowMs)) return false;
-  const totalMs = attack.def.windupMs + attack.def.activeMs + attack.def.recoveryMs;
-  return nowMs - attack.startedAtMs >= totalMs;
-}
-
-export function cancelAttack(attack: AttackInstance): void {
-  attack.phase = 'cancelled';
+/** Hitbox persegi di depan pemilik. Titik (x,y) adalah kaki pemilik. */
+export function computeHitbox(
+  ownerX: number,
+  ownerY: number,
+  dirX: number,
+  dirY: number,
+  w: number,
+  h: number,
+  reach: number,
+): Rect {
+  const cy = ownerY - 8;
+  const cx = ownerX + dirX * (reach + w / 2);
+  const yy = cy + dirY * (reach + h / 2);
+  return { x: Math.round(cx - w / 2), y: Math.round(yy - h / 2), w, h };
 }

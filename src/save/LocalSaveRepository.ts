@@ -1,151 +1,76 @@
-import { parseSaveData, SaveValidationError, type SaveData } from './schema';
-import { safeParseSaveText } from './saveTransfer';
-import {
-  createMigrator,
-  type Migrate,
-} from './migrations';
-import type { KeyValueStore } from './KeyValueStore';
-import type { SaveRepository, SaveSummary } from './SaveRepository';
+// Implementasi SaveRepository lokal: IndexedDB via idb-keyval dengan cadangan localStorage/memori.
+import { KeyValueStore } from './KeyValueStore';
+import { SaveValidationError, validateSave } from './migrations';
+import type { SaveRepository } from './SaveRepository';
+import type { SaveData, SaveSummary } from './schema';
 
 export const SAVE_SLOT_COUNT = 3;
 
-export function saveSlotKey(slot: number): string {
-  return `atp:save:${slot}`;
-}
-
-export class SaveSlotError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'SaveSlotError';
-  }
-}
-
-function assertSlot(slot: number): void {
-  if (!Number.isInteger(slot) || slot < 0 || slot >= SAVE_SLOT_COUNT) {
-    throw new SaveSlotError(`Slot must be an integer between 0 and ${SAVE_SLOT_COUNT - 1}.`);
-  }
-}
-
-/** Builds the UI summary for a stored save; shared with `SaveService`. */
-export function summarizeSave(data: SaveData, slot: number): SaveSummary {
-  return {
-    slot,
-    savedAt: data.meta.savedAt,
-    areaId: data.player.areaId,
-    level: data.player.level,
-    playTimeSec: data.meta.playTimeSec,
-    day: data.time.day,
-  };
-}
-
-/**
- * Local implementation of `SaveRepository`: three slots under
- * `atp:save:<slot>`, stored through a `KeyValueStore` (IndexedDB with a
- * localStorage/memory fallback).
- *
- * Reads never partially apply: invalid payloads throw instead of being
- * repaired, so a corrupt save cannot be mistaken for progress.
- */
-export interface LocalSaveRepositoryOptions {
-  /** Overrides the shipped migration chain (used by tests and future builds). */
-  migrator?: Migrate;
-}
-
 export class LocalSaveRepository implements SaveRepository {
-  private readonly migrate: Migrate;
+  constructor(private store: KeyValueStore = new KeyValueStore()) {}
 
-  constructor(
-    private readonly store: KeyValueStore,
-    options: LocalSaveRepositoryOptions = {},
-  ) {
-    this.migrate = options.migrator ?? createMigrator();
+  static key(slot: number): string {
+    return `atp:save:${slot}`;
   }
 
-  /** Parses stored text through the version chain; both failure modes throw. */
-  private parseStored(raw: string): SaveData {
-    const parsed = safeParseSaveText(raw);
-    if (parsed.ok) return parsed.data;
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch {
-      throw new SaveValidationError('Invalid JSON.', '');
-    }
-    return this.migrate(json);
+  get backend(): string {
+    return this.store.backend;
   }
 
-  /** Non-throwing twin for summary listings: unusable payloads read as empty. */
-  private tryParseStored(raw: string): SaveData | null {
-    const parsed = safeParseSaveText(raw);
-    if (parsed.ok) return parsed.data;
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch {
-      return null;
+  async list(): Promise<SaveSummary[]> {
+    const out: SaveSummary[] = [];
+    for (let slot = 0; slot < SAVE_SLOT_COUNT; slot++) {
+      try {
+        const data = await this.read(slot);
+        if (!data) continue;
+        out.push({
+          slot,
+          savedAt: data.meta.savedAt,
+          areaId: data.player.areaId,
+          level: data.player.level,
+          playTimeSec: data.meta.playTimeSec,
+        });
+      } catch {
+        // slot yang tidak terbaca diperlakukan sebagai kosong
+      }
     }
-    try {
-      return this.migrate(json);
-    } catch {
-      return null;
-    }
-  }
-
-  async list(): Promise<(SaveSummary | null)[]> {
-    const results: (SaveSummary | null)[] = [];
-    for (let slot = 0; slot < SAVE_SLOT_COUNT; slot += 1) {
-      results.push(await this.readSummary(slot));
-    }
-    return results;
+    return out;
   }
 
   async read(slot: number): Promise<SaveData | null> {
-    assertSlot(slot);
-    const raw = await this.store.get(saveSlotKey(slot));
-    if (raw === null) return null;
-    return this.parseStored(raw);
-  }
-
-  async readSummary(slot: number): Promise<SaveSummary | null> {
-    assertSlot(slot);
-    const raw = await this.store.get(saveSlotKey(slot));
-    if (raw === null) return null;
-    const parsed = this.tryParseStored(raw);
-    return parsed === null ? null : summarizeSave(parsed, slot);
+    const raw = await this.store.get<unknown>(LocalSaveRepository.key(slot));
+    if (raw === undefined || raw === null) return null;
+    return validateSave(raw);
   }
 
   async write(slot: number, data: SaveData): Promise<void> {
-    assertSlot(slot);
-    // Validate before touching storage so a bad payload cannot become a save.
-    parseSaveData(data);
-    await this.store.set(saveSlotKey(slot), JSON.stringify(data));
+    // Validasi lebih dulu: payload rusak tidak pernah jadi save.
+    const clean = validateSave(data);
+    const ok = await this.store.set(LocalSaveRepository.key(slot), clean);
+    if (!ok) throw new SaveValidationError('Gagal menulis save ke penyimpanan');
   }
 
   async delete(slot: number): Promise<void> {
-    assertSlot(slot);
-    await this.store.remove(saveSlotKey(slot));
+    await this.store.del(LocalSaveRepository.key(slot));
   }
 
   async exportJson(slot: number): Promise<string> {
     const data = await this.read(slot);
-    if (!data) throw new SaveSlotError(`Slot ${slot} is empty.`);
+    if (!data) throw new SaveValidationError(`Slot ${slot} kosong`);
     return JSON.stringify(data, null, 2);
   }
 
   async importJson(slot: number, json: string): Promise<SaveData> {
-    assertSlot(slot);
-    let parsed: SaveData;
+    let parsed: unknown;
     try {
-      // Import runs the same chain as loading: migrate older versions,
-      // reject newer ones, and never accept broken payloads.
-      parsed = this.parseStored(json);
-    } catch (error) {
-      // Invalid JSON and invalid saves must read the same way to a player.
-      throw new SaveSlotError(
-        `Import gagal: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      parsed = JSON.parse(json);
+    } catch {
+      throw new SaveValidationError('Berkas bukan JSON yang valid', ['(root): JSON tidak dapat dibaca']);
     }
-    await this.write(slot, parsed);
-    return parsed;
+    // Validasi sebelum menyentuh slot: slot lama tetap utuh bila impor gagal.
+    const data = validateSave(parsed);
+    const ok = await this.store.set(LocalSaveRepository.key(slot), data);
+    if (!ok) throw new SaveValidationError('Gagal menulis save impor ke penyimpanan');
+    return data;
   }
 }

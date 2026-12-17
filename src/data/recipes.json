@@ -1,9 +1,9 @@
 [
   {
-    "id": "recipe_roast_meat",
+    "id": "recipe_grill_strange_meat",
     "station": "campfire",
     "input": { "itemId": "item_strange_meat", "qty": 1 },
-    "output": { "itemId": "item_cooked_meat", "qty": 1 },
-    "timeMs": 3000
+    "output": { "itemId": "item_strange_meat_cooked", "qty": 1 },
+    "timeMs": 2000
   }
 ]

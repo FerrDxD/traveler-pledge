@@ -1,28 +1,28 @@
 [
   {
     "id": "item_strange_meat",
-    "name": "Daging aneh",
-    "description": "Daging mentah dari makhluk dunia iblis. Mentah ia meracuni; dibakar di api unggun ia jinak.",
+    "name": "Daging Aneh",
     "type": "ingredient",
     "stackMax": 12,
-    "icon": "item_strange_meat",
+    "description": "Daging iblis. Mentah dan mencurigakan. Bisa dimakan, tetapi berisiko meracuni.",
+    "icon": "icon_meat_raw",
     "use": [{ "type": "status", "id": "poison" }]
   },
   {
-    "id": "item_cooked_meat",
-    "name": "Daging matang",
-    "description": "Daging iblis yang dibakar di api unggun. Hangat, asin, dan — ajaibnya — aman dimakan.",
+    "id": "item_strange_meat_cooked",
+    "name": "Daging Aneh Bakar",
     "type": "food",
     "stackMax": 12,
-    "icon": "item_cooked_meat",
-    "use": [{ "type": "heal", "amount": 8 }]
+    "description": "Sudah layak makan. Memulihkan 30 HP.",
+    "icon": "icon_meat_cooked",
+    "use": [{ "type": "heal", "amount": 30 }]
   },
   {
-    "id": "item_guild_letter",
-    "name": "Surat guild",
-    "description": "Barang quest provisional untuk menguji skema.",
+    "id": "item_dungeon_key",
+    "name": "Kunci Ruang Bawah",
     "type": "quest",
     "stackMax": 1,
-    "icon": "item_guild_letter"
+    "description": "Kunci berkarat untuk gerbang ruang bawah di reruntuhan.",
+    "icon": "icon_key"
   }
 ]

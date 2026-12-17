@@ -1,34 +1,34 @@
 [
   {
     "id": "note_cave_01",
-    "title": "Catatan 1 — Segel di Mulut Gua",
+    "title": "Jurnal Pengintai — Gua",
+    "areaId": "cave",
     "requires": ["cave_found"],
-    "areaId": "area_cave",
-    "theme": "Gua aman; segel tua menolak para iblis.",
-    "text": "Halaman ini kusembunyikan di gua yang tidak pernah kami masuki. Segel tua di mulutnya menolak kami seperti air menolak minyak — bukan sihir baru, hanya sesuatu yang lebih tua dari kami yang masih tertidur di batu. Jadi kami membiarkannya. Biarlah lubang ini kosong.\n\nKalau kau membaca ini, manusia kecil, berarti segel itu membiarkanmu lewat. Itu bukan izin. Itu kecelakaan. Pergilah sebelum ia benar-benar bangun.\n\nAku meninggalkan tiga halaman lagi: di tanah retak dunia pertama, di ruang berbisik di utara, dan di penjara batu kami di selatan. Bakar semuanya. Atau jangan. Aku tidak akan membersihkan mayatmu."
+    "theme": "Iblis menjauhi gua karena hawa atau segel tua yang menolak mereka",
+    "text": "Catatan pengintai tanpa nama.\n\nGua ini menolak kami. Setiap kali kaki kami melangkah ke dalam, udara terasa berat dan gigi ngilu. Hawa tua, atau segel yang tidak pernah kami pasang.\n\nManusia yang tersedot ke dunia kami akan mengira gua ini anugerah. Biarkan dia berpikir begitu. Kami tidak akan mengejarnya ke dalam.\n\nNamun ingat: celah tidak menutup selamanya."
   },
   {
     "id": "note_demon1_02",
-    "title": "Catatan 2 — Luka di Langit",
+    "title": "Jurnal Pengintai — Celah",
+    "areaId": "demon_1",
     "requires": ["cave_found"],
-    "areaId": "area_demon_1",
-    "theme": "Celah teleportasi; isyarat bahwa ada jalan pulang.",
-    "text": "Manusia-manusia bodoh itu bertanya dari mana celah itu datang. Jawabannya sederhana: ia tidak datang. Ia terbuka. Dunia kalian dan dunia kami bertabrakan di titik yang lemah, lalu robek seperti daging yang terlalu matang.\n\nCelah tidak bisa dipanggil. Ia muncul di mana ia mau, menyedot apa pun yang terlalu dekat, lalu menutup tanpa pamit. Manusia yang tersedot jarang bertahan sampai fajar berikutnya. Kau, bocah, adalah pengecualian yang memalukan.\n\nTetapi dengar baik-baik, karena aku hanya mengatakannya sekali: luka yang bisa terbuka ke sini bisa terbuka ke arah lain. Celah yang sama tidak pernah muncul di tempat yang sama dua kali — tetapi ia akan muncul. Kalau kau ingin pulang, berlarilah ke arah yang salah setiap kali langit berbisik."
+    "theme": "Celah teleportasi muncul tak terduga; ada jalan pulang",
+    "text": "Catatan pengintai tanpa nama.\n\nCelah itu muncul tanpa peringatan. Satu tarikan, lalu manusia jatuh ke tanah kami seperti buah busuk.\n\nYang tersedot jarang bertahan lebih dari satu siklus. Mereka biasanya dimakan sesuatu yang lebih lapar dari kami.\n\nYang tidak kami duga: celah bisa menutup dan terbuka lagi di tempat lain. Berarti jalan pulang selalu ada. Bagi mereka yang cukup keras kepala untuk mencarinya."
   },
   {
     "id": "note_demon2_03",
-    "title": "Catatan 3 — Tentang Daging Kami",
+    "title": "Jurnal Pengintai — Daging",
+    "areaId": "demon_2",
     "requires": ["cave_found"],
-    "areaId": "area_demon_2",
-    "theme": "Kebiasaan monster; mentah meracuni, dibakar menjadi jinak.",
-    "text": "Kau pasti kelaparan, manusia. Semua manusia yang jatuh ke sini kelaparan. Jadi dengarkan pengintai yang membencimu ini — sekali ini saja, karena kelaparan membuatmu lebih berbahaya bagiku daripada pedangmu.\n\nDaging kami mentah: racun. Makanlah mentah dan ususmu akan membusuk dari dalam selagi kau berjalan; kami menyebutnya kematian yang berjalan. Tapi daging yang sama, dibakar di atas api sampai lemaknya menyusut dan warnanya menghitam, menjadi jinak. Jinak dan mengenyangkan. Api adalah satu-satunya bahasa yang dimengerti daging kami.\n\nJadi bakarlah. Makanlah. Bertahanlah cukup lama untuk menjadi masalahku yang lain."
+    "theme": "Kebiasaan monster dan dagingnya: mentah meracuni, dibakar jinak",
+    "text": "Catatan pengintai tanpa nama.\n\nDaging di dunia ini tidak ramah pada perut yang salah. Dimakan mentah, ia menolak dan meracuni. Kami sudah terbiasa. Manusia belum.\n\nBakar di api, dan daging itu menjadi jinak. Hangat, lunak, dan memulihkan. Sebagian dari kami memilih membakar dulu. Sebagian lagi terlalu lapar untuk peduli.\n\nKalau kau menemukan potongan daging aneh, jangan telan mentah-mentah."
   },
   {
     "id": "note_dungeon_04",
-    "title": "Jurnal 4 — Halaman Terakhir",
+    "title": "Jurnal Pengintai — Halaman Terakhir",
+    "areaId": "demon_2",
     "requires": ["cave_found"],
-    "areaId": "area_demon_2",
-    "theme": "Jurnal terputus; menunggu perintah dari atas yang tak kunjung datang.",
-    "text": "Hari ke-berapa aku berjaga di penjara batu ini? Aku berhenti menghitung ketika perintah terakhir dari atas berhenti datang.\n\nPengintai lain pulang. Pengintai lain mati. Aku tetap di sini, menatap lubang tempat manusia-manusia itu jatuh dan pura-pura mengerti mengapa kami dilarang menyentuh mereka sebelum ada aba-aba.\n\nTidak ada aba-aba. Sudah lama sekali tidak ada—\n\nKalau yang di atas memang masih mendengar, biarlah tercatat: aku bosan menunggu. Aku bosan menjadi—"
+    "theme": "Tulisan terputus, penulis menunggu perintah dari atas yang tak kunjung datang",
+    "text": "Catatan pengintai tanpa nama.\n\nHalaman terakhir.\n\nKami menunggu perintah dari atas. Sudah sekian lama. Penjaga di ruang bawah pun hanya duduk di atas kapaknya, menunggu hal yang sama.\n\nEntah perintah itu masih akan datang atau sudah dilupakan. Aku berhenti mencatat setelah ini.\n\nSemoga manusia yang tersesat itu tidak sepintar-\n\n(tulisan terputus)"
   }
 ]

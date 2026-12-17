@@ -1,26 +1,29 @@
-/** Story/progress flags shared by dialogs, quests, notes, and campfires. */
+// FlagStore: penyimpan flag cerita/quest sederhana.
+export type FlagValue = boolean | number | string;
+
 export class FlagStore {
-  private readonly flags = new Set<string>();
+  private data: Record<string, FlagValue> = {};
 
-  set(flag: string): void {
-    if (!flag) throw new Error('Flag must be non-empty.');
-    this.flags.add(flag);
+  get(key: string): FlagValue | undefined {
+    return this.data[key];
   }
-
-  has(flag: string): boolean {
-    return this.flags.has(flag);
+  isSet(key: string): boolean {
+    const v = this.data[key];
+    return v === true || (typeof v === 'string' && v.length > 0) || (typeof v === 'number' && v !== 0);
   }
-
-  delete(flag: string): boolean {
-    return this.flags.delete(flag);
+  set(key: string, value: FlagValue = true): void {
+    this.data[key] = value;
   }
-
-  snapshot(): string[] {
-    return [...this.flags];
+  delete(key: string): void {
+    delete this.data[key];
   }
-
-  restore(flags: readonly string[]): void {
-    this.flags.clear();
-    for (const flag of flags) this.flags.add(flag);
+  all(): Record<string, FlagValue> {
+    return { ...this.data };
+  }
+  load(data: Record<string, FlagValue>): void {
+    this.data = { ...data };
+  }
+  clear(): void {
+    this.data = {};
   }
 }
