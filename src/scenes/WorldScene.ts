@@ -174,6 +174,7 @@ export class WorldScene implements Scene {
   private gatesUnlocked = new Set<string>();
   private portalTrigger: { x: number; y: number } | null = null;
   private portalCooldownUntilMs = 0;
+  private riftCutscene: { phase: 'pull' | 'suck'; speed: number; suckT: number } | null = null;
   private pickupBlockedUntilMs = 0;
 
   private playerContainer: Container | null = null;
@@ -460,6 +461,7 @@ export class WorldScene implements Scene {
     this.prompt = null;
     this.promptTarget = null;
     this.portalTrigger = null;
+    this.riftCutscene = null;
     this.gateSolidTiles = [];
     this.gatesUnlocked.clear();
     this.telegraphG.clear();
@@ -1040,46 +1042,52 @@ export class WorldScene implements Scene {
     this.playTimeSec += dtSec;
     const input = this.game.input;
 
-    // buffer input
-    if (input.wasPressed('attack')) this.inputBuffer.push('attack', now);
-    if (input.wasPressed('dash')) this.inputBuffer.push('dash', now);
+    // buffer input (dibekukan selama cutscene celah)
+    if (!this.riftCutscene) {
+      if (input.wasPressed('attack')) this.inputBuffer.push('attack', now);
+      if (input.wasPressed('dash')) this.inputBuffer.push('dash', now);
 
-    if (input.wasPressed('pause') && this.fadeState === 'none') {
-      this.openOverlay(PausePanel.open(this, 'menu'));
-      if (this.game.scenes.top() instanceof UiScene) return;
-    }
-    if (input.wasPressed('bag') && this.fadeState === 'none') {
-      this.openOverlay(PausePanel.open(this, 'bag'));
-      if (this.game.scenes.top() instanceof UiScene) return;
-    }
+      if (input.wasPressed('pause') && this.fadeState === 'none') {
+        this.openOverlay(PausePanel.open(this, 'menu'));
+        if (this.game.scenes.top() instanceof UiScene) return;
+      }
+      if (input.wasPressed('bag') && this.fadeState === 'none') {
+        this.openOverlay(PausePanel.open(this, 'bag'));
+        if (this.game.scenes.top() instanceof UiScene) return;
+      }
 
-    // tombol cepat item tas (1/2/3)
-    const hotkeys = [
-      ['use_item_1', 0],
-      ['use_item_2', 1],
-      ['use_item_3', 2],
-    ] as const;
-    for (const [action, i] of hotkeys) {
-      if (input.wasPressed(action)) {
-        const res = this.useBagItem(i);
-        if (res === 'Slot kosong.' || res === 'HP sudah penuh.' || res.endsWith('tidak bisa dipakai.')) {
-          this.showToast(res, 1400);
+      // tombol cepat item tas (1/2/3)
+      const hotkeys = [
+        ['use_item_1', 0],
+        ['use_item_2', 1],
+        ['use_item_3', 2],
+      ] as const;
+      for (const [action, i] of hotkeys) {
+        if (input.wasPressed(action)) {
+          const res = this.useBagItem(i);
+          if (res === 'Slot kosong.' || res === 'HP sudah penuh.' || res.endsWith('tidak bisa dipakai.')) {
+            this.showToast(res, 1400);
+          }
         }
       }
     }
 
     this.game.clock.advance(dtSec);
 
-    // status effect pemain
+    // status effect pemain (tidak mengetuk selama cutscene celah)
     const dot = this.statusStore.update(dtSec * 1000);
-    if (dot > 0) this.applyPoison(dot);
+    if (dot > 0 && !this.riftCutscene) this.applyPoison(dot);
 
-    this.updatePlayer(dtSec, now);
-    this.updateEnemies(dtSec, now);
-    this.updateAttacks(now);
-    this.updatePickups(now);
-    this.updateTriggers(now);
-    this.updateInteraction(now);
+    if (this.riftCutscene) {
+      this.updateRiftCutscene(dtSec);
+    } else {
+      this.updatePlayer(dtSec, now);
+      this.updateEnemies(dtSec, now);
+      this.updateAttacks(now);
+      this.updatePickups(now);
+      this.updateTriggers(now);
+      this.updateInteraction(now);
+    }
 
     // kamera dan guncangan layar
     this.camera.follow(this.player.x, this.player.y - 8, dtSec);
@@ -1668,16 +1676,76 @@ export class WorldScene implements Scene {
   }
 
   private updateTriggers(now: number): void {
-    if (!this.portalTrigger || this.dialogOpen || this.fadeState !== 'none') return;
+    if (!this.portalTrigger || this.dialogOpen || this.riftCutscene || this.fadeState !== 'none') return;
     if (now < this.portalCooldownUntilMs) return;
     const t = this.portalTrigger;
     if (Math.abs(this.player.x - t.x) < 18 && Math.abs(this.player.y - 8 - t.y) < 20) {
       this.portalCooldownUntilMs = now + 5000;
       if (this.flags.isSet('quest_first_hunt_done')) {
-        this.openDialog('dlg_portal_forest', () => this.requestTransition('demon_1', 'from_forest'));
+        // fallback save lama: quest selesai tapi cutscene belum pernah terpicu
+        this.startRiftCutscene();
       } else {
         this.openDialog('dlg_portal_locked');
       }
+    }
+  }
+
+  /** Cutscene celah sekali jalan: dialog portal lalu Regara tertarik masuk ke celah. */
+  private startRiftCutscene(): void {
+    if (this.riftCutscene || this.dialogOpen || !this.portalTrigger) return;
+    if (this.flags.isSet('rift_consumed')) return;
+    this.flags.set('rift_consumed', true);
+    this.openDialog('dlg_portal_forest', () => {
+      this.riftCutscene = { phase: 'pull', speed: 70, suckT: 0 };
+      this.playerMoving = false;
+    });
+  }
+
+  private updateRiftCutscene(dtSec: number): void {
+    const cs = this.riftCutscene;
+    const t = this.portalTrigger;
+    if (!cs || !t) {
+      this.riftCutscene = null;
+      return;
+    }
+    const p = this.player;
+    if (cs.phase === 'pull') {
+      const tx = t.x;
+      const ty = t.y + 8;
+      const dx = tx - p.x;
+      const dy = ty - p.y;
+      const dist = Math.hypot(dx, dy);
+      cs.speed = Math.min(420, cs.speed + 280 * dtSec);
+      const step = cs.speed * dtSec;
+      p.facing = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+      this.playerMoving = true;
+      if (dist <= Math.max(10, step)) {
+        p.x = tx;
+        p.y = ty;
+        cs.phase = 'suck';
+        cs.suckT = 0;
+        this.addShake(300, 4);
+      } else {
+        p.x += (dx / dist) * step;
+        p.y += (dy / dist) * step;
+      }
+      return;
+    }
+    // fase tersedot: menyusut sambil berputar sekali di pusat celah
+    cs.suckT += dtSec / 0.45;
+    const k = Math.min(1, cs.suckT);
+    this.playerMoving = false;
+    if (this.playerContainer) {
+      this.playerContainer.scale.set(1 - k * 0.92);
+      this.playerContainer.rotation = k * Math.PI * 2;
+    }
+    if (k >= 1) {
+      if (this.playerContainer) {
+        this.playerContainer.scale.set(1);
+        this.playerContainer.rotation = 0;
+      }
+      this.riftCutscene = null;
+      this.requestTransition('demon_1', 'from_forest');
     }
   }
 
@@ -2013,6 +2081,8 @@ export class WorldScene implements Scene {
     this.game.bus.emit('quest:completed', { questId });
     this.showToast(`Quest selesai: ${def.title}`, 2600);
     this.game.audio.playSfx('sfx_confirm');
+    // slime ke-3 mati: celah langsung menarik Regara (tanpa perlu mendekati portal)
+    if (questId === 'quest_first_hunt' && this.areaId === 'forest') this.startRiftCutscene();
   }
 
   // ================= Pause / overlay =================
