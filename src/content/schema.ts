@@ -181,6 +181,7 @@ export const CombatConfigSchema = z.object({
     windowMs: z.number().positive(),
     knockbackPx: z.number().min(0),
     enemyStaggerMs: z.number().min(0),
+    damageBonus: z.number().min(0).default(0.3),
   }),
   damage: z.object({ variance: z.number().min(0).max(1) }),
   inputBufferMs: z.number().min(0),

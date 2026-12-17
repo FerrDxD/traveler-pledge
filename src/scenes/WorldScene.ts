@@ -3,7 +3,7 @@ import { AnimatedSprite, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { AssetLoadError } from '@/assets/AssetLoader';
 import { computeHitbox, facingVector, type AttackInstance, type EntityId, type Facing } from '@/combat/AttackInstance';
 import { evaluateAttackPress, evaluateDash, isEngaged, type EnemyAIState } from '@/combat/CombatActions';
-import { calcDamage } from '@/combat/DamageCalc';
+import { calcDamage, parryRiposte } from '@/combat/DamageCalc';
 import { StatusStore } from '@/combat/StatusEffects';
 import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
 import type { Scene } from '@/core/Scene';
@@ -1262,6 +1262,17 @@ export class WorldScene implements Scene {
         enemy.knockVx = (dx / len) * impulse;
         enemy.knockVy = (dy / len) * impulse;
         enemy.hitFlashUntilMs = this.simMs + 150;
+        // riposte: damage serangan normal + bonus parry — parry juga cara menyerang, bukan cuma bertahan
+        const base = calcDamage(
+          this.playerAtk(),
+          enemy.def.def,
+          this.rng,
+          this.game.content.combat.damage.variance,
+        );
+        const riposte = parryRiposte(base, cfg.parry.damageBonus);
+        enemy.hp -= riposte;
+        this.addDamageText(String(riposte), enemy.x, enemy.y - (enemy.isBoss ? 38 : 24), COLORS.fg);
+        if (enemy.hp <= 0) this.killEnemy(enemy);
         this.game.bus.emit('player:parry', { attackerId: String(enemy.id) });
       }
       if (any) {

@@ -763,7 +763,7 @@ export interface BufferedPress {
 | Dash | Tombol `dash`: bergerak cepat beberapa langkah, tanpa kebal, ada cooldown dan biaya stamina |
 | Dodge sempurna | Tombol `dash` yang ditekan di jendela waktu tepat sebelum serangan musuh mengenai tubuh: menghindar tanpa damage, **semua musuh yang sedang bertarung dengan Regara** melambat **80%** selama **2 detik**. Efek tidak bisa ditumpuk. **Cooldown 15 detik** |
 | Selama cooldown dodge | Tombol `dash` tetap menjadi dash biasa meski kondisi dodge sempurna terpenuhi |
-| Parry | Tombol `attack` yang ditekan di jendela waktu tepat sebelum serangan musuh mengenai tubuh. Musuh yang serangannya kena parry terkena **knockback**. Jendela **sempit** (menantang) |
+| Parry | Tombol `attack` yang ditekan di jendela waktu tepat sebelum serangan musuh mengenai tubuh. Musuh yang serangannya kena parry terkena **knockback** serta menerima **riposte** (damage normal + 30% bonus). Jendela **sempit** (menantang) |
 | Serangan musuh | Semua serangan punya aba-aba (windup) yang jelas agar adil untuk di-dodge dan di-parry |
 
 ### 11.2 Konfigurasi `combat.json`
@@ -787,7 +787,8 @@ Semua angka waktu dan kekuatan ada di data, bukan di kode, agar mudah dituning s
   "parry": {
     "windowMs": 120,
     "knockbackPx": 64,
-    "enemyStaggerMs": 600
+    "enemyStaggerMs": 600,
+    "damageBonus": 0.3
   },
   "damage": { "variance": 0.1 },
   "inputBufferMs": 100
@@ -916,6 +917,10 @@ function onAttackPress(p: PlayerCtx, press: BufferedPress) {
       attack.phase = 'cancelled';                       // serangan dibatalkan
       combatSys.knockback(attack.ownerId, p.pos, cfg.parry.knockbackPx);
       enemyAI.stagger(attack.ownerId, cfg.parry.enemyStaggerMs);
+      // riposte: damage normal + bonus (cfg.parry.damageBonus)
+      const base = calcDamage(p.atk(), enemy.def.def, rng, cfg.damage.variance);
+      const riposte = parryRiposte(base, cfg.parry.damageBonus);
+      enemy.hp -= riposte;
       bus.emit('player:parry', { attackerId: String(attack.ownerId) });
     }
     return;                                              // parry menggantikan serangan biasa
@@ -932,6 +937,11 @@ export function calcDamage(atk: number, def: number, rng: Rng, variance: number)
   const base = Math.max(1, atk - def);                   // rumus PRD
   const factor = 1 + (rng.next() * 2 - 1) * variance;    // variasi kecil
   return Math.max(1, Math.round(base * factor));
+}
+
+// src/combat/DamageCalc.ts
+export function parryRiposte(baseDamage: number, bonus: number): number {
+  return Math.max(1, Math.round(baseDamage * (1 + bonus))); // base + bonus (misal 0.3 = +30%)
 }
 ```
 
@@ -1242,7 +1252,7 @@ export interface RecipeDef {
   {
     "id": "enemy_slime",
     "name": "Slime",
-    "hp": 12, "atk": 3, "def": 0, "speed": 40,
+    "hp": 14, "atk": 3, "def": 0, "speed": 40,
     "aggroRadius": 80, "attackRange": 18,
     "attacks": ["attack_slime_bump"],
     "drops": [],
@@ -1252,7 +1262,7 @@ export interface RecipeDef {
   {
     "id": "enemy_demon_grunt",
     "name": "Iblis Rendahan",
-    "hp": 24, "atk": 5, "def": 1, "speed": 55,
+    "hp": 47, "atk": 5, "def": 1, "speed": 55,
     "aggroRadius": 100, "attackRange": 22,
     "attacks": ["attack_demon_slash"],
     "drops": [{ "itemId": "item_strange_meat", "chance": 0.6, "qty": [1, 2] }],
@@ -1297,7 +1307,7 @@ export interface RecipeDef {
 ]
 ```
 
-Jumlah slime pada contoh adalah placeholder, bukan angka dari PRD.
+Jumlah slime pada contoh adalah placeholder, bukan angka dari PRD. HP musuh iblis (Iblis Rendahan, Iblis Kasar, Penjaga Reruntuhan) dinaikkan 80% dari nilai awal; nilai aktual ada di `src/data/enemies.json`.
 
 **`notes.json`**
 

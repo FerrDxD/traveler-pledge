@@ -16,7 +16,7 @@
   {
     "id": "enemy_demon_grunt",
     "name": "Iblis Rendahan",
-    "hp": 26,
+    "hp": 47,
     "atk": 6,
     "def": 1,
     "speed": 52,
@@ -30,7 +30,7 @@
   {
     "id": "enemy_demon_brute",
     "name": "Iblis Kasar",
-    "hp": 48,
+    "hp": 86,
     "atk": 9,
     "def": 3,
     "speed": 38,
@@ -44,7 +44,7 @@
   {
     "id": "enemy_boss_warden",
     "name": "Penjaga Reruntuhan",
-    "hp": 150,
+    "hp": 270,
     "atk": 9,
     "def": 3,
     "speed": 42,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcDamage } from '@/combat/DamageCalc';
+import { calcDamage, parryRiposte } from '@/combat/DamageCalc';
 import { Rng } from '@/utils/math';
 
 describe('calcDamage', () => {
@@ -19,5 +19,18 @@ describe('calcDamage', () => {
   it('variance 0 bersifat deterministik', () => {
     const rng = new Rng(7);
     expect(calcDamage(10, 2, rng, 0)).toBe(8);
+  });
+});
+
+describe('parryRiposte', () => {
+  it('menambahkan bonus 30% pada damage normal', () => {
+    expect(parryRiposte(10, 0.3)).toBe(13);
+  });
+  it('bonus 0 memakai damage normal', () => {
+    expect(parryRiposte(7, 0)).toBe(7);
+  });
+  it('selalu minimal 1', () => {
+    expect(parryRiposte(1, 0)).toBe(1);
+    expect(parryRiposte(0, 0.3)).toBe(1);
   });
 });
