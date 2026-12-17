@@ -1816,6 +1816,39 @@ export class WorldScene implements Scene {
     return result;
   }
 
+  /** Equipment yang pernah dimiliki: pedang pinjaman guild selalu ada; sisanya dari peti yang sudah dibuka. */
+  ownedEquipmentIds(): Set<string> {
+    const owned = new Set<string>(['equip_rusty_sword']);
+    if (this.equipment.weapon) owned.add(this.equipment.weapon);
+    if (this.equipment.armor) owned.add(this.equipment.armor);
+    const byChest: Record<string, string> = {
+      chest_d1_sword: 'equip_iron_sword',
+      chest_cave_armor: 'equip_leather_armor',
+      chest_d2_armor: 'equip_demon_plate',
+    };
+    for (const chestId of this.worldProgress.openedChests) {
+      const id = byChest[chestId];
+      if (id) owned.add(id);
+    }
+    return owned;
+  }
+
+  equipEquipment(slot: 'weapon' | 'armor', id: string): string {
+    let def: EquipmentDef;
+    try {
+      def = this.game.content.equipment(id);
+    } catch {
+      return 'Peralatan tidak dikenal.';
+    }
+    if (def.slot !== slot) return 'Slot tidak cocok.';
+    if (!this.ownedEquipmentIds().has(id)) return 'Belum dimiliki.';
+    if (this.equipment[slot] === id) return `${def.name} sudah dipakai.`;
+    equipItem(this.equipment, slot, id);
+    this.game.bus.emit('equipment:equipped', { equipmentId: id, slot });
+    this.game.audio.playSfx('sfx_confirm');
+    return `${def.name} dipakai.`;
+  }
+
   discardBagItem(index: number): string {
     const slot = this.bag.slots[index];
     if (!slot) return 'Slot kosong.';

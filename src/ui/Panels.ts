@@ -20,6 +20,8 @@ export class PausePanel extends Container {
   private message = '';
   private bagSel = 0;
   private journalSel = 0;
+  private equipSelSlot: 'weapon' | 'armor' = 'weapon';
+  private questSel = 0;
   private settingsView: SettingsView | null = null;
   private busy = false;
 
@@ -263,38 +265,69 @@ export class PausePanel extends Container {
 
     if (this.mode === 'equipment') {
       this.titleText.text = 'Peralatan';
-      const slots = [
-        { label: 'Senjata', id: this.world.equipment.weapon, stat: 'ATK' },
-        { label: 'Zirah', id: this.world.equipment.armor, stat: 'DEF' },
+      const owned = this.world.ownedEquipmentIds();
+      const slotDefs = [
+        { slot: 'weapon', label: 'Senjata' },
+        { slot: 'armor', label: 'Zirah' },
       ] as const;
-      slots.forEach((s, i) => {
-        const x = 48 + i * 208;
-        const box = new Graphics();
-        drawPanel(box, x, 58, 180, 118, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
-        this.content.addChild(box);
-        const head = makeText(s.label, 'meta', COLORS.accent);
-        head.position.set(x + 10, 66);
-        this.content.addChild(head);
-        const def = s.id ? this.game.content.equipment(s.id) : null;
-        if (def) {
-          const name = makeText(def.name, 'meta', COLORS.fg, 160);
-          name.position.set(x + 10, 84);
-          this.content.addChild(name);
-          const bonus = s.stat === 'ATK' ? def.atk ?? 0 : def.def ?? 0;
-          const stat = makeText(`${s.stat} +${bonus}`, 'micro', COLORS.accent);
-          stat.position.set(x + 10, 102);
-          this.content.addChild(stat);
-          const desc = makeText(def.description, 'micro', COLORS.meta, 160);
-          desc.position.set(x + 10, 118);
-          this.content.addChild(desc);
-        } else {
-          const none = makeText('Belum dipakai.', 'micro', COLORS.meta, 160);
-          none.position.set(x + 10, 84);
-          this.content.addChild(none);
-        }
+      // kolom kiri: slot yang sedang dipakai (klik untuk memilih slot)
+      for (let i = 0; i < slotDefs.length; i++) {
+        const s = slotDefs[i]!;
+        const equippedId = s.slot === 'weapon' ? this.world.equipment.weapon : this.world.equipment.armor;
+        const eqDef = equippedId ? this.game.content.equipmentList.find((d) => d.id === equippedId) : undefined;
+        const b = this.addButton(
+          `${s.label}: ${eqDef?.name ?? '—'}`,
+          () => {
+            this.equipSelSlot = s.slot;
+            this.message = '';
+            this.rebuild();
+          },
+          48,
+          62 + i * 36,
+          200,
+          false,
+          30,
+        );
+        if (this.equipSelSlot === s.slot) b.setFocused(true);
+      }
+      // kolom kanan: daftar equipment yang tersedia untuk slot terpilih
+      const dx = 260;
+      const sel = slotDefs.find((s) => s.slot === this.equipSelSlot)!;
+      const head = makeText(`${sel.label} tersedia`, 'micro', COLORS.meta);
+      head.position.set(dx, 62);
+      this.content.addChild(head);
+      const equippedId = sel.slot === 'weapon' ? this.world.equipment.weapon : this.world.equipment.armor;
+      const avail = this.game.content.equipmentList.filter((d) => d.slot === sel.slot && owned.has(d.id));
+      if (avail.length === 0) {
+        const none = makeText('Belum ada yang dimiliki.', 'micro', COLORS.meta, 160);
+        none.position.set(dx, 84);
+        this.content.addChild(none);
+      }
+      avail.forEach((d, i) => {
+        const equipped = equippedId === d.id;
+        const bonus = d.slot === 'weapon' ? d.atk ?? 0 : d.def ?? 0;
+        const statLabel = d.slot === 'weapon' ? `ATK +${bonus}` : `DEF +${bonus}`;
+        this.addButton(
+          `${equipped ? '◆ ' : '○ '}${d.name} (${statLabel})`,
+          () => {
+            this.message = this.world.equipEquipment(sel.slot, d.id);
+            this.rebuild();
+          },
+          dx,
+          78 + i * 34,
+          168,
+          equipped,
+          30,
+        );
       });
-      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 190, 190, 100, false, 22);
-      this.resetFocus();
+      const selDef = avail.find((d) => d.id === equippedId);
+      if (selDef) {
+        const desc = makeText(selDef.description, 'micro', COLORS.meta, 160);
+        desc.position.set(dx, 84 + avail.length * 34);
+        this.content.addChild(desc);
+      }
+      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 304, 186, 120, false, 22);
+      this.setFocus(this.equipSelSlot === 'weapon' ? 0 : 1);
       return;
     }
 
@@ -302,37 +335,55 @@ export class PausePanel extends Container {
       this.titleText.text = 'Quest Log';
       const active = this.world.questLog.activeViews();
       const done = this.world.questLog.doneViews();
-      let y = 52;
       if (active.length === 0) {
         const none = makeText('Tidak ada quest aktif. Bicara dengan Master Guild.', 'meta', COLORS.meta, 370, 'center');
         none.anchor.set(0.5, 0);
         none.position.set(INTERNAL_W / 2, 100);
         this.content.addChild(none);
-      }
-      for (const q of active) {
+      } else {
+        this.questSel = ((this.questSel % active.length) + active.length) % active.length;
+        const q = active[this.questSel]!;
+        const counter = makeText(`${this.questSel + 1}/${active.length}`, 'micro', COLORS.meta);
+        counter.anchor.set(1, 0);
+        counter.position.set(432, 52);
+        this.content.addChild(counter);
         const title = makeText(`◆ ${q.def.title}`, 'meta', COLORS.accent);
-        title.position.set(52, y);
+        title.position.set(52, 54);
         this.content.addChild(title);
-        y += 15;
+        const desc = makeText(q.def.description, 'micro', COLORS.meta, 372);
+        desc.position.set(52, 74);
+        this.content.addChild(desc);
+        let y = 102;
         q.def.objectives.forEach((obj, i) => {
           const cur = q.progress[i] ?? 0;
           const need = q.required[i] ?? 1;
           const ok = cur >= need;
           const label = obj.label ? obj.label : obj.type;
           const line = makeText(`${ok ? '✓' : '○'} ${label}  (${Math.min(cur, need)}/${need})`, 'micro', ok ? COLORS.ok : COLORS.fg);
-          line.position.set(64, y);
+          line.position.set(52, y);
           this.content.addChild(line);
-          y += 12;
+          const frac = need > 0 ? Math.min(1, cur / need) : 0;
+          this.g.rect(52, y + 15, 120, 3).fill({ color: COLORS.borderMuted, alpha: 0.6 });
+          if (frac > 0) this.g.rect(52, y + 15, 120 * frac, 3).fill({ color: ok ? COLORS.ok : COLORS.accent });
+          y += 22;
         });
-        y += 4;
+        if (done.length > 0) {
+          const d = makeText(`Quest selesai: ${done.length}`, 'micro', COLORS.meta);
+          d.position.set(52, 196);
+          this.content.addChild(d);
+        }
       }
-      if (done.length > 0) {
-        const d = makeText(`Quest selesai: ${done.length}`, 'micro', COLORS.meta);
-        d.position.set(52, Math.min(y + 2, 214));
-        this.content.addChild(d);
-      }
-      this.addButton('Tutup', () => this.switchMode('menu'), 190, 214, 100);
+      this.addButton('◀ Sebelumnya', () => {
+        this.questSel--;
+        this.rebuild();
+      }, 48, 224, 112, active.length < 2, 18);
+      this.addButton('Berikutnya ▶', () => {
+        this.questSel++;
+        this.rebuild();
+      }, 168, 224, 118, active.length < 2, 18);
+      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 18);
       this.resetFocus();
+      this.messageText.visible = false;
       return;
     }
 
