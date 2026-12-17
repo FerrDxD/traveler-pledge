@@ -515,6 +515,17 @@ export class PausePanel extends Container {
     }
     if (this.busy) return;
     const input = this.game.input;
+    // tombol Tas saat panel jeda terbuka: buka/tutup tampilan tas
+    if (input.wasPressed('bag')) {
+      if (this.mode === 'campfire') return;
+      if (this.mode === 'bag') {
+        if (this.returnMode === 'menu') this.switchMode('menu');
+        else this.world.closeOverlay();
+      } else {
+        this.switchMode('bag');
+      }
+      return;
+    }
     if (input.wasPressed('move_up')) this.moveFocus(-1);
     else if (input.wasPressed('move_down')) this.moveFocus(1);
     else if (input.wasPressed('move_left') && this.mode === 'journal') this.moveFocus(-1);
