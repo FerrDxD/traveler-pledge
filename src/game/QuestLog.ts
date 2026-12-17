@@ -1,133 +1,192 @@
-import type { QuestDef } from '../content/schema';
+// QuestLog: status quest, progres tujuan, berbasis data. Murni tanpa PixiJS.
+import type { Objective, QuestDef } from '@/content/schema';
 
-type Objective = QuestDef['objectives'][number];
-
-export interface QuestObjectiveProgress {
-  type: Objective['type'];
-  targetId: string;
-  requiredCount: number;
-  progress: number;
-  completed: boolean;
-}
-
+export type QuestState = 'active' | 'done';
 export interface QuestEntry {
-  defId: string;
-  objectives: QuestObjectiveProgress[];
-  completed: boolean;
+  state: QuestState;
+  progress: number[];
+}
+export interface QuestView {
+  def: QuestDef;
+  state: QuestState;
+  progress: number[];
+  required: number[];
+  label: string;
+  done: boolean;
 }
 
-export interface ObjectiveProgressEvent {
-  questId: string;
-  objectiveIndex: number;
-  progress: number;
-  required: number;
-  completedQuest: boolean;
+export function objectiveRequired(obj: Objective): number {
+  if (obj.type === 'kill' || obj.type === 'collect') return obj.count;
+  return 1;
 }
 
-function objectiveTarget(objective: Objective): { targetId: string; requiredCount: number } {
-  switch (objective.type) {
+export function objectiveLabel(obj: Objective): string {
+  if (obj.label) return obj.label;
+  switch (obj.type) {
     case 'kill':
-      return { targetId: objective.enemyId, requiredCount: objective.count };
+      return `Kalahkan ${obj.enemyId} (${obj.count})`;
     case 'reach':
-      return { targetId: objective.areaId, requiredCount: 1 };
+      return `Capai area ${obj.areaId}`;
     case 'talk':
-      return { targetId: objective.dialogId, requiredCount: 1 };
+      return `Bicara dengan ${obj.dialogId}`;
     case 'collect_note':
-      return { targetId: objective.noteId, requiredCount: 1 };
+      return `Temukan catatan ${obj.noteId}`;
     case 'collect':
-      return { targetId: objective.itemId, requiredCount: objective.count };
-    case 'deliver':
-      return { targetId: objective.itemId, requiredCount: objective.count };
+      return `Kumpulkan ${obj.itemId} (${obj.count})`;
+    case 'light_campfire':
+      return 'Nyalakan api unggun';
   }
 }
 
-/** Accepted quest state and objective counters. Pure data; QuestSystem drives it from events. */
 export class QuestLog {
-  private readonly entries = new Map<string, QuestEntry>();
+  private entries: Record<string, QuestEntry> = {};
 
-  accept(def: QuestDef): QuestEntry | null {
-    if (this.entries.has(def.id)) return null;
-    const entry: QuestEntry = {
-      defId: def.id,
-      objectives: def.objectives.map((objective) => ({
-        type: objective.type,
-        ...objectiveTarget(objective),
-        progress: 0,
-        completed: false,
-      })),
-      completed: false,
-    };
-    this.entries.set(def.id, entry);
-    return entry;
+  constructor(private defs: Map<string, QuestDef>) {}
+
+  static fromContent(quests: readonly QuestDef[]): QuestLog {
+    return new QuestLog(new Map(quests.map((q) => [q.id, q])));
   }
 
   has(questId: string): boolean {
-    return this.entries.has(questId);
+    return !!this.entries[questId];
+  }
+  isActive(questId: string): boolean {
+    return this.entries[questId]?.state === 'active';
+  }
+  isDone(questId: string): boolean {
+    return this.entries[questId]?.state === 'done';
+  }
+  get(questId: string): QuestEntry | undefined {
+    const e = this.entries[questId];
+    return e ? { state: e.state, progress: [...e.progress] } : undefined;
   }
 
-  isCompleted(questId: string): boolean {
-    return this.entries.get(questId)?.completed ?? false;
+  start(questId: string): boolean {
+    const def = this.defs.get(questId);
+    if (!def || this.entries[questId]) return false;
+    this.entries[questId] = { state: 'active', progress: def.objectives.map(() => 0) };
+    return true;
   }
 
-  entry(questId: string): QuestEntry | undefined {
-    return this.entries.get(questId);
+  /** Mulai semua quest autoStart yang belum tercatat. */
+  startAuto(): string[] {
+    const started: string[] = [];
+    for (const [id, def] of this.defs) {
+      if (def.autoStart && !this.entries[id]) {
+        if (this.start(id)) started.push(id);
+      }
+    }
+    return started;
   }
 
-  entriesList(): QuestEntry[] {
-    return [...this.entries.values()];
+  private bump(): string[] {
+    const completed: string[] = [];
+    for (const [id, entry] of Object.entries(this.entries)) {
+      if (entry.state !== 'active') continue;
+      const def = this.defs.get(id);
+      if (!def) continue;
+      const done = def.objectives.every((o, i) => (entry.progress[i] ?? 0) >= objectiveRequired(o));
+      if (done) {
+        entry.state = 'done';
+        completed.push(id);
+      }
+    }
+    return completed;
   }
 
-  recordKill(enemyDefId: string): ObjectiveProgressEvent[] {
-    return this.record('kill', enemyDefId, 1);
-  }
-
-  recordReach(areaId: string): ObjectiveProgressEvent[] {
-    return this.record('reach', areaId, 1);
-  }
-
-  recordTalk(dialogId: string): ObjectiveProgressEvent[] {
-    return this.record('talk', dialogId, 1);
-  }
-
-  recordNote(noteId: string): ObjectiveProgressEvent[] {
-    return this.record('collect_note', noteId, 1);
-  }
-
-  recordCollect(itemId: string, qty: number): ObjectiveProgressEvent[] {
-    return this.record('collect', itemId, qty);
-  }
-
-  recordDeliver(itemId: string, qty: number): ObjectiveProgressEvent[] {
-    return this.record('deliver', itemId, qty);
-  }
-
-  private record(
-    type: Objective['type'],
-    targetId: string,
-    amount: number,
-  ): ObjectiveProgressEvent[] {
-    const events: ObjectiveProgressEvent[] = [];
-    for (const entry of this.entries.values()) {
-      if (entry.completed) continue;
-      entry.objectives.forEach((objective, objectiveIndex) => {
-        if (objective.type !== type || objective.targetId !== targetId || objective.completed)
-          return;
-        objective.progress += amount;
-        if (objective.progress >= objective.requiredCount) {
-          objective.progress = objective.requiredCount;
-          objective.completed = true;
+  private match(fn: (obj: Objective, def: QuestDef) => number): string[] {
+    let changed = false;
+    for (const [id, entry] of Object.entries(this.entries)) {
+      if (entry.state !== 'active') continue;
+      const def = this.defs.get(id);
+      if (!def) continue;
+      def.objectives.forEach((obj, i) => {
+        const need = objectiveRequired(obj);
+        const cur = entry.progress[i] ?? 0;
+        if (cur >= need) return;
+        const inc = fn(obj, def);
+        if (inc > 0) {
+          entry.progress[i] = Math.min(need, cur + inc);
+          changed = true;
         }
-        const completedQuest = entry.objectives.every((candidate) => candidate.completed);
-        entry.completed = completedQuest;
-        events.push({
-          questId: entry.defId,
-          objectiveIndex,
-          progress: objective.progress,
-          required: objective.requiredCount,
-          completedQuest,
-        });
       });
     }
-    return events;
+    return changed ? this.bump() : [];
+  }
+
+  handleKill(enemyId: string): string[] {
+    return this.match((o) => (o.type === 'kill' && o.enemyId === enemyId ? 1 : 0));
+  }
+  handleReach(areaId: string): string[] {
+    return this.match((o) => (o.type === 'reach' && o.areaId === areaId ? 1 : 0));
+  }
+  handleTalk(dialogId: string): string[] {
+    return this.match((o) => (o.type === 'talk' && o.dialogId === dialogId ? 1 : 0));
+  }
+  handleNote(noteId: string): string[] {
+    return this.match((o) => (o.type === 'collect_note' && o.noteId === noteId ? 1 : 0));
+  }
+  handleItem(itemId: string, qty: number): string[] {
+    return this.match((o) => (o.type === 'collect' && o.itemId === itemId ? qty : 0));
+  }
+  handleCampfire(): string[] {
+    return this.match((o) => (o.type === 'light_campfire' ? 1 : 0));
+  }
+
+  activeViews(): QuestView[] {
+    const out: QuestView[] = [];
+    for (const [id, entry] of Object.entries(this.entries)) {
+      if (entry.state !== 'active') continue;
+      const def = this.defs.get(id);
+      if (!def) continue;
+      out.push(this.view(def, entry));
+    }
+    return out;
+  }
+
+  doneViews(): QuestView[] {
+    const out: QuestView[] = [];
+    for (const [id, entry] of Object.entries(this.entries)) {
+      if (entry.state !== 'done') continue;
+      const def = this.defs.get(id);
+      if (!def) continue;
+      out.push(this.view(def, entry));
+    }
+    return out;
+  }
+
+  private view(def: QuestDef, entry: QuestEntry): QuestView {
+    return {
+      def,
+      state: entry.state,
+      progress: [...entry.progress],
+      required: def.objectives.map(objectiveRequired),
+      label: def.title,
+      done: entry.state === 'done',
+    };
+  }
+
+  toJSON(): Record<string, QuestEntry> {
+    const out: Record<string, QuestEntry> = {};
+    for (const [id, e] of Object.entries(this.entries)) {
+      out[id] = { state: e.state, progress: [...e.progress] };
+    }
+    return out;
+  }
+
+  load(data: Record<string, QuestEntry>): void {
+    this.entries = {};
+    for (const [id, e] of Object.entries(data)) {
+      const def = this.defs.get(id);
+      if (!def) continue;
+      this.entries[id] = {
+        state: e.state === 'done' ? 'done' : 'active',
+        progress: def.objectives.map((_, i) => Number(e.progress[i] ?? 0)),
+      };
+    }
+  }
+
+  clear(): void {
+    this.entries = {};
   }
 }

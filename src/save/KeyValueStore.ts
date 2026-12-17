@@ -1,112 +1,110 @@
-/**
- * Minimal string key/value store used by the save repository. IndexedDB is the
- * primary storage (ARCHITECT §3), with localStorage as the fallback when
- * IndexedDB is unavailable or blocked (private modes, disabled storage).
- */
-export interface KeyValueStore {
-  get(key: string): Promise<string | null>;
-  set(key: string, value: string): Promise<void>;
-  remove(key: string): Promise<void>;
-}
+// Penyimpanan key-value dengan pilihan backend: IndexedDB -> localStorage -> memori.
+import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 
-/** localStorage-backed store; the baseline implementation and the fallback. */
-export function createLocalStorageStore(): KeyValueStore | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    // Probe a throwaway key: Safari private mode only fails on write.
-    const probe = 'atp:probe';
-    localStorage.setItem(probe, '1');
-    localStorage.removeItem(probe);
-    return {
-      async get(key) {
-        return localStorage.getItem(key);
-      },
-      async set(key, value) {
-        localStorage.setItem(key, value);
-      },
-      async remove(key) {
-        localStorage.removeItem(key);
-      },
-    };
-  } catch {
-    return null;
+export type StorageBackend = 'indexeddb' | 'localstorage' | 'memory';
+
+export class KeyValueStore {
+  private mem = new Map<string, unknown>();
+  private resolvedBackend: StorageBackend | null = null;
+
+  get backend(): StorageBackend {
+    return this.resolvedBackend ?? 'memory';
   }
-}
 
-/** IndexedDB-backed store; returns null when the API is unusable. */
-export function createIndexedDbStore(): KeyValueStore | null {
-  const database = typeof indexedDB === 'undefined' ? null : indexedDB;
-  if (!database) return null;
+  private resolveBackendSync(): void {
+    if (this.resolvedBackend !== null) return;
+    this.resolvedBackend = 'memory';
+  }
 
-  const STORE_NAME = 'saves';
-  const open = (): Promise<IDBDatabase> =>
-    new Promise((resolve, reject) => {
-      const request = database.open('atp-saves', 1);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed.'));
-    });
+  private async ensureBackend(): Promise<StorageBackend> {
+    if (this.resolvedBackend !== null) return this.resolvedBackend;
+    if (typeof indexedDB !== 'undefined') {
+      try {
+        await idbSet('__atp_probe', 1);
+        await idbDel('__atp_probe');
+        this.resolvedBackend = 'indexeddb';
+        return 'indexeddb';
+      } catch {
+        // lanjut ke localStorage
+      }
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('__atp_probe', '1');
+        localStorage.removeItem('__atp_probe');
+        this.resolvedBackend = 'localstorage';
+        return 'localstorage';
+      } catch {
+        // lanjut ke memori
+      }
+    }
+    this.resolveBackendSync();
+    return 'memory';
+  }
 
-  const run = <T>(
-    mode: IDBTransactionMode,
-    action: (store: IDBObjectStore) => IDBRequest<T>,
-  ): Promise<T> =>
-    open().then(
-      (db) =>
-        new Promise<T>((resolve, reject) => {
-          const transaction = db.transaction(STORE_NAME, mode);
-          const request = action(transaction.objectStore(STORE_NAME));
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed.'));
-          transaction.oncomplete = () => db.close();
-        }),
-    );
+  async get<T>(key: string): Promise<T | undefined> {
+    const backend = await this.ensureBackend();
+    if (backend === 'indexeddb') {
+      try {
+        return (await idbGet(key)) as T | undefined;
+      } catch {
+        this.resolvedBackend = null;
+      }
+    }
+    if (backend === 'localstorage') {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw === null ? undefined : (JSON.parse(raw) as T);
+      } catch {
+        return undefined;
+      }
+    }
+    return this.mem.get(key) as T | undefined;
+  }
 
-  return {
-    async get(key) {
-      return (await run<string | undefined>('readonly', (store) => store.get(key))) ?? null;
-    },
-    async set(key, value) {
-      await run('readwrite', (store) => store.put(value, key));
-    },
-    async remove(key) {
-      await run('readwrite', (store) => store.delete(key));
-    },
-  };
-}
+  async set(key: string, value: unknown): Promise<boolean> {
+    const backend = await this.ensureBackend();
+    if (backend === 'indexeddb') {
+      try {
+        await idbSet(key, value);
+        return true;
+      } catch {
+        this.resolvedBackend = null;
+      }
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        this.resolvedBackend = this.resolvedBackend === 'memory' ? 'memory' : 'localstorage';
+        return true;
+      } catch {
+        // lanjut ke memori
+      }
+    }
+    if (this.resolvedBackend !== 'localstorage' && this.resolvedBackend !== 'indexeddb') {
+      this.mem.set(key, value);
+      this.resolvedBackend = 'memory';
+    }
+    return true;
+  }
 
-export type StorageKind = 'indexeddb' | 'localstorage' | 'memory';
-
-/**
- * Picks the best available store and records which one won, so the fallback
- * path is observable (and testable) instead of silent.
- */
-export function resolveSaveStorage(): {
-  store: KeyValueStore;
-  kind: StorageKind;
-} {
-  const indexed = createIndexedDbStore();
-  if (indexed) return { store: indexed, kind: 'indexeddb' };
-  const local = createLocalStorageStore();
-  if (local) return { store: local, kind: 'localstorage' };
-  const memory = new Map<string, string>();
-  return { kind: 'memory', store: inMemoryStore(memory) };
-}
-
-/** Volatile last-resort store: play continues, saves simply do not persist. */
-export function inMemoryStore(map: Map<string, string> = new Map()): KeyValueStore {
-  return {
-    async get(key) {
-      return map.get(key) ?? null;
-    },
-    async set(key, value) {
-      map.set(key, value);
-    },
-    async remove(key) {
-      map.delete(key);
-    },
-  };
+  async del(key: string): Promise<void> {
+    const backend = await this.ensureBackend();
+    if (backend === 'indexeddb') {
+      try {
+        await idbDel(key);
+        return;
+      } catch {
+        this.resolvedBackend = null;
+      }
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // abaikan
+      }
+    }
+    this.mem.delete(key);
+  }
 }

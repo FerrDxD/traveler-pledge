@@ -1,26 +1,55 @@
-import type { GameEvents } from './Events';
+// Event bus bertipe. Handler dipanggil sinkron di dalam update.
+export interface GameEvents {
+  'enemy:killed': { enemyId: string; defId: string; isBoss: boolean; x: number; y: number };
+  'item:picked': { itemId: string; qty: number };
+  'item:pickupFailed': { itemId: string };
+  'item:used': { itemId: string };
+  'equipment:equipped': { equipmentId: string; slot: string };
+  'area:entered': { areaId: string; first: boolean };
+  'dialog:ended': { dialogId: string };
+  'note:collected': { noteId: string };
+  'player:perfectDodge': { enemiesSlowed: number };
+  'player:parry': { attackerId: string };
+  'player:died': { areaId: string };
+  'campfire:lit': { areaId: string };
+  'food:cooked': { itemId: string };
+  'quest:completed': { questId: string };
+  'player:levelUp': { level: number };
+  'save:written': { slot: number };
+  'save:deleted': { slot: number };
+  'save:failed': { slot: number; message: string };
+  'save:loaded': { slot: number };
+}
 
-export class EventBus<Events extends object = GameEvents> {
-  private readonly listeners = new Map<keyof Events, Set<(payload: never) => void>>();
+type Handler<T> = (payload: T) => void;
 
-  on<K extends keyof Events>(event: K, listener: (payload: Events[K]) => void): () => void {
-    let eventListeners = this.listeners.get(event);
-    if (!eventListeners) {
-      eventListeners = new Set();
-      this.listeners.set(event, eventListeners);
+export class EventBus {
+  private handlers = new Map<keyof GameEvents, Set<Handler<never>>>();
+
+  on<K extends keyof GameEvents>(key: K, fn: Handler<GameEvents[K]>): () => void {
+    let set = this.handlers.get(key);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(key, set);
     }
-
-    const typedListener = listener as (payload: never) => void;
-    eventListeners.add(typedListener);
-
+    set.add(fn as Handler<never>);
     return () => {
-      eventListeners?.delete(typedListener);
-      if (eventListeners?.size === 0) this.listeners.delete(event);
+      set?.delete(fn as Handler<never>);
     };
   }
 
-  emit<K extends keyof Events>(event: K, payload: Events[K]): void {
-    const snapshot = [...(this.listeners.get(event) ?? [])];
-    for (const listener of snapshot) listener(payload as never);
+  off<K extends keyof GameEvents>(key: K, fn: Handler<GameEvents[K]>): void {
+    this.handlers.get(key)?.delete(fn as Handler<never>);
+  }
+
+  emit<K extends keyof GameEvents>(key: K, payload: GameEvents[K]): void {
+    const set = this.handlers.get(key);
+    if (!set) return;
+    // salin ke array agar handler boleh berubah saat iterasi
+    for (const fn of [...set]) (fn as Handler<GameEvents[K]>)(payload);
+  }
+
+  clear(): void {
+    this.handlers.clear();
   }
 }

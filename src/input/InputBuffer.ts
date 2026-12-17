@@ -1,50 +1,46 @@
-import type { InputAction } from './bindings';
-
+// Buffer input pendek dengan timestamp tekan simulasi.
 export interface BufferedPress {
-  readonly action: InputAction;
-  readonly pressedAtMs: number;
+  action: 'attack' | 'dash' | 'interact';
+  pressedAtMs: number;
+  consumed: boolean;
 }
 
 export class InputBuffer {
-  private readonly presses: BufferedPress[] = [];
+  presses: BufferedPress[] = [];
 
-  push(action: InputAction, pressedAtMs: number): void {
-    if (!Number.isFinite(pressedAtMs) || pressedAtMs < 0) {
-      throw new RangeError('Input timestamp must be finite and non-negative.');
-    }
-    this.presses.push({ action, pressedAtMs });
-    this.presses.sort((a, b) => a.pressedAtMs - b.pressedAtMs);
+  constructor(private windowMs: number) {}
+
+  /** Tambah penekanan baru dengan timestamp simulasi saat ditekan. */
+  push(action: BufferedPress['action'], pressedAtMs: number): void {
+    this.prune(pressedAtMs);
+    this.presses.push({ action, pressedAtMs, consumed: false });
   }
 
-  consume(action: InputAction, nowMs: number, bufferWindowMs: number): BufferedPress | undefined {
-    this.validateWindow(nowMs, bufferWindowMs);
-    this.clearExpired(nowMs, bufferWindowMs);
-    const index = this.presses.findIndex((press) => press.action === action);
-    if (index < 0) return undefined;
-    return this.presses.splice(index, 1)[0];
+  /** Buang penekanan yang sudah dikonsumsi atau kedaluwarsa. */
+  prune(nowMs: number): void {
+    this.presses = this.presses.filter((p) => !p.consumed && nowMs - p.pressedAtMs <= this.windowMs);
   }
 
-  clearExpired(nowMs: number, bufferWindowMs: number): void {
-    this.validateWindow(nowMs, bufferWindowMs);
-    for (let i = this.presses.length - 1; i >= 0; i--) {
-      const press = this.presses[i];
-      if (press && nowMs - press.pressedAtMs > bufferWindowMs) this.presses.splice(i, 1);
-    }
+  /** Ambil penekanan tertua yang masih berlaku untuk aksi ini. */
+  consume(action: BufferedPress['action'], nowMs: number): BufferedPress | null {
+    this.prune(nowMs);
+    const p = this.presses.find((x) => x.action === action && !x.consumed);
+    if (!p) return null;
+    p.consumed = true;
+    this.presses = this.presses.filter((x) => !x.consumed);
+    return p;
   }
 
-  /** Drops every buffered press, for example when a save is loaded. */
+  has(action: BufferedPress['action'], nowMs: number): boolean {
+    this.prune(nowMs);
+    return this.presses.some((x) => x.action === action);
+  }
+
   clear(): void {
     this.presses.length = 0;
   }
 
-  private validateWindow(nowMs: number, bufferWindowMs: number): void {
-    if (
-      !Number.isFinite(nowMs) ||
-      nowMs < 0 ||
-      !Number.isFinite(bufferWindowMs) ||
-      bufferWindowMs < 0
-    ) {
-      throw new RangeError('Input time and buffer window must be finite and non-negative.');
-    }
+  load(presses: BufferedPress[]): void {
+    this.presses = presses.map((p) => ({ ...p }));
   }
 }

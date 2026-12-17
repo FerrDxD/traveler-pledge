@@ -1,41 +1,25 @@
-export interface ScreenShakeOffset {
+// Guncangan layar: fungsi murni berdasarkan waktu simulasi. Hanya dunia yang bergeser.
+export const REDUCED_SHAKE_FACTOR = 0.25;
+
+export interface ShakeOffset {
   x: number;
   y: number;
 }
 
-const ZERO: ScreenShakeOffset = { x: 0, y: 0 };
-
-/**
- * Deterministic decaying shake. The offset is a pure function of simulation
- * time so feedback and tests do not depend on frame timing. When reduced motion
- * is requested the caller passes `amplitude * 0.25` instead of zero so combat
- * still has a hint of impact without moving the screen far.
- */
 export function screenShakeOffset(
-  nowMs: number,
-  startedAtMs: number,
+  simTimeMs: number,
+  startMs: number,
   durationMs: number,
-  amplitudePx: number,
-): ScreenShakeOffset {
-  if (
-    !Number.isFinite(nowMs) ||
-    !Number.isFinite(startedAtMs) ||
-    !Number.isFinite(durationMs) ||
-    !Number.isFinite(amplitudePx) ||
-    durationMs <= 0 ||
-    amplitudePx <= 0
-  ) {
-    return ZERO;
-  }
-  const elapsed = nowMs - startedAtMs;
-  if (elapsed < 0 || elapsed >= durationMs) return ZERO;
-  const remaining = 1 - elapsed / durationMs;
-  const decay = remaining * remaining;
-  // Two incommensurate frequencies read as a shake rather than a sway.
-  return {
-    x: Math.round(Math.sin(elapsed * 0.11) * amplitudePx * decay),
-    y: Math.round(Math.cos(elapsed * 0.17) * amplitudePx * 0.6 * decay),
-  };
+  amplitude: number,
+  reduce: boolean,
+): ShakeOffset {
+  if (durationMs <= 0 || amplitude <= 0) return { x: 0, y: 0 };
+  if (simTimeMs < startMs || simTimeMs >= startMs + durationMs) return { x: 0, y: 0 };
+  const elapsed = simTimeMs - startMs;
+  const t = elapsed / durationMs;
+  const decay = (1 - t) * (1 - t);
+  const factor = (reduce ? REDUCED_SHAKE_FACTOR : 1) * amplitude * decay;
+  const x = Math.round(Math.sin(elapsed * 0.09 + 1.3) * factor);
+  const y = Math.round(Math.cos(elapsed * 0.113) * factor * 0.6);
+  return { x, y };
 }
-
-export const REDUCED_SHAKE_FACTOR = 0.25;

@@ -1,87 +1,63 @@
-import type { EventBus } from '../core/EventBus';
-import type { GameEvents } from '../core/Events';
-import { summarizeSave } from './LocalSaveRepository';
-import type { SaveSummary } from './SaveRepository';
+// Autosave: saat ganti area dan istirahat di api unggun. Burst trigger digabung menjadi satu write.
+import type { SaveRepository } from './SaveRepository';
 import type { SaveData } from './schema';
-import type { SaveService } from './SaveService';
 
-export type AutosaveReason = 'area' | 'campfire' | 'manual';
+export type AutosaveReason = 'area' | 'rest' | 'manual';
 
-export interface AutosaveHooks {
-  save: SaveService;
-  bus: EventBus<GameEvents>;
-  /** Snapshot provider; returns null when no world is running. */
-  buildSave: () => SaveData | null;
-  /** Slot autosave writes to; switches when the player saves/loads a slot. */
-  initialSlot?: number;
+export interface AutosaveHost {
+  buildSave(): SaveData;
+  onSaved?(slot: number): void;
+  onFailed?(slot: number, error: unknown): void;
 }
 
-/**
- * Autosave on the documented triggers (ARCHITECT §14.4): changing area and
- * resting at a campfire. Requests that arrive while a write is in flight are
- * coalesced into one follow-up write, so a burst of triggers never queues up
- * or clobbers a slot mid-write, and a failed write never blocks later ones.
- */
 export class AutosaveService {
-  private readonly save: SaveService;
-  private readonly bus: EventBus<GameEvents>;
-  private readonly buildSave: () => SaveData | null;
-  private activeSlot: number;
-  private inFlight = false;
-  private pending = false;
-  private lastReason: AutosaveReason | undefined;
+  private pending = new Set<AutosaveReason>();
+  private scheduled = false;
+  private flushing: Promise<void> | null = null;
 
-  constructor(hooks: AutosaveHooks) {
-    this.save = hooks.save;
-    this.bus = hooks.bus;
-    this.buildSave = hooks.buildSave;
-    this.activeSlot = hooks.initialSlot ?? 0;
-    this.bus.on('area:entered', () => void this.request('area'));
+  constructor(
+    private repo: SaveRepository,
+    private host: AutosaveHost,
+    private activeSlot: () => number | null,
+  ) {}
+
+  /** Jadwalkan autosave. Panggilan beruntun dalam tick yang sama digabung jadi satu write. */
+  trigger(reason: AutosaveReason): void {
+    this.pending.add(reason);
+    if (this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      this.flushing = this.flush();
+    });
   }
 
-  /** Slot the next autosave will use. */
-  get slot(): number {
-    return this.activeSlot;
-  }
-
-  /** Chooses the autosave slot; manual save/load calls this. */
-  useSlot(slot: number): void {
-    this.activeSlot = slot;
-  }
-
-  /** Records a reason the game should be saved; returns the write promise. */
-  async request(reason: AutosaveReason): Promise<SaveSummary | null> {
-    this.pending = true;
-    this.lastReason = reason;
-    return this.drain();
-  }
-
-  /**
-   * Writes the snapshot, then drains any trigger that arrived while the write
-   * was in flight (one coalesced follow-up, not one per request). Result events
-   * are the save service's to emit; this loop only decides *when* to write.
-   */
-  private async drain(): Promise<SaveSummary | null> {
-    let lastWritten: SaveSummary | null = null;
-    while (this.pending && !this.inFlight) {
-      this.pending = false;
-      const data = this.buildSave();
-      if (!data) return null;
-
-      this.inFlight = true;
-      try {
-        lastWritten = await this.save.write(this.activeSlot, data);
-      } finally {
-        this.inFlight = false;
-      }
-      if (lastWritten) return lastWritten;
+  /** Tulis sekarang (dipakai manual save dan menunggu hasil). */
+  async flush(): Promise<void> {
+    if (this.scheduled) {
+      this.scheduled = false;
     }
-    return lastWritten;
+    const slot = this.activeSlot();
+    this.pending.clear();
+    if (slot === null) return;
+    try {
+      const data = this.host.buildSave();
+      await this.repo.write(slot, data);
+      this.host.onSaved?.(slot);
+    } catch (error) {
+      this.host.onFailed?.(slot, error);
+    }
   }
 
-  /** Summary of the autosave slot, for the pause panel's label. */
-  async currentSummary(): Promise<SaveSummary | null> {
-    const data = await this.save.read(this.activeSlot);
-    return data ? summarizeSave(data, this.activeSlot) : null;
+  /** Tunggu sampai penulisan yang sedang berjalan selesai. */
+  async idle(): Promise<void> {
+    while (this.flushing) {
+      const f = this.flushing;
+      this.flushing = null;
+      await f;
+    }
+    while (this.scheduled) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
   }
 }

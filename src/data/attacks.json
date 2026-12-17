@@ -1,32 +1,62 @@
 [
   {
     "id": "attack_player_slash",
-    "windupMs": 180,
-    "activeMs": 100,
-    "recoveryMs": 250,
-    "power": 1,
-    "knockbackPx": 12,
-    "hitbox": { "w": 24, "h": 20, "reach": 12 },
+    "windupMs": 60,
+    "activeMs": 90,
+    "recoveryMs": 170,
+    "power": 0,
+    "knockbackPx": 18,
+    "hitbox": { "w": 26, "h": 20, "reach": 14 },
     "telegraph": "flash"
   },
   {
     "id": "attack_slime_bump",
-    "windupMs": 450,
-    "activeMs": 120,
-    "recoveryMs": 400,
-    "power": 1,
+    "windupMs": 420,
+    "activeMs": 100,
+    "recoveryMs": 520,
+    "power": 0,
     "knockbackPx": 12,
-    "hitbox": { "w": 20, "h": 18, "reach": 10 },
+    "hitbox": { "w": 20, "h": 16, "reach": 10 },
     "telegraph": "flash"
   },
   {
     "id": "attack_demon_slash",
-    "windupMs": 450,
+    "windupMs": 480,
     "activeMs": 120,
-    "recoveryMs": 400,
-    "power": 2,
+    "recoveryMs": 440,
+    "power": 1,
     "knockbackPx": 24,
     "hitbox": { "w": 28, "h": 20, "reach": 16 },
+    "telegraph": "flash"
+  },
+  {
+    "id": "attack_brute_smash",
+    "windupMs": 650,
+    "activeMs": 160,
+    "recoveryMs": 650,
+    "power": 2,
+    "knockbackPx": 36,
+    "hitbox": { "w": 34, "h": 26, "reach": 18 },
+    "telegraph": "line"
+  },
+  {
+    "id": "attack_boss_sweep",
+    "windupMs": 520,
+    "activeMs": 140,
+    "recoveryMs": 500,
+    "power": 2,
+    "knockbackPx": 32,
+    "hitbox": { "w": 52, "h": 30, "reach": 20 },
+    "telegraph": "line"
+  },
+  {
+    "id": "attack_boss_slam",
+    "windupMs": 780,
+    "activeMs": 180,
+    "recoveryMs": 700,
+    "power": 3,
+    "knockbackPx": 48,
+    "hitbox": { "w": 44, "h": 44, "reach": 26 },
     "telegraph": "line"
   }
 ]

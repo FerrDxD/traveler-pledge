@@ -1,113 +1,114 @@
-import { Assets } from 'pixi.js';
-import type { AssetManifest } from './manifest';
-
-export interface AssetBackend {
-  init(manifest: AssetManifest): Promise<void>;
-  loadBundle(name: string): Promise<unknown>;
-  unloadBundle(name: string): Promise<void>;
-}
-
-export const pixiAssetBackend: AssetBackend = {
-  async init(manifest) {
-    await Assets.init({ manifest });
-  },
-  async loadBundle(name) {
-    return Assets.loadBundle(name);
-  },
-  async unloadBundle(name) {
-    await Assets.unloadBundle(name);
-  },
-};
+// Pemuatan aset: atlas sprite dan peta .tmj per area (lazy).
+import { Assets, Rectangle, Spritesheet, Texture, type Texture as PixiTexture } from 'pixi.js';
+import { parseTiledMap, type TiledMapData } from '@/world/TiledMap';
 
 export class AssetLoadError extends Error {
-  constructor(
-    readonly bundle: string,
-    cause: unknown,
-  ) {
-    super(
-      `Failed to load asset bundle "${bundle}": ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
-    );
+  constructor(message: string) {
+    super(message);
     this.name = 'AssetLoadError';
   }
 }
 
+function assetUrl(rel: string): string {
+  return `${import.meta.env.BASE_URL}${rel}`;
+}
+
 export class AssetLoader {
-  private initialization?: Promise<void>;
-  private readonly loaded = new Set<string>();
-  private readonly inFlight = new Map<string, Promise<void>>();
-  private readonly operations = new Map<string, Promise<void>>();
-  private readonly areaBundles = new Map<string, string>();
+  private sheets = new Map<string, Spritesheet>();
+  private textures = new Map<string, PixiTexture>();
+  private tileCache = new Map<string, Texture>();
 
-  constructor(
-    private readonly backend: AssetBackend,
-    private readonly manifest: AssetManifest,
-    areaIds: readonly string[],
-  ) {
-    for (const areaId of areaIds) this.areaBundles.set(areaId, `area:${areaId}`);
-  }
-
-  initialize(): Promise<void> {
-    if (!this.initialization) {
-      this.initialization = (async () => {
-        await this.backend.init(this.manifest);
-        await this.load('boot');
-        await this.load('core');
-      })().catch((error: unknown) => {
-        this.initialization = undefined;
-        throw error;
-      });
-    }
-    return this.initialization;
-  }
-
-  async loadArea(areaId: string): Promise<void> {
-    const bundle = this.areaBundles.get(areaId);
-    if (!bundle) throw new Error(`Unknown area "${areaId}" has no asset bundle.`);
-    await this.load(bundle);
-  }
-
-  async unloadArea(areaId: string): Promise<void> {
-    const bundle = this.areaBundles.get(areaId);
-    if (!bundle) throw new Error(`Unknown area "${areaId}" has no asset bundle.`);
-    await this.serialize(bundle, async () => {
-      if (!this.loaded.has(bundle)) return;
+  async loadSheets(names: string[]): Promise<void> {
+    for (const name of names) {
+      if (this.sheets.has(name)) continue;
+      const url = assetUrl(`assets/sprites/${name}.json`);
       try {
-        await this.backend.unloadBundle(bundle);
-        this.loaded.delete(bundle);
-      } catch (error) {
-        throw new AssetLoadError(bundle, error);
+        const sheet = (await Assets.load(url)) as Spritesheet;
+        if (!sheet || !sheet.textures) throw new Error('spritesheet kosong');
+        this.sheets.set(name, sheet);
+      } catch (e) {
+        throw new AssetLoadError(`Gagal memuat atlas ${name}: ${e instanceof Error ? e.message : String(e)}`);
       }
-    });
+    }
   }
 
-  private async load(bundle: string): Promise<void> {
-    await this.serialize(bundle, async () => {
-      if (this.loaded.has(bundle)) return;
-      const pending = this.inFlight.get(bundle);
-      if (pending) return pending;
-      const request = this.backend
-        .loadBundle(bundle)
-        .then(() => {
-          this.loaded.add(bundle);
-        })
-        .catch((error: unknown) => {
-          throw new AssetLoadError(bundle, error);
-        })
-        .finally(() => {
-          this.inFlight.delete(bundle);
-        });
-      this.inFlight.set(bundle, request);
-      return request;
-    });
+  sheet(name: string): Spritesheet {
+    const s = this.sheets.get(name);
+    if (!s) throw new AssetLoadError(`Atlas belum dimuat: ${name}`);
+    return s;
   }
 
-  private serialize(bundle: string, operation: () => Promise<void>): Promise<void> {
-    const previous = this.operations.get(bundle) ?? Promise.resolve();
-    const current = previous.catch(() => {}).then(operation);
-    this.operations.set(bundle, current);
-    return current.finally(() => {
-      if (this.operations.get(bundle) === current) this.operations.delete(bundle);
+  frame(sheetName: string, frameName: string): Texture {
+    const s = this.sheet(sheetName);
+    const t = s.textures[frameName];
+    if (!t) throw new AssetLoadError(`Frame ${frameName} tidak ada di atlas ${sheetName}`);
+    return t;
+  }
+
+  animationTextures(sheetName: string, animName: string): Texture[] {
+    const s = this.sheet(sheetName);
+    const frames = s.animations[animName];
+    if (!frames || frames.length === 0) {
+      const single = s.textures[animName];
+      if (single) return [single];
+      throw new AssetLoadError(`Animasi ${animName} tidak ada di atlas ${sheetName}`);
+    }
+    return frames.slice();
+  }
+
+  async loadTexture(rel: string): Promise<Texture> {
+    const cached = this.textures.get(rel);
+    if (cached) return cached;
+    try {
+      const tex = await Assets.load(assetUrl(rel));
+      if (!tex) throw new Error('tekstur kosong');
+      this.textures.set(rel, tex as Texture);
+      return tex as Texture;
+    } catch (e) {
+      throw new AssetLoadError(`Gagal memuat tekstur ${rel}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** Sub-tekstur 16x16 untuk tile indeks tertentu dari tileset area. */
+  async tileTexture(theme: string, tileIndex: number): Promise<Texture> {
+    const key = `${theme}:${tileIndex}`;
+    const cached = this.tileCache.get(key);
+    if (cached) return cached;
+    const base = await this.loadTexture(`assets/tilesets/${theme}.png`);
+    const tex = new Texture({
+      source: base.source,
+      frame: new Rectangle(tileIndex * 16, 0, 16, 16),
     });
+    this.tileCache.set(key, tex);
+    return tex;
+  }
+
+  async loadMap(areaId: string, mapRel: string): Promise<TiledMapData> {
+    const url = assetUrl(mapRel);
+    let res: Response;
+    try {
+      res = await fetch(url);
+    } catch {
+      throw new AssetLoadError(`Koneksi gagal saat memuat peta ${areaId}. Periksa koneksi internetmu.`);
+    }
+    if (!res.ok) throw new AssetLoadError(`Gagal memuat peta ${areaId} (HTTP ${res.status}).`);
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new AssetLoadError(`Peta ${areaId} rusak (bukan JSON yang valid).`);
+    }
+    const map = parseTiledMap(json, areaId);
+    map.mapRel = mapRel;
+    return map;
+  }
+
+  disposeTileset(theme: string): void {
+    for (const [key, tex] of this.tileCache) {
+      if (key.startsWith(`${theme}:`)) {
+        tex.destroy(false);
+        this.tileCache.delete(key);
+      }
+    }
   }
 }

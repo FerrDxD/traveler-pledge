@@ -1,21 +1,31 @@
-import type { AudioManager } from '../audio/AudioManager';
-import type { SaveService } from '../save/SaveService';
+// Registry layanan yang diteruskan ke scene lewat konstruktor (tanpa singleton global).
+import type { Application } from 'pixi.js';
+import type { AssetLoader } from '@/assets/AssetLoader';
+import type { AudioManager } from '@/audio/AudioManager';
+import type { ContentRepository } from '@/content/ContentRepository';
+import type { FlagStore } from '@/game/FlagStore';
+import type { InputManager } from '@/input/InputManager';
+import type { SaveRepository } from '@/save/SaveRepository';
+import type { SettingsStore } from '@/save/SettingsStore';
 import type { EventBus } from './EventBus';
 import type { GameClock } from './GameClock';
-import type { GameEvents } from './Events';
-import type { InputBuffer } from '../input/InputBuffer';
-import type { InputManager } from '../input/InputManager';
-import type { SettingsStore } from '../save/SettingsStore';
+import type { SceneManager } from './Scene';
 
 export interface Services {
-  readonly bus: EventBus<GameEvents>;
-  readonly clock: GameClock;
-  readonly input?: InputManager;
-  readonly inputBuffer?: InputBuffer;
-  /** Player preferences, persisted under `atp:settings` (never in a save slot). */
-  readonly settings?: SettingsStore;
-  /** Audio context owner; unlock on the first user gesture before playback. */
-  readonly audio?: AudioManager;
-  /** Save/load flows; absent until M7 wiring is complete. */
-  readonly saves?: SaveService;
+  app: Application;
+  scenes: SceneManager;
+  bus: EventBus;
+  assets: AssetLoader;
+  audio: AudioManager;
+  input: InputManager;
+  content: ContentRepository;
+  save: SaveRepository;
+  settings: SettingsStore;
+  clock: GameClock;
+  flags: FlagStore;
+  /** slot save aktif (0..2) atau null */
+  activeSlot(): number | null;
+  goMenu(): Promise<void>;
+  startNewGame(slot: number): Promise<void>;
+  loadGame(slot: number): Promise<void>;
 }

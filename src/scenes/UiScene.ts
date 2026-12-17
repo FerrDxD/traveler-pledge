@@ -1,52 +1,60 @@
-import { Container } from 'pixi.js';
-import type { Scene } from '../core/Scene';
-import type { Services } from '../core/Services';
-import { createDimOverlay, createScreenBackground } from '../ui/primitives';
+// Overlay UI generik: panel di atas dunia dengan dim, dunia tetap terlihat dan dibekukan.
+import { Container, Graphics } from 'pixi.js';
+import type { Scene } from '@/core/Scene';
+import type { Services } from '@/core/Services';
+import { drawDim } from '@/ui/primitives';
 
-export interface UiSceneOptions {
-  /** Opaque screens hide the world; overlays dim it instead. */
-  opaque?: boolean;
-  dimAlpha?: number;
+/** Panel adalah Container (view) dengan update opsional; boleh menangani tombol pause sendiri. */
+export type UiPanel = Container & {
+  update?(dtSec: number): void;
+  /** kembalikan true bila panel menangani tombol pause sendiri (mis. kembali ke sub-menu) */
+  onPause?(): boolean;
+};
+
+export interface UiSceneParams {
+  panel: UiPanel;
+  /** dipanggil saat tombol pause/Esc ditekan */
+  onCloseRequest?: () => void;
+  /** true: jangan tutup otomatis dengan Esc (mis. layar game over) */
+  modal?: boolean;
 }
 
-/**
- * Shared base for token-styled screens. It owns the background, disposal, and
- * the optional `onCloseRequest` hook the scene manager owner uses to pop an
- * overlay. Game logic stays out of scenes; panels only read view models.
- */
-export abstract class UiScene implements Scene {
+export class UiScene implements Scene {
   readonly view = new Container();
   readonly blocksUpdate = true;
-  abstract readonly blocksRender: boolean;
-  /** Wired by whoever pushes this scene; overlays use it to pop themselves. */
-  onCloseRequest?: () => void;
+  readonly blocksRender = false;
 
-  protected constructor(
-    protected readonly services: Services,
-    options: UiSceneOptions = {},
-  ) {
-    if (options.opaque === false) {
-      this.view.addChild(createDimOverlay(options.dimAlpha));
-    } else {
-      this.view.addChild(createScreenBackground());
-    }
+  private dim = new Graphics();
+  private panel: UiPanel | null = null;
+  private onCloseRequest?: () => void;
+
+  constructor(private game: Services) {
+    drawDim(this.dim, 0.6);
+    this.view.addChild(this.dim);
   }
 
-  enter(): void {}
+  enter(params?: unknown): void {
+    const p = params as UiSceneParams;
+    this.panel = p.panel;
+    this.onCloseRequest = p.onCloseRequest;
+    this.view.addChild(p.panel);
+  }
+
   exit(): void {
-    this.view.destroy({ children: true });
+    if (this.panel) {
+      if (this.panel.parent === this.view) this.view.removeChild(this.panel);
+      this.panel.destroy({ children: true });
+      this.panel = null;
+    }
+    this.view.removeChildren();
   }
-  update(): void {}
-  render(): void {}
 
-  protected close(): void {
-    this.onCloseRequest?.();
-  }
-
-  protected escapePressed(): boolean {
-    return this.services.input?.wasPressed('pause') ?? false;
+  update(dtSec: number): void {
+    if (this.game.input.wasPressed('pause') && !this.game.input.capturing) {
+      if (this.panel?.onPause?.()) return;
+      this.onCloseRequest?.();
+      return;
+    }
+    this.panel?.update?.(dtSec);
   }
 }
-
-/** Panels pushed above the world share the overlay contract. */
-export type OverlayScene = UiScene;

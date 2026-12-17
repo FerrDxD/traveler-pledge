@@ -1,169 +1,252 @@
-import { Container, Graphics } from 'pixi.js';
-import type { Services } from '../core/Services';
-import type { DialogSystem } from '../game/DialogSystem';
-import { colors, fontSizes, viewport } from '../ui/tokens';
-import { uiText } from '../ui/text';
-import { ChoiceRowView } from '../ui/primitives';
-import { UiScene } from './UiScene';
-import type { Text } from 'pixi.js';
+// Overlay dialog: kotak dialog dengan efek mengetik, nama pembicara, pilihan jawaban, dan efek node.
+import { Container, Graphics, Text } from 'pixi.js';
+import type { Scene } from '@/core/Scene';
+import type { Services } from '@/core/Services';
+import type { DialogChoice, DialogDef, DialogEffect, DialogNode } from '@/content/schema';
+import { Button, drawDim, drawPanel, makeText } from '@/ui/primitives';
+import { COLORS, INTERNAL_H, INTERNAL_W } from '@/ui/tokens';
 
-export interface DialogSceneOptions {
-  dialog?: DialogSystem;
-  /** Fallback close handler for callers that do not use `onCloseRequest`. */
-  onClose?: () => void;
+export interface DialogParams {
+  dialog: DialogDef;
+  onEffect?: (effect: DialogEffect) => void;
+  onEnd?: () => void;
 }
 
-const PANEL_X = 24;
-const PANEL_WIDTH = 432;
-const PANEL_BOTTOM = 24;
-const PANEL_HEIGHT = 76;
-const TEXT_WIDTH = 340;
-const CHOICE_TOP = 56;
-const CHOICE_GAP = 2;
-const CHOICE_BOTTOM_PADDING = 14;
-
-/**
- * S-04 Dialog dan Monolog. The world stays visible behind a dim overlay while
- * the dialog box sits on the bottom edge. Speakers, body text and numbered
- * choices all follow the modal typography from the mock; number keys pick a
- * choice and E advances or closes.
- */
-export class DialogScene extends UiScene {
+export class DialogScene implements Scene {
+  readonly view = new Container();
+  readonly blocksUpdate = true;
   readonly blocksRender = false;
-  private readonly panel = new Container();
-  private readonly panelBackground = new Graphics();
-  private readonly speaker: Text;
-  private readonly body: Text;
-  private readonly cue: Text;
-  private readonly portraitLabel: Text;
-  private readonly choices: ChoiceRowView[] = [];
-  private readonly choiceLayer = new Container();
 
-  constructor(
-    services: Services,
-    private readonly options: DialogSceneOptions = {},
-  ) {
-    super(services, { opaque: false, dimAlpha: 0.4 });
+  private dim = new Graphics();
+  private panel = new Graphics();
+  private speakerText: Text;
+  private bodyText: Text;
+  private hintText: Text;
+  private choiceButtons: Button[] = [];
 
-    this.panel.addChild(this.panelBackground);
-    this.speaker = uiText('', { color: colors.metadata, size: fontSizes.meta });
-    this.speaker.position.set(12, 10);
-    this.body = uiText('', { color: colors.fg, size: fontSizes.body, width: TEXT_WIDTH });
-    this.body.position.set(12, 28);
-    this.cue = uiText('▸', { color: colors.accent, size: fontSizes.body, align: 'right' });
-    this.cue.anchor.set(1, 0);
-    this.portraitLabel = uiText('Potret', {
-      color: colors.metadata,
-      size: fontSizes.meta,
-      align: 'center',
-    });
-    this.portraitLabel.anchor.set(0.5);
-    this.portraitLabel.position.set(PANEL_WIDTH - 28, 28);
-    this.choiceLayer.position.set(12, 0);
-    this.panel.addChild(
-      this.speaker,
-      this.body,
-      this.cue,
-      this.portraitLabel,
-      this.choiceLayer,
-    );
-    this.view.addChild(this.panel);
+  private def!: DialogDef;
+  private onEffect?: (e: DialogEffect) => void;
+  private onEnd?: () => void;
+  private node!: DialogNode;
+  private lineIdx = 0;
+  private charCount = 0;
+  private fullText = '';
+  private typingDone = false;
+  private choicesBuilt = false;
+  private activeChoices: DialogChoice[] = [];
+  private choiceIdx = 0;
+  private done = false;
+  private appliedNodes = new Set<string>();
 
-    for (let index = 0; index < 3; index += 1) {
-      const row = new ChoiceRowView(TEXT_WIDTH);
-      this.choices.push(row);
-      this.choiceLayer.addChild(row);
-    }
-
-    this.refresh();
+  constructor(private game: Services) {
+    this.speakerText = makeText('', 'meta', COLORS.accent);
+    this.bodyText = makeText('', 'body', COLORS.fg, 428);
+    this.hintText = makeText('', 'micro', COLORS.meta);
+    this.hintText.anchor.set(1, 1);
+    this.view.addChild(this.dim, this.panel, this.speakerText, this.bodyText, this.hintText);
   }
 
-  /** Body text, exposed for assertions and assistive tooling. */
-  get bodyText(): string {
-    return this.body.text;
+  enter(params?: unknown): void {
+    const p = params as DialogParams;
+    this.def = p.dialog;
+    this.onEffect = p.onEffect;
+    this.onEnd = p.onEnd;
+    this.done = false;
+    this.appliedNodes.clear();
+    this.enterNode(this.def.start);
   }
 
-  get speakerText(): string {
-    return this.speaker.text;
+  exit(): void {
+    this.view.removeChildren().forEach((c) => c.destroy({ children: true }));
   }
 
-  /** Numbered choice labels currently visible, for assertions/tooling. */
-  get choiceTexts(): string[] {
-    return this.choices
-      .filter((row) => row.visible)
-      .map((row, index) => `${index + 1}. ${this.options.dialog?.currentView()?.choices[index]?.text ?? ''}`);
+  private findNode(id: string): DialogNode | undefined {
+    return this.def.nodes.find((n) => n.id === id);
   }
 
-  override update(): void {
-    const dialog = this.options.dialog;
-    if (!dialog?.isActive()) {
-      if (this.services.input?.wasPressed('interact')) this.close();
+  private enterNode(id: string): void {
+    const node = this.findNode(id);
+    if (!node) {
+      this.finish();
       return;
     }
-    if (this.services.input?.wasPressed('use_item_1')) this.choose(0);
-    else if (this.services.input?.wasPressed('use_item_2')) this.choose(1);
-    else if (this.services.input?.wasPressed('use_item_3')) this.choose(2);
-    else if (this.services.input?.wasPressed('interact')) {
-      if (dialog.advance() === undefined) this.close();
+    this.node = node;
+    this.lineIdx = 0;
+    this.charCount = 0;
+    this.choicesBuilt = false;
+    this.activeChoices = [];
+    this.choiceIdx = 0;
+    this.clearChoiceButtons();
+    if (!this.appliedNodes.has(node.id)) {
+      this.appliedNodes.add(node.id);
+      for (const eff of node.effects ?? []) this.onEffect?.(eff);
     }
-    this.refresh();
-  }
-
-  protected override close(): void {
-    const handler = this.options.onClose ?? this.onCloseRequest;
-    handler?.();
-  }
-
-  private choose(index: number): void {
-    const dialog = this.options.dialog;
-    if (!dialog?.isActive()) return;
-    if ((dialog.currentView()?.choices.length ?? 0) <= index) return;
-    try {
-      dialog.choose(index);
-    } catch {
-      // Invalid choice indexes are ignored at the presentation layer.
+    this.speakerText.text = node.speaker ?? '';
+    if (node.lines.length === 0) {
+      this.advanceFromNode();
+      return;
     }
-    this.refresh();
+    this.setLine();
   }
 
-  private refresh(): void {
-    const view = this.options.dialog?.currentView();
-    const hasChoices = (view?.choices.length ?? 0) > 0;
+  private setLine(): void {
+    this.fullText = this.node.lines[this.lineIdx] ?? '';
+    this.charCount = 0;
+    this.typingDone = false;
+    this.bodyText.text = '';
+  }
 
-    this.speaker.text = view?.speaker ?? 'Regara';
-    this.body.text = view?.line ?? '(tidak ada dialog aktif)';
+  private availableChoices(): DialogChoice[] {
+    if (!this.node.choices) return [];
+    return this.node.choices.filter((c) => {
+      if (c.if && !c.if.every((f) => this.game.flags.isSet(f))) return false;
+      if (c.ifNot && c.ifNot.some((f) => this.game.flags.isSet(f))) return false;
+      return true;
+    });
+  }
 
-    // Choice rows wrap, so the stack height and the panel height are measured
-    // from the rows themselves instead of assuming one line per choice.
-    let cursor = CHOICE_TOP;
-    for (let index = 0; index < this.choices.length; index += 1) {
-      const row = this.choices[index]!;
-      const choice = view?.choices[index];
-      row.visible = Boolean(choice);
-      if (!choice) continue;
-      row.update({ index, text: choice.text, selected: index === 0 });
-      row.position.y = cursor;
-      cursor += row.rowHeight + CHOICE_GAP;
+  private atLastLine(): boolean {
+    return this.lineIdx >= this.node.lines.length - 1;
+  }
+
+  private clearChoiceButtons(): void {
+    for (const b of this.choiceButtons) {
+      if (b.parent === this.view) this.view.removeChild(b);
+      b.destroy({ children: true });
+    }
+    this.choiceButtons = [];
+  }
+
+  private buildChoices(choices: DialogChoice[]): void {
+    this.clearChoiceButtons();
+    const baseY = 160;
+    choices.forEach((c, i) => {
+      const btn = new Button(c.text, () => this.choose(i), { w: 430, h: 16, kind: 'micro' });
+      btn.position.set(25, baseY + i * 18);
+      btn.setFocused(i === this.choiceIdx);
+      btn.on('pointerover', () => {
+        if (this.choiceIdx !== i) {
+          this.choiceIdx = i;
+          this.refreshChoiceFocus();
+        }
+      });
+      this.view.addChild(btn);
+      this.choiceButtons.push(btn);
+    });
+    this.choicesBuilt = true;
+  }
+
+  private refreshChoiceFocus(): void {
+    this.choiceButtons.forEach((b, i) => b.setFocused(i === this.choiceIdx));
+  }
+
+  private choose(i: number): void {
+    const c = this.activeChoices[i];
+    if (!c) return;
+    this.game.audio.playSfx('sfx_confirm');
+    this.enterNode(c.next);
+  }
+
+  private advanceFromNode(): void {
+    if (this.node.next) {
+      this.enterNode(this.node.next);
+      return;
+    }
+    const choices = this.availableChoices();
+    if (choices.length > 0) {
+      this.activeChoices = choices;
+      this.choiceIdx = 0;
+      this.buildChoices(choices);
+      return;
+    }
+    this.finish();
+  }
+
+  private finish(): void {
+    if (this.done) return;
+    this.done = true;
+    this.game.bus.emit('dialog:ended', { dialogId: this.def.id });
+    const cb = this.onEnd;
+    this.onEnd = undefined;
+    if (this.game.scenes.top() === this) this.game.scenes.pop();
+    cb?.();
+  }
+
+  update(dt: number): void {
+    if (this.done) return;
+    const input = this.game.input;
+
+    // efek mengetik
+    if (!this.typingDone) {
+      if (this.game.scenes.top() !== this) return;
+      this.charCount += dt * 55;
+      if (this.charCount >= this.fullText.length) {
+        this.charCount = this.fullText.length;
+        this.typingDone = true;
+      }
+      this.bodyText.text = this.fullText.slice(0, Math.floor(this.charCount));
     }
 
-    // `cursor` is already an absolute offset inside the panel, so it is the
-    // panel height once every visible choice has been stacked.
-    const height = Math.max(PANEL_HEIGHT, cursor + CHOICE_BOTTOM_PADDING);
-    const top = viewport.height - PANEL_BOTTOM - height;
-
-    this.panel.position.set(PANEL_X, top);
-    this.panelBackground.clear();
-    this.panelBackground.rect(0, 0, PANEL_WIDTH, height).fill({ color: colors.surface });
-    this.panelBackground
-      .rect(0.5, 0.5, PANEL_WIDTH - 1, height - 1)
-      .stroke({ color: colors.borderMuted, width: 1, alignment: 0.5 });
-    this.panelBackground
-      .rect(PANEL_WIDTH - 44.5, 11.5, 33, 33)
-      .stroke({ color: colors.borderMuted, width: 1, alignment: 0.5 });
-    this.portraitLabel.position.set(PANEL_WIDTH - 28, 27);
-    this.cue.position.set(PANEL_WIDTH - 12, height - 20);
-    this.cue.visible = !hasChoices;
+    const showChoices = this.atLastLine() && this.typingDone && this.availableChoices().length > 0;
+    if (showChoices) {
+      if (!this.choicesBuilt) {
+        this.activeChoices = this.availableChoices();
+        this.choiceIdx = 0;
+        this.buildChoices(this.activeChoices);
+      }
+      if (input.wasPressed('move_up')) {
+        this.choiceIdx = (this.choiceIdx - 1 + this.activeChoices.length) % this.activeChoices.length;
+        this.refreshChoiceFocus();
+      }
+      if (input.wasPressed('move_down')) {
+        this.choiceIdx = (this.choiceIdx + 1) % this.activeChoices.length;
+        this.refreshChoiceFocus();
+      }
+      if (input.wasPressed('interact')) this.choose(this.choiceIdx);
+    } else if (input.wasPressed('interact')) {
+      if (!this.typingDone) {
+        this.charCount = this.fullText.length;
+        this.typingDone = true;
+        this.bodyText.text = this.fullText;
+      } else if (!this.atLastLine()) {
+        this.lineIdx += 1;
+        this.setLine();
+      } else {
+        this.advanceFromNode();
+      }
+    }
+    if (this.done) return;
+    this.draw();
   }
 
+  private draw(): void {
+    const g = this.dim;
+    drawDim(g, 0.35);
+    const choicesShown = this.choiceButtons.length > 0;
+    // ukur tinggi teks dulu supaya kotak dan pilihan tidak saling menimpa
+    this.bodyText.style.wordWrapWidth = 428;
+    const bodyH = Math.ceil(this.bodyText.height);
+    const bodyTop = 26;
+    const choicesH = choicesShown ? this.choiceButtons.length * 18 + 8 : 0;
+    const boxH = choicesShown ? bodyTop + bodyH + 8 + choicesH + 12 : 82;
+    const boxY = INTERNAL_H - 6 - boxH;
+    const p = this.panel;
+    p.clear();
+    drawPanel(p, 12, boxY, INTERNAL_W - 24, boxH, { accent: true, alpha: 0.97 });
+    this.speakerText.position.set(24, boxY + 8);
+    this.bodyText.position.set(24, boxY + bodyTop);
+    if (choicesShown) {
+      const startY = boxY + bodyTop + bodyH + 8;
+      this.choiceButtons.forEach((b, i) => b.position.set(25, startY + i * 18));
+      this.hintText.text = '↑↓ pilih · E/Enter konfirmasi';
+    } else {
+      this.bodyText.style.wordWrapWidth = 428;
+      this.hintText.text = this.typingDone ? 'E/Enter ▼' : '';
+    }
+    this.hintText.position.set(INTERNAL_W - 22, boxY + boxH - 6);
+    // pindahkan pilihan ke depan setelah panel digambar ulang (panel ada di bawah teks)
+    for (const b of this.choiceButtons) {
+      if (b.parent === this.view) this.view.setChildIndex(b, this.view.children.length - 1);
+    }
+  }
 }
-

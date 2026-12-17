@@ -1,0 +1,109 @@
+[
+  {
+    "id": "dlg_intro",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Guild Petualang... Tempat ini selalu ramai.",
+          "Hari ini aku akan mendaftar dan mengambil misi pertamaku."
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Regara",
+        "lines": ["Master Guild berdiri di dekat meja utama. Aku bicara padanya."]
+      }
+    ]
+  },
+  {
+    "id": "dlg_guildmaster",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Master Guild",
+        "lines": [
+          "Selamat datang di Guild Petualang, Regara.",
+          "Jadi kau ingin menjadi petualang sungguhan, ya?"
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Master Guild",
+        "lines": ["Misi pertamamu sederhana: bersihkan slime di hutan sebelah timur."],
+        "choices": [
+          { "text": "Aku siap. Beri aku misinya.", "next": "mission", "ifNot": ["quest_first_hunt_active", "quest_first_hunt_done"] },
+          { "text": "Slime-nya sudah kukalahkan.", "next": "done", "if": ["quest_first_hunt_done"] },
+          { "text": "Slime-nya belum semuanya. Aku lanjut mencari.", "next": "progress", "if": ["quest_first_hunt_active"] },
+          { "text": "Sampai jumpa.", "next": "bye" }
+        ]
+      },
+      {
+        "id": "mission",
+        "speaker": "Master Guild",
+        "lines": [
+          "Kalahkan 3 slime di hutan. Ini pedang pinjaman guild, pakai dengan baik.",
+          "Pintu keluar ada di sebelah timur. Jangan masuk terlalu dalam tanpa persiapan."
+        ],
+        "effects": [{ "type": "startQuest", "questId": "quest_first_hunt" }]
+      },
+      {
+        "id": "done",
+        "speaker": "Master Guild",
+        "lines": ["Bagus. Kau membuat slime-silme itu kapok.", "Terus berlatih. Jalanmu masih panjang."]
+      },
+      {
+        "id": "progress",
+        "speaker": "Master Guild",
+        "lines": ["Jangan terburu-buru. Selamatkan tenagamu, lalu kembali ke hutan."]
+      },
+      {
+        "id": "bye",
+        "speaker": "Master Guild",
+        "lines": ["Semoga beruntung, calon petualang."]
+      }
+    ]
+  },
+  {
+    "id": "dlg_clerk",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Petugas Guild",
+        "lines": [
+          "Selamat datang di meja administrasi. Kau Regara, bukan?",
+          "Master Guild yang memegang misi. Dia ada di dekat karpet merah."
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Petugas Guild",
+        "lines": ["Guild ini tidak punya toko atau gudang. Kami hanya mencatat petualang dan misinya.", "Bawalah barang-barangmu sendiri dengan hati-hati."]
+      }
+    ]
+  },
+  {
+    "id": "dlg_guard",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Penjaga",
+        "lines": ["Hutan di sebelah timur. Slime-nya tidak berbahaya, asal kau tidak diam saja."],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Penjaga",
+        "lines": ["Tekan tombol serang untuk memotong dan menangkis. Tekan tombol lari untuk menghindar.", "Kalau ada yang aneh di hutan, segera kembali."]
+      }
+    ]
+  }
+]

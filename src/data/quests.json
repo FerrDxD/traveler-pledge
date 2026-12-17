@@ -2,30 +2,52 @@
   {
     "id": "quest_first_hunt",
     "title": "Berburu Slime",
-    "description": "Bukti pertama seorang petualang: kalahkan 3 slime di Hutan dan pulanglah hidup-hidup. Serang dengan J, dash dengan K.",
-    "giver": "dlg_guild_intro",
-    "objectives": [{ "type": "kill", "enemyId": "enemy_slime", "count": 3 }],
-    "rewards": { "xp": 20 }
+    "description": "Ambil misi pertama dari Master Guild dan kalahkan 3 slime di hutan.",
+    "giver": "dlg_guildmaster",
+    "objectives": [{ "type": "kill", "enemyId": "enemy_slime", "count": 3, "label": "Kalahkan slime di hutan" }],
+    "rewards": { "xp": 25 }
   },
   {
     "id": "quest_find_safe_place",
     "title": "Tempat Berlindung",
-    "description": "Celah teleportasi hutan melemparmu ke dunia iblis. Bertahanlah, dan temukan gua aman di selatan Hutan.",
-    "objectives": [{ "type": "reach", "areaId": "area_cave" }],
-    "rewards": {}
+    "description": "Bertahan hidup di dunia iblis dan temukan tempat yang aman.",
+    "objectives": [
+      { "type": "reach", "areaId": "cave", "label": "Temukan jalan ke Gua" },
+      { "type": "light_campfire", "label": "Nyalakan api unggun di gua" },
+      { "type": "collect_note", "noteId": "note_cave_01", "label": "Baca catatan di gua" }
+    ],
+    "rewards": { "xp": 60 }
   },
   {
-    "id": "quest_collect_meat",
-    "title": "Kumpulkan bekal",
-    "description": "Contoh objective collect provisional.",
-    "objectives": [{ "type": "collect", "itemId": "item_strange_meat", "count": 2 }],
-    "rewards": { "items": [{ "itemId": "item_guild_letter", "qty": 1 }] }
+    "id": "quest_archivist",
+    "title": "Empat Halaman",
+    "description": "Kumpulkan keempat catatan dan jurnal pengintai di dunia iblis.",
+    "autoStart": true,
+    "objectives": [
+      { "type": "collect_note", "noteId": "note_cave_01", "label": "Catatan di gua" },
+      { "type": "collect_note", "noteId": "note_demon1_02", "label": "Catatan di Dunia Iblis I" },
+      { "type": "collect_note", "noteId": "note_demon2_03", "label": "Catatan di Dunia Iblis II" },
+      { "type": "collect_note", "noteId": "note_dungeon_04", "label": "Halaman terakhir di reruntuhan" }
+    ],
+    "rewards": { "xp": 60 }
   },
   {
-    "id": "quest_deliver_letter",
-    "title": "Antarkan surat",
-    "description": "Contoh objective deliver provisional.",
-    "objectives": [{ "type": "deliver", "itemId": "item_guild_letter", "count": 1 }],
-    "rewards": {}
+    "id": "quest_demon_hunter",
+    "title": "Bersihkan Jalur",
+    "description": "Kalahkan 4 iblis rendahan dan 2 iblis kasar di dunia iblis.",
+    "autoStart": true,
+    "objectives": [
+      { "type": "kill", "enemyId": "enemy_demon_grunt", "count": 4, "label": "Iblis Rendahan" },
+      { "type": "kill", "enemyId": "enemy_demon_brute", "count": 2, "label": "Iblis Kasar" }
+    ],
+    "rewards": { "xp": 50 }
+  },
+  {
+    "id": "quest_boss",
+    "title": "Penjaga Reruntuhan",
+    "description": "Cari kunci ruang bawah dan kalahkan penjaga di reruntuhan Dunia Iblis II.",
+    "autoStart": true,
+    "objectives": [{ "type": "kill", "enemyId": "enemy_boss_warden", "count": 1, "label": "Kalahkan Penjaga Reruntuhan" }],
+    "rewards": { "xp": 80, "items": [{ "itemId": "item_strange_meat_cooked", "qty": 2 }] }
   }
 ]

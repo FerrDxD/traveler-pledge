@@ -1,7 +1,6 @@
-node_modules/
-dist/
-.vite/
-.env
-.env.*
-!.env.example
-*.pem
+node_modules
+dist
+.DS_Store
+*.local
+coverage
+/freebuff-sites-build/

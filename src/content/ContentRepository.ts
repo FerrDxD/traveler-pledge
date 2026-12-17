@@ -1,15 +1,28 @@
+// Repositori konten: memuat, memvalidasi (Zod), memeriksa integritas referensi, lalu membekukan data.
+import itemsJson from '@/data/items.json';
+import equipmentJson from '@/data/equipment.json';
+import enemiesJson from '@/data/enemies.json';
+import attacksJson from '@/data/attacks.json';
+import statusEffectsJson from '@/data/status-effects.json';
+import recipesJson from '@/data/recipes.json';
+import questsJson from '@/data/quests.json';
+import notesJson from '@/data/notes.json';
+import areasJson from '@/data/areas.json';
+import combatJson from '@/data/combat.json';
+import guildDialogsJson from '@/data/dialogs/guild.json';
+import worldDialogsJson from '@/data/dialogs/world.json';
 import {
-  AreaSchema,
-  AttackSchema,
+  AreaDefSchema,
+  AttackDefSchema,
   CombatConfigSchema,
-  DialogSchema,
-  EnemySchema,
-  EquipmentSchema,
-  ItemSchema,
-  NoteSchema,
-  QuestSchema,
-  RecipeSchema,
-  StatusEffectSchema,
+  DialogDefSchema,
+  EnemyDefSchema,
+  EquipmentDefSchema,
+  ItemDefSchema,
+  NoteDefSchema,
+  QuestDefSchema,
+  RecipeDefSchema,
+  StatusEffectDefSchema,
   type AreaDef,
   type AttackDef,
   type CombatConfig,
@@ -22,373 +35,222 @@ import {
   type RecipeDef,
   type StatusEffectDef,
 } from './schema';
-
-export interface ContentInput {
-  items: unknown;
-  equipment: unknown;
-  enemies: unknown;
-  attacks: unknown;
-  statuses: unknown;
-  recipes: unknown;
-  quests: unknown;
-  notes: unknown;
-  dialogs: unknown;
-  areas: unknown;
-  combat: unknown;
-}
-
-export class ContentLookupError extends Error {
-  constructor(collection: string, id: string) {
-    super(`Content ${collection} record "${id}" was not found.`);
-    this.name = 'ContentLookupError';
-  }
-}
+import { z } from 'zod';
 
 export class ContentValidationError extends Error {
-  constructor(
-    message: string,
-    readonly source: string,
-    readonly path: string,
-    readonly recordId?: string,
-  ) {
-    super(`${source}${recordId ? ` (${recordId})` : ''}${path ? ` at ${path}` : ''}: ${message}`);
+  constructor(message: string) {
+    super(message);
     this.name = 'ContentValidationError';
   }
 }
 
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
-
-function parseCollection<T>(
-  name: string,
-  value: unknown,
-  schema: {
-    safeParse(
-      input: unknown,
-    ):
-      | { success: true; data: T }
-      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
-  },
-): T[] {
-  if (!Array.isArray(value))
-    throw new ContentValidationError('Expected an array.', `${name}.json`, '');
-  return value.map((entry, index) => {
-    const parsed = schema.safeParse(entry);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const path = [index, ...(issue?.path ?? [])].join('.');
-      const record =
-        entry && typeof entry === 'object' && 'id' in entry ? String(entry.id) : undefined;
-      throw new ContentValidationError(
-        issue?.message ?? 'Invalid content.',
-        `${name}.json`,
-        path,
-        record,
-      );
-    }
-    return parsed.data;
-  });
-}
-
-function indexById<T extends { id: string }>(collection: string, records: T[]): Map<string, T> {
-  const result = new Map<string, T>();
-  for (const record of records) {
-    if (result.has(record.id))
-      throw new ContentValidationError('Duplicate ID.', `${collection}.json`, 'id', record.id);
-    result.set(record.id, record);
-  }
-  return result;
-}
-
-function requireRef(
-  index: Map<string, unknown>,
-  source: string,
-  recordId: string,
-  path: string,
-  targetId: string,
-): void {
-  if (!index.has(targetId))
+function parseAll<T>(name: string, schema: z.ZodType<T>, raw: unknown): T[] {
+  const arr = z.array(schema).safeParse(raw);
+  if (!arr.success) {
+    const issue = arr.error.issues[0];
     throw new ContentValidationError(
-      `Referenced ID "${targetId}" was not found.`,
-      source,
-      path,
-      recordId,
+      `Data konten "${name}" tidak valid di ${issue?.path.join('.') ?? '?'}: ${issue?.message ?? 'unknown'}`,
     );
-}
-
-function freezeMap<T>(map: Map<string, T>): ReadonlyMap<string, T> {
-  return Object.freeze(map);
+  }
+  return arr.data;
 }
 
 export class ContentRepository {
-  private constructor(
-    private readonly itemIndex: ReadonlyMap<string, ItemDef>,
-    private readonly equipmentIndex: ReadonlyMap<string, EquipmentDef>,
-    private readonly enemyIndex: ReadonlyMap<string, EnemyDef>,
-    private readonly attackIndex: ReadonlyMap<string, AttackDef>,
-    private readonly statusIndex: ReadonlyMap<string, StatusEffectDef>,
-    private readonly recipeIndex: ReadonlyMap<string, RecipeDef>,
-    private readonly questIndex: ReadonlyMap<string, QuestDef>,
-    private readonly noteIndex: ReadonlyMap<string, NoteDef>,
-    private readonly dialogIndex: ReadonlyMap<string, DialogDef>,
-    private readonly areaIndex: ReadonlyMap<string, AreaDef>,
-    readonly combat: CombatConfig,
-    readonly provisional = true,
-  ) {}
+  readonly items: readonly ItemDef[];
+  readonly equipmentList: readonly EquipmentDef[];
+  readonly enemies: readonly EnemyDef[];
+  readonly attacks: readonly AttackDef[];
+  readonly statuses: readonly StatusEffectDef[];
+  readonly recipes: readonly RecipeDef[];
+  readonly quests: readonly QuestDef[];
+  readonly notes: readonly NoteDef[];
+  readonly areas: readonly AreaDef[];
+  readonly dialogs: readonly DialogDef[];
+  readonly combat: CombatConfig;
 
-  static create(input: ContentInput): ContentRepository {
-    const items = parseCollection('items', input.items, ItemSchema);
-    const equipment = parseCollection('equipment', input.equipment, EquipmentSchema);
-    const enemies = parseCollection('enemies', input.enemies, EnemySchema);
-    const attacks = parseCollection('attacks', input.attacks, AttackSchema);
-    const statuses = parseCollection('status-effects', input.statuses, StatusEffectSchema);
-    const recipes = parseCollection('recipes', input.recipes, RecipeSchema);
-    const quests = parseCollection('quests', input.quests, QuestSchema);
-    const notes = parseCollection('notes', input.notes, NoteSchema);
-    const dialogs = parseCollection('dialogs', input.dialogs, DialogSchema);
-    const areas = parseCollection('areas', input.areas, AreaSchema);
-    const combatResult = CombatConfigSchema.safeParse(input.combat);
-    if (!combatResult.success) {
-      const issue = combatResult.error.issues[0];
+  private itemMap = new Map<string, ItemDef>();
+  private equipmentMap = new Map<string, EquipmentDef>();
+  private enemyMap = new Map<string, EnemyDef>();
+  private attackMap = new Map<string, AttackDef>();
+  private statusMap = new Map<string, StatusEffectDef>();
+  private recipeMap = new Map<string, RecipeDef>();
+  private questMap = new Map<string, QuestDef>();
+  private noteMap = new Map<string, NoteDef>();
+  private areaMap = new Map<string, AreaDef>();
+  private dialogMap = new Map<string, DialogDef>();
+
+  constructor(raw: {
+    items: unknown;
+    equipment: unknown;
+    enemies: unknown;
+    attacks: unknown;
+    statuses: unknown;
+    recipes: unknown;
+    quests: unknown;
+    notes: unknown;
+    areas: unknown;
+    combat: unknown;
+    dialogs: unknown[];
+  }) {
+    this.items = Object.freeze(parseAll('items', ItemDefSchema, raw.items));
+    this.equipmentList = Object.freeze(parseAll('equipment', EquipmentDefSchema, raw.equipment));
+    this.enemies = Object.freeze(parseAll('enemies', EnemyDefSchema, raw.enemies));
+    this.attacks = Object.freeze(parseAll('attacks', AttackDefSchema, raw.attacks));
+    this.statuses = Object.freeze(parseAll('status-effects', StatusEffectDefSchema, raw.statuses));
+    this.recipes = Object.freeze(parseAll('recipes', RecipeDefSchema, raw.recipes));
+    this.quests = Object.freeze(parseAll('quests', QuestDefSchema, raw.quests));
+    this.notes = Object.freeze(parseAll('notes', NoteDefSchema, raw.notes));
+    this.areas = Object.freeze(parseAll('areas', AreaDefSchema, raw.areas));
+
+    const combatParsed = CombatConfigSchema.safeParse(raw.combat);
+    if (!combatParsed.success) {
+      const issue = combatParsed.error.issues[0];
       throw new ContentValidationError(
-        issue?.message ?? 'Invalid combat configuration.',
-        'combat.json',
-        issue?.path.join('.') ?? '',
+        `Data konten "combat" tidak valid di ${issue?.path.join('.') ?? '?'}: ${issue?.message ?? 'unknown'}`,
       );
     }
+    this.combat = Object.freeze(combatParsed.data);
 
-    const itemIndex = indexById('items', items);
-    const equipmentIndex = indexById('equipment', equipment);
-    const enemyIndex = indexById('enemies', enemies);
-    const attackIndex = indexById('attacks', attacks);
-    const statusIndex = indexById('status-effects', statuses);
-    const recipeIndex = indexById('recipes', recipes);
-    const questIndex = indexById('quests', quests);
-    const noteIndex = indexById('notes', notes);
-    const dialogIndex = indexById('dialogs', dialogs);
-    const areaIndex = indexById('areas', areas);
+    const dialogs: DialogDef[] = [];
+    for (const file of raw.dialogs) dialogs.push(...parseAll('dialogs', DialogDefSchema, file));
+    this.dialogs = Object.freeze(dialogs);
 
-    equipment.forEach((record) => {
-      if (record.attackId)
-        requireRef(attackIndex, 'equipment.json', record.id, 'attackId', record.attackId);
-    });
-    items.forEach((record) =>
-      record.use?.forEach((effect, index) => {
-        if (effect.type === 'status')
-          requireRef(statusIndex, 'items.json', record.id, `use.${index}.id`, effect.id);
-      }),
-    );
-    enemies.forEach((record) => {
-      record.attacks.forEach((ref, index) =>
-        requireRef(attackIndex, 'enemies.json', record.id, `attacks.${index}`, ref),
-      );
-      record.drops.forEach((drop, index) =>
-        requireRef(itemIndex, 'enemies.json', record.id, `drops.${index}.itemId`, drop.itemId),
-      );
-    });
-    requireRef(
-      statusIndex,
-      'combat.json',
-      'combat',
-      'perfectDodge.slow.statusId',
-      combatResult.data.perfectDodge.slow.statusId,
-    );
-    recipes.forEach((record) => {
-      requireRef(itemIndex, 'recipes.json', record.id, 'input.itemId', record.input.itemId);
-      requireRef(itemIndex, 'recipes.json', record.id, 'output.itemId', record.output.itemId);
-    });
-    quests.forEach((record) => {
-      record.objectives.forEach((objective, index) => {
-        const path = `objectives.${index}`;
-        if (objective.type === 'kill')
-          requireRef(enemyIndex, 'quests.json', record.id, `${path}.enemyId`, objective.enemyId);
-        if (objective.type === 'reach')
-          requireRef(areaIndex, 'quests.json', record.id, `${path}.areaId`, objective.areaId);
-        if (objective.type === 'talk')
-          requireRef(dialogIndex, 'quests.json', record.id, `${path}.dialogId`, objective.dialogId);
-        if (objective.type === 'collect_note')
-          requireRef(noteIndex, 'quests.json', record.id, `${path}.noteId`, objective.noteId);
-        if (objective.type === 'collect' || objective.type === 'deliver')
-          requireRef(itemIndex, 'quests.json', record.id, `${path}.itemId`, objective.itemId);
-      });
-      record.rewards.items?.forEach((reward, index) =>
-        requireRef(
-          itemIndex,
-          'quests.json',
-          record.id,
-          `rewards.items.${index}.itemId`,
-          reward.itemId,
-        ),
-      );
-      if (record.giver) requireRef(dialogIndex, 'quests.json', record.id, 'giver', record.giver);
-    });
-    notes.forEach((record) =>
-      requireRef(areaIndex, 'notes.json', record.id, 'areaId', record.areaId),
-    );
-    dialogs.forEach((dialog) => {
-      const nodes = new Map<string, (typeof dialog.nodes)[number]>();
-      dialog.nodes.forEach((node, index) => {
-        if (nodes.has(node.id)) {
-          throw new ContentValidationError(
-            'Duplicate dialog node ID.',
-            'dialogs.json',
-            `nodes.${index}.id`,
-            dialog.id,
-          );
-        }
-        nodes.set(node.id, node);
-      });
-      if (!nodes.has(dialog.start))
-        throw new ContentValidationError(
-          `Dialog start node "${dialog.start}" was not found.`,
-          'dialogs.json',
-          'start',
-          dialog.id,
-        );
-      dialog.nodes.forEach((node, index) => {
-        if (node.next)
-          requireRef(nodes, 'dialogs.json', dialog.id, `nodes.${index}.next`, node.next);
-        node.choices?.forEach((choice, choiceIndex) =>
-          requireRef(
-            nodes,
-            'dialogs.json',
-            dialog.id,
-            `nodes.${index}.choices.${choiceIndex}.next`,
-            choice.next,
-          ),
-        );
-        node.choices?.forEach((choice, choiceIndex) =>
-          choice.if?.forEach((condition, conditionIndex) => {
-            if (condition.type === 'item')
-              requireRef(
-                itemIndex,
-                'dialogs.json',
-                dialog.id,
-                `nodes.${index}.choices.${choiceIndex}.if.${conditionIndex}.itemId`,
-                condition.itemId,
-              );
-          }),
-        );
-      });
-    });
+    const fill = <T extends { id: string }>(map: Map<string, T>, list: readonly T[], label: string) => {
+      for (const item of list) {
+        if (map.has(item.id)) throw new ContentValidationError(`ID duplikat di ${label}: ${item.id}`);
+        map.set(item.id, item);
+      }
+    };
+    fill(this.itemMap, this.items, 'items');
+    fill(this.equipmentMap, this.equipmentList, 'equipment');
+    fill(this.enemyMap, this.enemies, 'enemies');
+    fill(this.attackMap, this.attacks, 'attacks');
+    fill(this.statusMap, this.statuses, 'status-effects');
+    fill(this.recipeMap, this.recipes, 'recipes');
+    fill(this.questMap, this.quests, 'quests');
+    fill(this.noteMap, this.notes, 'notes');
+    fill(this.areaMap, this.areas, 'areas');
+    fill(this.dialogMap, this.dialogs, 'dialogs');
 
-    const areaBundleNames = new Set<string>();
-    areas.forEach((area) => {
-      const expected = `area:${area.id}`;
-      if (area.bundle !== expected)
-        throw new ContentValidationError(
-          `Area bundle must be "${expected}".`,
-          'areas.json',
-          'bundle',
-          area.id,
-        );
-      if (areaBundleNames.has(area.bundle))
-        throw new ContentValidationError(
-          'Duplicate area bundle name.',
-          'areas.json',
-          'bundle',
-          area.id,
-        );
-      areaBundleNames.add(area.bundle);
-    });
-
-    deepFreeze([
-      items,
-      equipment,
-      enemies,
-      attacks,
-      statuses,
-      recipes,
-      quests,
-      notes,
-      dialogs,
-      areas,
-      combatResult.data,
-    ]);
-    return new ContentRepository(
-      freezeMap(itemIndex),
-      freezeMap(equipmentIndex),
-      freezeMap(enemyIndex),
-      freezeMap(attackIndex),
-      freezeMap(statusIndex),
-      freezeMap(recipeIndex),
-      freezeMap(questIndex),
-      freezeMap(noteIndex),
-      freezeMap(dialogIndex),
-      freezeMap(areaIndex),
-      combatResult.data,
-    );
+    this.checkIntegrity();
+    Object.freeze(this);
   }
 
-  private get<T>(collection: string, index: ReadonlyMap<string, T>, id: string): T {
-    const record = index.get(id);
-    if (!record) throw new ContentLookupError(collection, id);
-    return record;
+  private checkIntegrity(): void {
+    const need = (cond: boolean, msg: string) => {
+      if (!cond) throw new ContentValidationError(`Integritas konten: ${msg}`);
+    };
+    for (const item of this.items) {
+      for (const use of item.use ?? []) {
+        if (use.type === 'status') need(this.statusMap.has(use.id), `item ${item.id} merujuk status hilang ${use.id}`);
+      }
+    }
+    for (const eq of this.equipmentList) {
+      if (eq.slot === 'weapon') need(!!eq.attackId && this.attackMap.has(eq.attackId), `equipment ${eq.id} merujuk serangan hilang ${eq.attackId}`);
+    }
+    for (const enemy of this.enemies) {
+      for (const a of enemy.attacks) need(this.attackMap.has(a), `enemy ${enemy.id} merujuk serangan hilang ${a}`);
+      for (const d of enemy.drops) need(this.itemMap.has(d.itemId), `enemy ${enemy.id} merujuk item hilang ${d.itemId}`);
+      for (const d2 of enemy.drops) need(d2.qty[0] <= d2.qty[1], `enemy ${enemy.id} drop qty terbalik`);
+    }
+    for (const recipe of this.recipes) {
+      need(this.itemMap.has(recipe.input.itemId), `recipe ${recipe.id} input hilang ${recipe.input.itemId}`);
+      need(this.itemMap.has(recipe.output.itemId), `recipe ${recipe.id} output hilang ${recipe.output.itemId}`);
+    }
+    for (const quest of this.quests) {
+      for (const obj of quest.objectives) {
+        if (obj.type === 'kill') need(this.enemyMap.has(obj.enemyId), `quest ${quest.id} enemy hilang ${obj.enemyId}`);
+        if (obj.type === 'reach') need(this.areaMap.has(obj.areaId), `quest ${quest.id} area hilang ${obj.areaId}`);
+        if (obj.type === 'collect_note') need(this.noteMap.has(obj.noteId), `quest ${quest.id} note hilang ${obj.noteId}`);
+        if (obj.type === 'collect') need(this.itemMap.has(obj.itemId), `quest ${quest.id} item hilang ${obj.itemId}`);
+        if (obj.type === 'talk') need(this.dialogMap.has(obj.dialogId), `quest ${quest.id} dialog hilang ${obj.dialogId}`);
+      }
+      for (const r of quest.rewards.items ?? []) {
+        need(this.itemMap.has(r.itemId), `quest ${quest.id} hadiah item hilang ${r.itemId}`);
+      }
+    }
+    for (const note of this.notes) need(this.areaMap.has(note.areaId), `note ${note.id} area hilang ${note.areaId}`);
+    for (const area of this.areas) need(area.map.endsWith('.tmj'), `area ${area.id} map bukan .tmj`);
+    for (const dlg of this.dialogs) {
+      const ids = new Set(dlg.nodes.map((n) => n.id));
+      need(ids.has(dlg.start), `dialog ${dlg.id} start node hilang ${dlg.start}`);
+      for (const node of dlg.nodes) {
+        for (const target of [node.next, ...(node.choices ?? []).map((c) => c.next)]) {
+          if (target) need(ids.has(target), `dialog ${dlg.id} node ${node.id} merujuk node hilang ${target}`);
+        }
+        for (const eff of node.effects ?? []) {
+          if (eff.type === 'startQuest') need(this.questMap.has(eff.questId), `dialog ${dlg.id} quest hilang ${eff.questId}`);
+          if (eff.type === 'giveItem') need(this.itemMap.has(eff.itemId), `dialog ${dlg.id} item hilang ${eff.itemId}`);
+        }
+      }
+    }
+  }
+
+  private get<T>(map: Map<string, T>, id: string, kind: string): T {
+    const v = map.get(id);
+    if (!v) throw new ContentValidationError(`${kind} tidak dikenal: ${id}`);
+    return v;
   }
 
   item(id: string): ItemDef {
-    return this.get('item', this.itemIndex, id);
+    return this.get(this.itemMap, id, 'Item');
   }
   equipment(id: string): EquipmentDef {
-    return this.get('equipment', this.equipmentIndex, id);
+    return this.get(this.equipmentMap, id, 'Equipment');
   }
   enemy(id: string): EnemyDef {
-    return this.get('enemy', this.enemyIndex, id);
+    return this.get(this.enemyMap, id, 'Musuh');
   }
   attack(id: string): AttackDef {
-    return this.get('attack', this.attackIndex, id);
+    return this.get(this.attackMap, id, 'Serangan');
   }
   status(id: string): StatusEffectDef {
-    return this.get('status', this.statusIndex, id);
+    return this.get(this.statusMap, id, 'Status');
   }
   recipe(id: string): RecipeDef {
-    return this.get('recipe', this.recipeIndex, id);
+    return this.get(this.recipeMap, id, 'Resep');
   }
   quest(id: string): QuestDef {
-    return this.get('quest', this.questIndex, id);
+    return this.get(this.questMap, id, 'Quest');
   }
   note(id: string): NoteDef {
-    return this.get('note', this.noteIndex, id);
-  }
-  dialog(id: string): DialogDef {
-    return this.get('dialog', this.dialogIndex, id);
+    return this.get(this.noteMap, id, 'Catatan');
   }
   area(id: string): AreaDef {
-    return this.get('area', this.areaIndex, id);
+    return this.get(this.areaMap, id, 'Area');
   }
-  items(): readonly ItemDef[] {
-    return Object.freeze([...this.itemIndex.values()]);
+  dialog(id: string): DialogDef {
+    return this.get(this.dialogMap, id, 'Dialog');
   }
-  equipmentList(): readonly EquipmentDef[] {
-    return Object.freeze([...this.equipmentIndex.values()]);
+  hasDialog(id: string): boolean {
+    return this.dialogMap.has(id);
   }
-  enemies(): readonly EnemyDef[] {
-    return Object.freeze([...this.enemyIndex.values()]);
+  hasItem(id: string): boolean {
+    return this.itemMap.has(id);
   }
-  attacks(): readonly AttackDef[] {
-    return Object.freeze([...this.attackIndex.values()]);
+  hasEquipment(id: string): boolean {
+    return this.equipmentMap.has(id);
   }
-  statuses(): readonly StatusEffectDef[] {
-    return Object.freeze([...this.statusIndex.values()]);
+  hasArea(id: string): boolean {
+    return this.areaMap.has(id);
   }
-  recipes(): readonly RecipeDef[] {
-    return Object.freeze([...this.recipeIndex.values()]);
+  cookRecipe(itemId: string): RecipeDef | undefined {
+    return this.recipes.find((r) => r.input.itemId === itemId);
   }
-  quests(): readonly QuestDef[] {
-    return Object.freeze([...this.questIndex.values()]);
-  }
-  notes(): readonly NoteDef[] {
-    return Object.freeze([...this.noteIndex.values()]);
-  }
-  dialogs(): readonly DialogDef[] {
-    return Object.freeze([...this.dialogIndex.values()]);
-  }
-  areas(): readonly AreaDef[] {
-    return Object.freeze([...this.areaIndex.values()]);
-  }
+}
+
+export function loadContent(): ContentRepository {
+  return new ContentRepository({
+    items: itemsJson,
+    equipment: equipmentJson,
+    enemies: enemiesJson,
+    attacks: attacksJson,
+    statuses: statusEffectsJson,
+    recipes: recipesJson,
+    quests: questsJson,
+    notes: notesJson,
+    areas: areasJson,
+    combat: combatJson,
+    dialogs: [guildDialogsJson, worldDialogsJson],
+  });
 }

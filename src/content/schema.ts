@@ -1,205 +1,195 @@
+// Skema Zod untuk semua data konten. Data divalidasi saat boot.
 import { z } from 'zod';
 
-const id = z.string().min(1);
-const nonEmpty = z.string().min(1);
-const positive = z.number().positive();
-const nonNegative = z.number().nonnegative();
-
 export const UseEffectSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('heal'), amount: positive }),
-  z.strictObject({ type: z.literal('status'), id }),
+  z.object({ type: z.literal('heal'), amount: z.number().positive() }),
+  z.object({ type: z.literal('status'), id: z.string() }),
 ]);
+export type UseEffect = z.infer<typeof UseEffectSchema>;
 
-export const ItemSchema = z.strictObject({
-  id,
-  name: nonEmpty,
-  description: z.string(),
+export const ItemDefSchema = z.object({
+  id: z.string().startsWith('item_'),
+  name: z.string().min(1),
   type: z.enum(['ingredient', 'food', 'quest']),
-  stackMax: positive,
-  icon: nonEmpty,
+  stackMax: z.number().int().min(1).max(12),
+  description: z.string(),
+  icon: z.string(),
   use: z.array(UseEffectSchema).optional(),
 });
+export type ItemDef = z.infer<typeof ItemDefSchema>;
 
-export const EquipmentSchema = z.strictObject({
-  id,
-  name: nonEmpty,
+export const EquipmentDefSchema = z.object({
+  id: z.string().startsWith('equip_'),
+  name: z.string().min(1),
   description: z.string(),
   slot: z.enum(['weapon', 'armor']),
-  atk: nonNegative.optional(),
-  def: nonNegative.optional(),
-  attackId: id.optional(),
-  icon: nonEmpty,
+  atk: z.number().optional(),
+  def: z.number().optional(),
+  attackId: z.string().optional(),
+  icon: z.string(),
 });
+export type EquipmentDef = z.infer<typeof EquipmentDefSchema>;
 
-export const AttackSchema = z.strictObject({
-  id,
-  windupMs: nonNegative,
-  activeMs: positive,
-  recoveryMs: nonNegative,
-  power: nonNegative,
-  knockbackPx: nonNegative,
-  hitbox: z.strictObject({ w: positive, h: positive, reach: nonNegative }),
+export const AttackDefSchema = z.object({
+  id: z.string().startsWith('attack_'),
+  windupMs: z.number().positive(),
+  activeMs: z.number().positive(),
+  recoveryMs: z.number().min(0),
+  power: z.number(),
+  knockbackPx: z.number().min(0),
+  hitbox: z.object({ w: z.number().positive(), h: z.number().positive(), reach: z.number().min(0) }),
   telegraph: z.enum(['flash', 'line']),
 });
+export type AttackDef = z.infer<typeof AttackDefSchema>;
 
-const DropSchema = z.strictObject({
-  itemId: id,
-  chance: z.number().min(0).max(1),
-  qty: z.tuple([positive, positive]).refine(([min, max]) => min <= max, {
-    message: 'Minimum quantity must not exceed maximum quantity',
-  }),
+export const EnemyDefSchema = z.object({
+  id: z.string().startsWith('enemy_'),
+  name: z.string().min(1),
+  hp: z.number().int().positive(),
+  atk: z.number().min(0),
+  def: z.number().min(0),
+  speed: z.number().positive(),
+  aggroRadius: z.number().positive(),
+  attackRange: z.number().positive(),
+  attacks: z.array(z.string()).min(1),
+  drops: z.array(
+    z.object({
+      itemId: z.string(),
+      chance: z.number().min(0).max(1),
+      qty: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
+    }),
+  ),
+  xp: z.number().int().min(0),
+  sprite: z.string(),
 });
+export type EnemyDef = z.infer<typeof EnemyDefSchema>;
 
-export const EnemySchema = z.strictObject({
-  id,
-  name: nonEmpty,
-  hp: positive,
-  atk: nonNegative,
-  def: nonNegative,
-  speed: nonNegative,
-  aggroRadius: nonNegative,
-  attackRange: nonNegative,
-  attacks: z.array(id),
-  drops: z.array(DropSchema),
-  xp: nonNegative,
-  sprite: nonEmpty,
+export const AreaDefSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  map: z.string(),
+  bundle: z.string(),
+  safe: z.boolean(),
+  music: z.string().optional(),
+  theme: z.string().optional(),
 });
+export type AreaDef = z.infer<typeof AreaDefSchema>;
 
-export const StatusEffectSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    id,
-    kind: z.literal('modifier'),
-    stack: z.enum(['ignore', 'refresh']),
-    durationMs: positive,
-    speedMult: positive,
-    affectsAttackTiming: z.boolean().optional(),
-  }),
-  z.strictObject({
-    id,
-    kind: z.literal('dot'),
-    stack: z.enum(['ignore', 'refresh']),
-    durationMs: positive,
-    tickMs: positive,
-    tickDamage: positive,
-  }),
+export const ObjectiveSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('kill'), enemyId: z.string(), count: z.number().int().positive(), label: z.string().optional() }),
+  z.object({ type: z.literal('reach'), areaId: z.string(), label: z.string().optional() }),
+  z.object({ type: z.literal('talk'), dialogId: z.string(), label: z.string().optional() }),
+  z.object({ type: z.literal('collect_note'), noteId: z.string(), label: z.string().optional() }),
+  z.object({ type: z.literal('collect'), itemId: z.string(), count: z.number().int().positive(), label: z.string().optional() }),
+  z.object({ type: z.literal('light_campfire'), label: z.string().optional() }),
 ]);
+export type Objective = z.infer<typeof ObjectiveSchema>;
 
-export const RecipeSchema = z.strictObject({
-  id,
-  station: z.literal('campfire'),
-  input: z.strictObject({ itemId: id, qty: positive }),
-  output: z.strictObject({ itemId: id, qty: positive }),
-  timeMs: positive,
-});
-
-const ObjectiveSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('kill'), enemyId: id, count: positive }),
-  z.strictObject({ type: z.literal('reach'), areaId: id }),
-  z.strictObject({ type: z.literal('talk'), dialogId: id }),
-  z.strictObject({ type: z.literal('collect_note'), noteId: id }),
-  z.strictObject({ type: z.literal('collect'), itemId: id, count: positive }),
-  z.strictObject({ type: z.literal('deliver'), itemId: id, count: positive }),
-]);
-
-export const QuestSchema = z.strictObject({
-  id,
-  title: nonEmpty,
+export const QuestDefSchema = z.object({
+  id: z.string().startsWith('quest_'),
+  title: z.string().min(1),
   description: z.string(),
-  giver: id.optional(),
-  objectives: z.array(ObjectiveSchema),
-  rewards: z.strictObject({
-    xp: nonNegative.optional(),
-    items: z.array(z.strictObject({ itemId: id, qty: positive })).optional(),
+  giver: z.string().optional(),
+  autoStart: z.boolean().optional(),
+  objectives: z.array(ObjectiveSchema).min(1),
+  rewards: z.object({
+    xp: z.number().int().min(0).optional(),
+    items: z.array(z.object({ itemId: z.string(), qty: z.number().int().positive() })).optional(),
   }),
 });
+export type QuestDef = z.infer<typeof QuestDefSchema>;
 
-export const NoteSchema = z.strictObject({
-  id,
-  title: nonEmpty,
-  requires: z.array(nonEmpty),
-  areaId: id,
+export const NoteDefSchema = z.object({
+  id: z.string().startsWith('note_'),
+  title: z.string().min(1),
+  requires: z.array(z.string()),
+  areaId: z.string(),
   theme: z.string(),
   text: z.string(),
 });
+export type NoteDef = z.infer<typeof NoteDefSchema>;
 
-const DialogConditionSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('flag'), flag: nonEmpty }),
-  z.strictObject({ type: z.literal('item'), itemId: id, qty: positive.optional() }),
-  z
-    .strictObject({
-      type: z.literal('time'),
-      afterMs: nonNegative.optional(),
-      beforeMs: nonNegative.optional(),
-    })
-    .refine((condition) => condition.afterMs !== undefined || condition.beforeMs !== undefined, {
-      message: 'Time condition requires afterMs or beforeMs',
-    })
-    .refine(
-      (condition) =>
-        condition.afterMs === undefined ||
-        condition.beforeMs === undefined ||
-        condition.afterMs <= condition.beforeMs,
-      { message: 'afterMs must not exceed beforeMs' },
-    ),
+export const DialogEffectSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('setFlag'), flag: z.string() }),
+  z.object({ type: z.literal('startQuest'), questId: z.string() }),
+  z.object({ type: z.literal('giveItem'), itemId: z.string(), qty: z.number().int().positive() }),
 ]);
+export type DialogEffect = z.infer<typeof DialogEffectSchema>;
 
-const DialogEffectSchema = z.strictObject({ type: z.literal('setFlag'), flag: nonEmpty });
+export const DialogChoiceSchema = z.object({
+  text: z.string(),
+  next: z.string(),
+  if: z.array(z.string()).optional(),
+  ifNot: z.array(z.string()).optional(),
+});
+export type DialogChoice = z.infer<typeof DialogChoiceSchema>;
 
-const DialogNodeSchema = z.strictObject({
-  id,
-  speaker: nonEmpty.optional(),
-  lines: z.array(z.string()).min(1),
-  choices: z
-    .array(
-      z.strictObject({ text: nonEmpty, next: id, if: z.array(DialogConditionSchema).optional() }),
-    )
-    .optional(),
-  next: id.optional(),
+export const DialogNodeSchema = z.object({
+  id: z.string(),
+  speaker: z.string().optional(),
+  lines: z.array(z.string()),
+  choices: z.array(DialogChoiceSchema).optional(),
+  next: z.string().optional(),
   effects: z.array(DialogEffectSchema).optional(),
+  if: z.array(z.string()).optional(),
+  ifNot: z.array(z.string()).optional(),
 });
+export type DialogNode = z.infer<typeof DialogNodeSchema>;
 
-export const DialogSchema = z.strictObject({
-  id,
+export const DialogDefSchema = z.object({
+  id: z.string().startsWith('dlg_'),
+  start: z.string(),
   nodes: z.array(DialogNodeSchema).min(1),
-  start: id,
 });
+export type DialogDef = z.infer<typeof DialogDefSchema>;
 
-export const AreaSchema = z.strictObject({
-  id,
-  name: nonEmpty,
-  map: nonEmpty,
-  bundle: nonEmpty,
-  safe: z.boolean(),
-  music: nonEmpty.optional(),
+export const RecipeDefSchema = z.object({
+  id: z.string().startsWith('recipe_'),
+  station: z.literal('campfire'),
+  input: z.object({ itemId: z.string(), qty: z.number().int().positive() }),
+  output: z.object({ itemId: z.string(), qty: z.number().int().positive() }),
+  timeMs: z.number().positive(),
 });
+export type RecipeDef = z.infer<typeof RecipeDefSchema>;
 
-export const CombatConfigSchema = z.strictObject({
-  dash: z.strictObject({
-    distancePx: positive,
-    durationMs: positive,
-    staminaCost: nonNegative,
-    cooldownMs: nonNegative,
+export const StatusEffectDefSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['modifier', 'dot']),
+  stack: z.enum(['ignore', 'refresh']),
+  durationMs: z.number().positive(),
+  speedMult: z.number().positive().optional(),
+  tickMs: z.number().positive().optional(),
+  tickDamage: z.number().positive().optional(),
+  affectsAttackTiming: z.boolean().optional(),
+});
+export type StatusEffectDef = z.infer<typeof StatusEffectDefSchema>;
+
+export const CombatConfigSchema = z.object({
+  dash: z.object({
+    distancePx: z.number().positive(),
+    durationMs: z.number().positive(),
+    staminaCost: z.number().min(0),
+    cooldownMs: z.number().min(0),
   }),
-  perfectDodge: z.strictObject({
-    windowMs: positive,
-    iframesMs: positive,
-    cooldownMs: positive,
-    slow: z.strictObject({ statusId: id, durationMs: positive }),
+  perfectDodge: z.object({
+    windowMs: z.number().positive(),
+    iframesMs: z.number().min(0),
+    cooldownMs: z.number().min(0),
+    slow: z.object({ statusId: z.string(), durationMs: z.number().positive() }),
   }),
-  parry: z.strictObject({ windowMs: positive, knockbackPx: nonNegative, enemyStaggerMs: positive }),
-  damage: z.strictObject({ variance: z.number().min(0).max(1) }),
-  inputBufferMs: nonNegative,
+  parry: z.object({
+    windowMs: z.number().positive(),
+    knockbackPx: z.number().min(0),
+    enemyStaggerMs: z.number().min(0),
+  }),
+  damage: z.object({ variance: z.number().min(0).max(1) }),
+  inputBufferMs: z.number().min(0),
+  leveling: z.object({
+    xpBase: z.number().positive(),
+    xpGrowth: z.number().min(1),
+    hpPerLevel: z.number().int().min(0),
+    staminaPerLevel: z.number().int().min(0),
+    atkPerLevel: z.number().int().min(0),
+  }),
 });
-
-export type UseEffect = z.infer<typeof UseEffectSchema>;
-export type ItemDef = z.infer<typeof ItemSchema>;
-export type EquipmentDef = z.infer<typeof EquipmentSchema>;
-export type AttackDef = z.infer<typeof AttackSchema>;
-export type EnemyDef = z.infer<typeof EnemySchema>;
-export type StatusEffectDef = z.infer<typeof StatusEffectSchema>;
-export type RecipeDef = z.infer<typeof RecipeSchema>;
-export type QuestDef = z.infer<typeof QuestSchema>;
-export type NoteDef = z.infer<typeof NoteSchema>;
-export type DialogDef = z.infer<typeof DialogSchema>;
-export type AreaDef = z.infer<typeof AreaSchema>;
 export type CombatConfig = z.infer<typeof CombatConfigSchema>;

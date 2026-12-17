@@ -1,112 +1,78 @@
-import type { StatusEffectDef } from '../content/schema';
-import type { ActiveStatus } from '../ecs/components/StatusEffects';
+// Status effect: slow (modifier, tidak ditumpuk) dan poison (dot, refresh).
+import type { StatusEffectDef } from '@/content/schema';
 
-export type { ActiveStatus };
-
-export interface StatusTick {
-  defId: string;
-  damage: number;
+export interface ActiveStatus {
+  id: string;
+  remainingMs: number;
+  tickTimerMs: number;
 }
 
-function validateDef(def: StatusEffectDef): void {
-  if (!Number.isFinite(def.durationMs) || def.durationMs <= 0) {
-    throw new RangeError(`Status "${def.id}" durationMs must be finite and positive.`);
-  }
-  if (def.kind === 'dot') {
-    if (!def.tickMs || !Number.isFinite(def.tickMs) || def.tickMs <= 0) {
-      throw new RangeError(`Status "${def.id}" tickMs must be finite and positive.`);
-    }
-    if (def.tickDamage === undefined || !Number.isFinite(def.tickDamage) || def.tickDamage < 0) {
-      throw new RangeError(`Status "${def.id}" tickDamage must be finite and non-negative.`);
-    }
-  }
-  if (
-    def.kind === 'modifier' &&
-    def.speedMult !== undefined &&
-    (!Number.isFinite(def.speedMult) || def.speedMult < 0)
-  ) {
-    throw new RangeError(`Status "${def.id}" speedMult must be finite and non-negative.`);
-  }
-}
+export class StatusStore {
+  private list: ActiveStatus[] = [];
 
-/**
- * Apply a status following its data stack rule. `ignore` leaves an existing
- * instance untouched (returns false); `refresh` extends expiry and resets
- * the tick schedule. Returns whether the status was applied.
- */
-export function applyStatus(
-  active: ActiveStatus[],
-  def: StatusEffectDef,
-  nowMs: number,
-  durationOverrideMs?: number,
-): boolean {
-  validateDef(def);
-  if (!Number.isFinite(nowMs) || nowMs < 0) {
-    throw new RangeError('Status application time must be finite and non-negative.');
-  }
-  const durationMs = durationOverrideMs ?? def.durationMs;
-  if (!Number.isFinite(durationMs) || durationMs <= 0) {
-    throw new RangeError('Status duration override must be finite and positive.');
-  }
-  const existing = active.find((status) => status.defId === def.id);
-  if (existing) {
-    if (def.stack === 'ignore') return false;
-    existing.endsAtMs = nowMs + durationMs;
-    existing.nextTickAtMs = def.kind === 'dot' ? nowMs + def.tickMs! : existing.endsAtMs;
+  constructor(private defOf: (id: string) => StatusEffectDef | undefined) {}
+
+  /**
+   * Terapkan status. stack "ignore": jika sudah ada, abaikan (tidak menumpuk).
+   * stack "refresh": perbarui durasi.
+   * @returns true jika status baru ditambahkan atau diperbarui.
+   */
+  apply(id: string, durationMs?: number): boolean {
+    const def = this.defOf(id);
+    if (!def) return false;
+    const dur = durationMs ?? def.durationMs;
+    const existing = this.list.find((s) => s.id === id);
+    if (existing) {
+      if (def.stack === 'ignore') return false;
+      existing.remainingMs = dur;
+      return true;
+    }
+    this.list.push({ id, remainingMs: dur, tickTimerMs: 0 });
     return true;
   }
-  active.push({
-    defId: def.id,
-    endsAtMs: nowMs + durationMs,
-    nextTickAtMs: def.kind === 'dot' ? nowMs + def.tickMs! : nowMs + durationMs,
-  });
-  return true;
-}
 
-export function hasStatus(active: readonly ActiveStatus[], defId: string, nowMs: number): boolean {
-  return active.some((status) => status.defId === defId && nowMs < status.endsAtMs);
-}
-
-/** Product of active modifier speed multipliers at `nowMs` (1 when none). */
-export function getSpeedMultiplier(
-  active: readonly ActiveStatus[],
-  defsById: ReadonlyMap<string, StatusEffectDef>,
-  nowMs: number,
-): number {
-  let multiplier = 1;
-  for (const status of active) {
-    if (nowMs >= status.endsAtMs) continue;
-    const def = defsById.get(status.defId);
-    if (def?.kind === 'modifier' && def.speedMult !== undefined) multiplier *= def.speedMult;
-  }
-  return multiplier;
-}
-
-export function pruneExpiredStatuses(active: ActiveStatus[], nowMs: number): number {
-  let removed = 0;
-  for (let i = active.length - 1; i >= 0; i -= 1) {
-    if (nowMs >= active[i]!.endsAtMs) {
-      active.splice(i, 1);
-      removed += 1;
+  /** Majukan waktu status. @returns total damage dot yang harus diterapkan pada langkah ini. */
+  update(dtMs: number): number {
+    let dot = 0;
+    if (dtMs <= 0) return 0;
+    for (const s of this.list) {
+      const def = this.defOf(s.id);
+      s.remainingMs -= dtMs;
+      if (def && def.kind === 'dot' && def.tickMs && def.tickDamage) {
+        s.tickTimerMs += dtMs;
+        while (s.tickTimerMs >= def.tickMs) {
+          s.tickTimerMs -= def.tickMs;
+          dot += def.tickDamage;
+        }
+      }
     }
+    this.list = this.list.filter((s) => s.remainingMs > 0);
+    return dot;
   }
-  return removed;
-}
 
-/** Collect DoT ticks due at `nowMs`, advancing each schedule. No tick fires at/after expiry. */
-export function collectDueTicks(
-  active: ActiveStatus[],
-  defsById: ReadonlyMap<string, StatusEffectDef>,
-  nowMs: number,
-): StatusTick[] {
-  const ticks: StatusTick[] = [];
-  for (const status of active) {
-    const def = defsById.get(status.defId);
-    if (def?.kind !== 'dot') continue;
-    while (status.nextTickAtMs <= nowMs && status.nextTickAtMs < status.endsAtMs) {
-      ticks.push({ defId: status.defId, damage: def.tickDamage! });
-      status.nextTickAtMs += def.tickMs!;
+  /** Pengali kecepatan gerak (hasil kali modifier aktif). */
+  speedMult(): number {
+    let mult = 1;
+    for (const s of this.list) {
+      const def = this.defOf(s.id);
+      if (def && def.kind === 'modifier' && def.speedMult !== undefined) mult *= def.speedMult;
     }
+    return mult;
   }
-  return ticks;
+
+  has(id: string): boolean {
+    return this.list.some((s) => s.id === id);
+  }
+  remaining(id: string): number {
+    return this.list.find((s) => s.id === id)?.remainingMs ?? 0;
+  }
+  entries(): readonly ActiveStatus[] {
+    return this.list;
+  }
+  clear(): void {
+    this.list = [];
+  }
+  load(entries: readonly ActiveStatus[]): void {
+    this.list = entries.map((e) => ({ id: e.id, remainingMs: e.remainingMs, tickTimerMs: e.tickTimerMs }));
+  }
 }

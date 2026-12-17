@@ -1,61 +1,27 @@
+// Tas Regara: 3 slot, satu jenis item ditumpuk hingga stackMax (12 untuk item biasa).
+export const BAG_SLOTS = 3;
+export const DEFAULT_STACK_MAX = 12;
+
 export type BagSlot = { itemId: string; qty: number } | null;
 
-/**
- * Three-slot bag (ARCHITECT §12.1). Stack limits come from item data via the
- * injected lookup; `add` fills existing stacks first, then empty slots, and
- * returns how much actually fit — a full bag stores nothing extra.
- */
 export class Bag {
   readonly slots: [BagSlot, BagSlot, BagSlot] = [null, null, null];
 
-  /**
-   * Replaces every slot from a save, preserving the exact layout the player
-   * had (stacks are not re-merged). Stacks above the item's maximum are
-   * clamped; unknown or invalid entries become empty slots.
-   */
-  replaceSlots(slots: readonly (BagSlot | null)[]): void {
-    for (let index = 0; index < this.slots.length; index += 1) {
-      this.slots[index] = this.normalizeSlot(slots[index] ?? null);
-    }
-  }
+  constructor(private stackMaxOf: (itemId: string) => number = () => DEFAULT_STACK_MAX) {}
 
-  private normalizeSlot(slot: BagSlot | null): BagSlot {
-    if (!slot || !slot.itemId) return null;
-    const qty = Math.floor(slot.qty);
-    if (!Number.isFinite(qty) || qty <= 0) return null;
-    let max: number;
-    try {
-      max = this.stackMaxOf(slot.itemId);
-    } catch {
-      return null;
-    }
-    if (!Number.isInteger(max) || max <= 0) return null;
-    return { itemId: slot.itemId, qty: Math.min(max, qty) };
-  }
-
-  constructor(private readonly stackMaxOf: (itemId: string) => number) {
-    if (typeof stackMaxOf !== 'function') {
-      throw new Error('Bag requires a stackMaxOf lookup function.');
-    }
-  }
-
+  /** @returns jumlah yang berhasil disimpan (0 jika tas penuh). */
   add(itemId: string, qty: number): number {
-    if (!itemId) throw new Error('Bag itemId must be non-empty.');
-    validateQty(qty);
-    const max = this.stackMaxOf(itemId);
-    if (!Number.isInteger(max) || max <= 0) {
-      throw new Error(`Stack max for "${itemId}" must be a positive integer.`);
-    }
+    if (qty <= 0) return 0;
+    const max = Math.max(1, Math.min(12, this.stackMaxOf(itemId)));
     let left = qty;
-    for (const slot of this.slots) {
-      if (left === 0) break;
-      if (slot && slot.itemId === itemId && slot.qty < max) {
-        const put = Math.min(max - slot.qty, left);
-        slot.qty += put;
+    for (const s of this.slots) {
+      if (s && s.itemId === itemId && s.qty < max) {
+        const put = Math.min(max - s.qty, left);
+        s.qty += put;
         left -= put;
       }
     }
-    for (let i = 0; i < this.slots.length && left > 0; i += 1) {
+    for (let i = 0; i < this.slots.length && left > 0; i++) {
       if (this.slots[i] === null) {
         const put = Math.min(max, left);
         this.slots[i] = { itemId, qty: put };
@@ -65,50 +31,71 @@ export class Bag {
     return qty - left;
   }
 
+  /** @returns jumlah yang benar-benar dihapus. */
   remove(index: number, qty = 1): number {
-    if (!Number.isInteger(index) || index < 0 || index >= this.slots.length) {
-      throw new RangeError(`Bag slot index ${index} is out of range.`);
-    }
-    validateQty(qty);
-    const slot = this.slots[index];
-    if (!slot) return 0;
-    const removed = Math.min(slot.qty, qty);
-    slot.qty -= removed;
-    if (slot.qty <= 0) this.slots[index] = null;
+    const s = this.slots[index];
+    if (!s || qty <= 0) return 0;
+    const removed = Math.min(s.qty, qty);
+    s.qty -= removed;
+    if (s.qty <= 0) this.slots[index] = null;
     return removed;
   }
 
-  removeByItemId(itemId: string, qty: number): number {
-    validateQty(qty);
+  count(itemId: string): number {
+    let n = 0;
+    for (const s of this.slots) if (s && s.itemId === itemId) n += s.qty;
+    return n;
+  }
+
+  has(itemId: string, qty = 1): boolean {
+    return this.count(itemId) >= qty;
+  }
+
+  /** Hapus sejumlah item dari tumpukan mana pun. @returns jumlah terhapus. */
+  removeItem(itemId: string, qty: number): number {
     let left = qty;
     let removed = 0;
-    for (let i = 0; i < this.slots.length && left > 0; i += 1) {
-      const slot = this.slots[i];
-      if (!slot || slot.itemId !== itemId) continue;
-      const take = Math.min(slot.qty, left);
-      slot.qty -= take;
-      if (slot.qty <= 0) this.slots[i] = null;
-      removed += take;
+    for (let i = 0; i < this.slots.length && left > 0; i++) {
+      const s = this.slots[i];
+      if (!s || s.itemId !== itemId) continue;
+      const take = Math.min(s.qty, left);
+      s.qty -= take;
       left -= take;
+      removed += take;
+      if (s.qty <= 0) this.slots[i] = null;
     }
     return removed;
   }
 
-  countOf(itemId: string): number {
-    let total = 0;
-    for (const slot of this.slots) {
-      if (slot && slot.itemId === itemId) total += slot.qty;
+  firstFreeIndex(): number {
+    return this.slots.findIndex((s) => s === null);
+  }
+
+  /** Jumlah yang masih bisa ditampung untuk item tertentu. */
+  spaceFor(itemId: string): number {
+    const max = Math.max(1, Math.min(12, this.stackMaxOf(itemId)));
+    let space = 0;
+    for (const s of this.slots) {
+      if (s === null) space += max;
+      else if (s.itemId === itemId) space += Math.max(0, max - s.qty);
     }
-    return total;
+    return space;
   }
 
-  has(itemId: string): boolean {
-    return this.countOf(itemId) > 0;
+  clear(): void {
+    this.slots[0] = null;
+    this.slots[1] = null;
+    this.slots[2] = null;
   }
-}
 
-function validateQty(qty: number): void {
-  if (!Number.isInteger(qty) || qty <= 0) {
-    throw new RangeError('Bag quantity must be a positive integer.');
+  load(slots: readonly ({ itemId: string; qty: number } | null)[]): void {
+    for (let i = 0; i < BAG_SLOTS; i++) {
+      const s = slots[i];
+      this.slots[i] = s ? { itemId: s.itemId, qty: s.qty } : null;
+    }
+  }
+
+  toJSON(): BagSlot[] {
+    return this.slots.map((s) => (s ? { itemId: s.itemId, qty: s.qty } : null));
   }
 }

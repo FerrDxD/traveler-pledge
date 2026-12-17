@@ -1,0 +1,523 @@
+// Panel overlay: menu jeda, tas, quest log, jurnal, api unggun, dan layar game over.
+import { Container, Graphics, Text } from 'pixi.js';
+import type { WorldScene } from '@/scenes/WorldScene';
+import { Button, drawPanel, makeText } from './primitives';
+import { SettingsView } from './SettingsView';
+import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
+
+export type PauseMode = 'menu' | 'bag' | 'quest' | 'journal' | 'campfire' | 'settings';
+
+export class PausePanel extends Container {
+  private g = new Graphics();
+  private content = new Container();
+  private titleText: Text;
+  private messageText: Text;
+  private hintText: Text;
+  private buttons: Button[] = [];
+  private focusIdx = 0;
+  private mode: PauseMode;
+  private returnMode: PauseMode | 'close' = 'menu';
+  private message = '';
+  private bagSel = 0;
+  private journalSel = 0;
+  private settingsView: SettingsView | null = null;
+  private busy = false;
+
+  constructor(
+    private world: WorldScene,
+    initialMode: PauseMode = 'menu',
+    direct = false,
+  ) {
+    super();
+    this.mode = initialMode;
+    this.returnMode = direct && initialMode !== 'menu' ? 'close' : 'menu';
+    this.titleText = makeText('', 'display', COLORS.fg);
+    this.titleText.anchor.set(0.5, 0);
+    this.titleText.position.set(INTERNAL_W / 2, 27);
+    this.messageText = makeText('', 'meta', COLORS.accent, 360, 'center');
+    this.messageText.anchor.set(0.5, 0);
+    this.messageText.position.set(INTERNAL_W / 2, 228);
+    this.hintText = makeText('', 'micro', COLORS.meta);
+    this.hintText.anchor.set(0.5, 0);
+    this.hintText.position.set(INTERNAL_W / 2, 255);
+    this.addChild(this.g, this.titleText, this.content, this.messageText, this.hintText);
+    this.rebuild();
+  }
+
+  private get game() {
+    return this.world.game;
+  }
+
+  private clearButtons(): void {
+    this.buttons = [];
+    this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
+    if (this.settingsView) {
+      if (this.settingsView.parent === this) this.removeChild(this.settingsView);
+      this.settingsView.destroy({ children: true });
+      this.settingsView = null;
+    }
+  }
+
+  private addButton(
+    label: string,
+    onClick: () => void,
+    x: number,
+    y: number,
+    w: number,
+    disabled = false,
+    h = 20,
+  ): Button {
+    const b = new Button(label, onClick, { w, h, kind: 'meta' });
+    b.position.set(x, y);
+    b.setDisabled(disabled);
+    b.on('pointerover', () => {
+      const i = this.buttons.indexOf(b);
+      if (i >= 0 && i !== this.focusIdx) this.setFocus(i);
+    });
+    this.buttons.push(b);
+    this.content.addChild(b);
+    return b;
+  }
+
+  private setFocus(i: number): void {
+    this.focusIdx = i;
+    this.buttons.forEach((b, k) => b.setFocused(k === i));
+  }
+
+  private resetFocus(): void {
+    this.focusIdx = 0;
+    const firstEnabled = this.buttons.findIndex((b) => !b.disabled);
+    for (let attempt = 0; attempt < this.buttons.length; attempt++) {
+      const idx = (firstEnabled + attempt) % this.buttons.length;
+      if (idx >= 0 && !this.buttons[idx]!.disabled) {
+        this.focusIdx = idx;
+        break;
+      }
+    }
+    this.buttons.forEach((b, k) => b.setFocused(k === this.focusIdx));
+  }
+
+  private moveFocus(delta: number): void {
+    if (this.buttons.length === 0) return;
+    let next = this.focusIdx;
+    for (let k = 0; k < this.buttons.length; k++) {
+      next = (next + delta + this.buttons.length) % this.buttons.length;
+      if (!this.buttons[next]!.disabled) break;
+    }
+    if (next === this.focusIdx) return;
+    this.game.audio.playSfx('sfx_ui');
+    this.setFocus(next);
+  }
+
+  private switchMode(next: PauseMode): void {
+    this.mode = next;
+    this.message = '';
+    this.focusIdx = 0;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
+    this.clearButtons();
+    drawPanel(this.g, 36, 16, 408, 238, { accent: true });
+    this.messageText.text = this.message;
+    this.messageText.visible = !!this.message;
+    if (this.mode === 'settings') {
+      this.titleText.text = '';
+      this.hintText.text = '';
+      this.settingsView = new SettingsView(this.game, () => {
+        this.mode = 'menu';
+        this.rebuild();
+      });
+      this.addChild(this.settingsView);
+      return;
+    }
+    this.hintText.text = '↑↓ pilih · E/Enter konfirmasi · Esc kembali';
+
+    if (this.mode === 'menu') {
+      this.titleText.text = 'Jeda';
+      const area = this.game.content.area(this.world.player.areaId).name;
+      const info = makeText(
+        `${area} · Lv ${this.world.player.level} · HP ${this.world.player.hp}/${this.world.player.maxHp()}`,
+        'micro',
+        COLORS.meta,
+      );
+      info.anchor.set(0.5, 0);
+      info.position.set(INTERNAL_W / 2, 48);
+      this.content.addChild(info);
+      const items: { label: string; run: () => void }[] = [
+        { label: 'Lanjutkan', run: () => this.world.closeOverlay() },
+        { label: 'Tas', run: () => this.switchMode('bag') },
+        { label: 'Quest Log', run: () => this.switchMode('quest') },
+        { label: 'Jurnal', run: () => this.switchMode('journal') },
+        {
+          label: 'Simpan',
+          run: () => {
+            if (this.busy) return;
+            this.busy = true;
+            void this.world
+              .manualSave()
+              .then((msg) => {
+                if (this.destroyed) return;
+                this.message = msg;
+                this.rebuild();
+              })
+              .finally(() => {
+                this.busy = false;
+              });
+          },
+        },
+        {
+          label: 'Muat Slot Aktif',
+          run: () => {
+            if (this.busy) return;
+            this.busy = true;
+            void this.world
+              .manualLoad()
+              .then((msg) => {
+                if (this.destroyed) return;
+                this.message = msg;
+                this.rebuild();
+              })
+              .catch((e: unknown) => {
+                if (this.destroyed) return;
+                this.message = e instanceof Error ? e.message : 'Gagal memuat.';
+                this.rebuild();
+              })
+              .finally(() => {
+                this.busy = false;
+              });
+          },
+        },
+        {
+          label: 'Pengaturan',
+          run: () => {
+            this.returnMode = 'menu';
+            this.switchMode('settings');
+          },
+        },
+        { label: 'Keluar ke Menu', run: () => void this.game.goMenu() },
+      ];
+      items.forEach((it, i) => this.addButton(it.label, it.run, 160, 64 + i * 21, 160));
+      this.resetFocus();
+      return;
+    }
+
+    if (this.mode === 'bag') {
+      this.titleText.text = 'Tas Regara';
+      const bag = this.world.bag;
+      if (bag.slots[this.bagSel] === null) {
+        const alt = bag.slots.findIndex((s) => s !== null);
+        this.bagSel = alt >= 0 ? alt : 0;
+      }
+      const slot = bag.slots[this.bagSel];
+      for (let i = 0; i < 3; i++) {
+        const s = bag.slots[i];
+        const label = s ? `Slot ${i + 1}: ${this.game.content.item(s.itemId).name} x${s.qty}` : `Slot ${i + 1}: kosong`;
+        const b = this.addButton(
+          label,
+          () => {
+            this.bagSel = i;
+            this.message = '';
+            this.rebuild();
+          },
+          48,
+          58 + i * 25,
+          196,
+          !s,
+        );
+        if (i === this.bagSel) b.setFocused(true);
+      }
+      // detail item terpilih
+      const dx = 256;
+      drawPanel(this.g, dx, 56, 172, 112, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
+      if (slot) {
+        const item = this.game.content.item(slot.itemId);
+        const name = makeText(item.name, 'meta', COLORS.accent, 160);
+        name.position.set(dx + 8, 62);
+        this.content.addChild(name);
+        const qty = makeText(`Jumlah ${slot.qty}/${item.stackMax}`, 'micro', COLORS.meta);
+        qty.position.set(dx + 8, 80);
+        this.content.addChild(qty);
+        const desc = makeText(item.description, 'micro', COLORS.fg, 156);
+        desc.position.set(dx + 8, 96);
+        this.content.addChild(desc);
+      } else {
+        const empty = makeText('Pilih slot untuk melihat detail.', 'micro', COLORS.meta, 156);
+        empty.position.set(dx + 8, 62);
+        this.content.addChild(empty);
+      }
+      const weapon = this.world.equipment.weapon ? this.game.content.equipment(this.world.equipment.weapon).name : '—';
+      const armor = this.world.equipment.armor ? this.game.content.equipment(this.world.equipment.armor).name : '—';
+      const eq = makeText(`Senjata: ${weapon}  ·  Zirah: ${armor}`, 'micro', COLORS.meta, 380);
+      eq.position.set(48, 138);
+      this.content.addChild(eq);
+      const itemDef = slot ? this.game.content.item(slot.itemId) : null;
+      const canUse = !!itemDef?.use && itemDef.use.length > 0;
+      this.addButton(
+        'Pakai',
+        () => {
+          const msg = this.world.useBagItem(this.bagSel);
+          this.message = msg;
+          this.rebuild();
+        },
+        48,
+        174,
+        110,
+        !canUse,
+      );
+      this.addButton(
+        'Buang 1',
+        () => {
+          const msg = this.world.discardBagItem(this.bagSel);
+          this.message = msg;
+          this.rebuild();
+        },
+        166,
+        174,
+        110,
+        !slot,
+      );
+      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 308, 174, 104);
+      this.setFocus(this.buttons.findIndex((b) => !b.disabled));
+      return;
+    }
+
+    if (this.mode === 'quest') {
+      this.titleText.text = 'Quest Log';
+      const active = this.world.questLog.activeViews();
+      const done = this.world.questLog.doneViews();
+      let y = 52;
+      if (active.length === 0) {
+        const none = makeText('Tidak ada quest aktif. Bicara dengan Master Guild.', 'meta', COLORS.meta, 370, 'center');
+        none.anchor.set(0.5, 0);
+        none.position.set(INTERNAL_W / 2, 100);
+        this.content.addChild(none);
+      }
+      for (const q of active) {
+        const title = makeText(`◆ ${q.def.title}`, 'meta', COLORS.accent);
+        title.position.set(52, y);
+        this.content.addChild(title);
+        y += 15;
+        q.def.objectives.forEach((obj, i) => {
+          const cur = q.progress[i] ?? 0;
+          const need = q.required[i] ?? 1;
+          const ok = cur >= need;
+          const label = obj.label ? obj.label : obj.type;
+          const line = makeText(`${ok ? '✓' : '○'} ${label}  (${Math.min(cur, need)}/${need})`, 'micro', ok ? COLORS.ok : COLORS.fg);
+          line.position.set(64, y);
+          this.content.addChild(line);
+          y += 12;
+        });
+        y += 4;
+      }
+      if (done.length > 0) {
+        const d = makeText(`Quest selesai: ${done.length}`, 'micro', COLORS.meta);
+        d.position.set(52, Math.min(y + 2, 214));
+        this.content.addChild(d);
+      }
+      this.addButton('Tutup', () => this.switchMode('menu'), 190, 214, 100);
+      this.resetFocus();
+      return;
+    }
+
+    if (this.mode === 'journal') {
+      this.titleText.text = 'Jurnal';
+      const notes = this.world.journal.collected;
+      const initial = this.world.journalInitialNote;
+      if (initial) {
+        const idx = notes.indexOf(initial);
+        if (idx >= 0) this.journalSel = idx;
+        this.world.journalInitialNote = null;
+      }
+      const total = this.game.content.notes.length;
+      const counter = makeText(`${notes.length}/${total} catatan terkumpul`, 'micro', COLORS.meta);
+      counter.anchor.set(1, 0);
+      counter.position.set(432, 50);
+      this.content.addChild(counter);
+      if (notes.length === 0) {
+        const none = makeText('Belum ada catatan yang terkumpul.', 'meta', COLORS.meta);
+        none.anchor.set(0.5, 0);
+        none.position.set(INTERNAL_W / 2, 110);
+        this.content.addChild(none);
+      } else {
+        this.journalSel = ((this.journalSel % notes.length) + notes.length) % notes.length;
+        const noteId = notes[this.journalSel]!;
+        const note = this.game.content.note(noteId);
+        const title = makeText(note.title, 'meta', COLORS.accent);
+        title.position.set(54, 52);
+        this.content.addChild(title);
+        const body = makeText(note.text, 'micro', COLORS.fg, 372);
+        body.position.set(54, 70);
+        this.content.addChild(body);
+        const missing = total - notes.length;
+        if (missing > 0) {
+          const miss = makeText(`Masih ada ${missing} catatan lain di dunia iblis.`, 'micro', COLORS.meta);
+          miss.position.set(54, 206);
+          this.content.addChild(miss);
+        }
+      }
+      this.addButton('◀ Sebelumnya', () => {
+        this.journalSel--;
+        this.rebuild();
+      }, 48, 224, 112, notes.length < 2, 18);
+      this.addButton('Berikutnya ▶', () => {
+        this.journalSel++;
+        this.rebuild();
+      }, 168, 224, 118, notes.length < 2, 18);
+      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 18);
+      this.resetFocus();
+      this.messageText.visible = false;
+      return;
+    }
+
+    if (this.mode === 'campfire') {
+      this.titleText.text = 'Api Unggun';
+      const meat = this.world.bag.count('item_strange_meat');
+      const cooked = this.world.bag.count('item_strange_meat_cooked');
+      const info = makeText(`Daging Aneh: ${meat}  ·  Daging Bakar: ${cooked}`, 'micro', COLORS.meta);
+      info.anchor.set(0.5, 0);
+      info.position.set(INTERNAL_W / 2, 50);
+      this.content.addChild(info);
+      this.addButton(
+        `Masak Daging Aneh (${meat})`,
+        () => {
+          this.message = this.world.cookAtCampfire();
+          this.rebuild();
+        },
+        130,
+        74,
+        220,
+        meat <= 0,
+      );
+      this.addButton(
+        'Istirahat (pulihkan HP & stamina)',
+        () => {
+          this.message = this.world.restAtCampfire();
+          this.rebuild();
+        },
+        130,
+        102,
+        220,
+      );
+      this.addButton(
+        'Simpan',
+        () => {
+          if (this.busy) return;
+          this.busy = true;
+          void this.world
+            .manualSave()
+            .then((msg) => {
+              if (this.destroyed) return;
+              this.message = msg;
+              this.rebuild();
+            })
+            .finally(() => {
+              this.busy = false;
+            });
+        },
+        130,
+        130,
+        220,
+      );
+      this.addButton('Tutup', () => this.world.closeOverlay(), 130, 158, 220);
+      this.messageText.position.set(INTERNAL_W / 2, 202);
+      this.resetFocus();
+      return;
+    }
+  }
+
+  onPause(): boolean {
+    if (this.mode === 'settings') {
+      if (this.settingsView?.handleBack()) return true;
+      this.mode = 'menu';
+      this.rebuild();
+      return true;
+    }
+    if (this.mode !== 'menu') {
+      if (this.returnMode === 'menu') this.switchMode('menu');
+      else this.world.closeOverlay();
+      return true;
+    }
+    return false;
+  }
+
+  update(_dtSec: number): void {
+    if (this.mode === 'settings') {
+      this.settingsView?.update(_dtSec);
+      return;
+    }
+    if (this.busy) return;
+    const input = this.game.input;
+    if (input.wasPressed('move_up')) this.moveFocus(-1);
+    else if (input.wasPressed('move_down')) this.moveFocus(1);
+    else if (input.wasPressed('move_left') && this.mode === 'journal') this.moveFocus(-1);
+    else if (input.wasPressed('move_right') && this.mode === 'journal') this.moveFocus(1);
+    else if (input.wasPressed('interact')) this.buttons[this.focusIdx]?.click();
+  }
+
+  /** Dibuka langsung lewat tombol tas atau interaksi api unggun: Tutup = keluar overlay. */
+  static open(world: WorldScene, mode: Exclude<PauseMode, 'settings'>): PausePanel {
+    return new PausePanel(world, mode, true);
+  }
+}
+
+export class GameOverPanel extends Container {
+  private g = new Graphics();
+  private msg: Text;
+  private buttons: Button[] = [];
+  private focus = 0;
+  private busy = false;
+
+  constructor(private world: WorldScene) {
+    super();
+    this.addChild(this.g);
+    drawPanel(this.g, 84, 56, 312, 158, { border: COLORS.danger, accent: false });
+    const title = makeText('Regara Gugur', 'display', COLORS.danger);
+    title.anchor.set(0.5, 0);
+    title.position.set(INTERNAL_W / 2, 70);
+    this.addChild(title);
+    const sub = makeText('Kegelapan dunia iblis menelannya...', 'meta', COLORS.fg, 270, 'center');
+    sub.anchor.set(0.5, 0);
+    sub.position.set(INTERNAL_W / 2, 100);
+    this.addChild(sub);
+    this.msg = makeText('', 'micro', COLORS.accent, 270, 'center');
+    this.msg.anchor.set(0.5, 0);
+    this.msg.position.set(INTERNAL_W / 2, 176);
+    this.addChild(this.msg);
+    const b1 = new Button('Muat Simpanan Terakhir', () => {
+      if (this.busy) return;
+      this.busy = true;
+      void this.world
+        .manualLoad()
+        .catch((e: unknown) => {
+          if (this.destroyed) return;
+          this.msg.text = e instanceof Error ? e.message : 'Tidak ada simpanan.';
+          this.busy = false;
+        })
+        .finally(() => {
+          this.busy = false;
+        });
+    }, { w: 220, h: 20, kind: 'meta' });
+    b1.position.set(130, 128);
+    const b2 = new Button('Kembali ke Menu', () => {
+      void this.world.game.goMenu();
+    }, { w: 220, h: 20, kind: 'meta' });
+    b2.position.set(130, 152);
+    b1.setFocused(true);
+    this.buttons = [b1, b2];
+    this.addChild(b1, b2);
+  }
+
+  update(_dt: number): void {
+    if (this.busy) return;
+    const input = this.world.game.input;
+    if (input.wasPressed('move_up') || input.wasPressed('move_down')) {
+      this.focus = 1 - this.focus;
+      this.buttons.forEach((b, i) => b.setFocused(i === this.focus));
+      this.world.game.audio.playSfx('sfx_ui');
+    } else if (input.wasPressed('interact')) {
+      this.buttons[this.focus]?.click();
+    }
+  }
+}
+
