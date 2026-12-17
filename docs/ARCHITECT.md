@@ -761,13 +761,13 @@ Kontrol sentuh adalah sumber input tambahan di lapisan presentasi; aksi game tet
 - **Modul:** `src/input/TouchInputAdapter.ts` membuat overlay DOM `#touch-controls` di `document.body`. Gaya dan posisinya ada di `index.html` (fixed, `pointer-events: none` di akar, `auto` di kontrol, `touch-action: none`, `env(safe-area-inset-*)`). `main.ts` memasang adapter setelah `InputManager` dibuat.
 - **Tampil/sembunyi:** `isTouchDevice()` bernilai true bila `matchMedia('(pointer: coarse)')`, `ontouchstart` ada, atau `navigator.maxTouchPoints > 0`. Di perangkat sentuh overlay langsung tampil; di desktop overlay tetap `display: none` sampai ada `pointerdown` bertipe `touch`.
 - **Joystick:** satu pointer joystick dengan pointer capture agar seret tetap terlacak. `joystickActions(dx, dy)` memetakan offset ke `move_left/right/up/down` dengan deadzone 10 px, termasuk diagonal. Tuas dibatasi 30% lebar joystick. Aksi disuntik sekali saat arah berubah (`injectPress`) dan dilepas saat arah berubah atau pointer berakhir. Dengan begitu `down()` tetap true untuk gerak dunia, sedangkan `wasPressed()` hanya sekali per tekan untuk menu/dialog.
-- **Tombol:** Serang → `attack`, Dash → `dash`, Interaksi → `interact`, Tas → `bag`, Jeda → `pause`. Setiap pointer dicatat di peta per-pointer; `pointerdown` memanggil `injectPress`, lalu `pointerup`/`pointercancel`/`lostpointercapture` memanggil `release`. Beberapa pointer bisa menekan tombol berbeda bersamaan (mis. joystick + Dash). Bila dua jari menahan tombol yang sama, aksi baru dilepas setelah jari terakhir mengangkat. Klik mouse selain tombol kiri diabaikan.
+- **Tombol:** Serang → `attack`, Dash → `dash`, Interaksi → `interact`, Item 1–3 → `use_item_1/2/3`, Tas → `bag`, Jeda → `pause`. Setiap pointer dicatat di peta per-pointer; `pointerdown` memanggil `injectPress`, lalu `pointerup`/`pointercancel`/`lostpointercapture` memanggil `release`. Beberapa pointer bisa menekan tombol berbeda bersamaan (mis. joystick + Dash). Bila dua jari menahan tombol yang sama, aksi baru dilepas setelah jari terakhir mengangkat. Klik mouse selain tombol kiri diabaikan.
 - **Reset:** `resetAll()` melepas semua aksi, kelas visual, dan posisi tuas saat window `blur`, saat `visibilitychange` menjadi `hidden`, dan saat `destroy()`. `destroy()` juga melepas listener dan elemen overlay.
 - **Alur per layar:** semua layar memakai aksi yang sama tanpa jalur khusus sentuh:
   - `MenuScene` dan `SettingsView`: joystick `move_up/down` memindah fokus, `move_left/right` mengubah nilai, `interact` mengonfirmasi, `pause` kembali dari submenu.
   - `DialogScene`: `interact` mempercepat/melanjutkan dialog dan memilih jawaban; `move_up/down` memindah pilihan. `pause`, `bag`, `attack`, dan `dash` diabaikan selama dialog.
   - `UiScene` + `PausePanel`: `pause` menutup panel atau kembali dari submenu; `interact` menekan tombol fokus; `bag` membuka/menutup tas (diabaikan pada mode `campfire` dan diteruskan ke `SettingsView` pada mode `settings`).
-  - `WorldScene`: joystick memakai `down('move_*')`, `attack`/`dash` masuk `InputBuffer`, `interact` membuka interaksi, dan `bag`/`pause` membuka panel.
+  - `WorldScene`: joystick memakai `down('move_*')`, `attack`/`dash` masuk `InputBuffer`, `interact` membuka interaksi, `use_item_1/2/3` memakai item tas slot 1–3 sambil tetap bisa bergerak, dan `bag`/`pause` membuka panel.
 - **Pengaturan di perangkat sentuh:** `SettingsView` memakai `isTouchDevice()` untuk menyembunyikan baris "Petakan Ulang Tombol" dan menampilkan petunjuk sentuh. Data `bindings` tetap tersimpan; keyboard eksternal tetap memakai binding tersebut.
 
 ---
@@ -1666,7 +1666,7 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 | `SettingsStore` | Kunci `atp:settings` terpisah dari save, clamp volume, tolak remap bentrok, jatuh ke default bila storage korup/bentrok, reset |
 | `AudioManager` | Satu track per area, tanpa `AudioContext` sebelum gesture, track yang diinginkan mulai saat unlock, aman bila audio tidak tersedia |
 | `KeyboardInputAdapter` | Capture tombol mentah untuk remap tanpa memicu aksi game |
-| `TouchInputAdapter` | Deadzone dan 8 arah joystick; tampil otomatis di perangkat sentuh dan setelah sentuhan pertama; pemetaan lima tombol ke `injectPress`/`release`; multi-sentuh joystick + tombol; tombol sama dengan dua jari; reset saat blur, halaman tersembunyi, `pointercancel`, dan `destroy`; alur menu dan alur dunia lewat `InputManager` |
+| `TouchInputAdapter` | Deadzone dan 8 arah joystick; tampil otomatis di perangkat sentuh dan setelah sentuhan pertama; pemetaan delapan tombol (termasuk item cepat slot 1–3) ke `injectPress`/`release`; multi-sentuh joystick + tombol; tombol sama dengan dua jari; reset saat blur, halaman tersembunyi, `pointercancel`, dan `destroy`; alur menu dan alur dunia lewat `InputManager`, termasuk item cepat sambil bergerak |
 
 Contoh:
 

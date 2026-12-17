@@ -101,9 +101,9 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 ### Input dan umpan balik
 
 - Kontrol keyboard default dan remapping mengikuti tabel input di `ARCHITECT.md`.
-- Kontrol sentuh (perangkat mobile): overlay DOM tetap di atas kanvas, dengan joystick 8 arah di kiri-bawah, tombol aksi bulat Interaksi/Dash/Serang di kanan-bawah, serta tombol menu Tas/Jeda di kanan-atas. Gaya mengikuti palet UI: latar gelap transparan, garis tepi `fg` redup, dan keadaan ditekan memakai aksen terang; label memakai Bahasa Indonesia singkat (Serang, Dash, Interaksi, Tas, Jeda).
+- Kontrol sentuh (perangkat mobile): overlay DOM tetap di atas kanvas, dengan joystick 8 arah di kiri-bawah, tombol aksi bulat Interaksi/Dash/Serang di kanan-bawah, tombol cepat Item 1–3 di atas kelompok tombol aksi, serta tombol menu Tas/Jeda di kanan-atas. Gaya mengikuti palet UI: latar gelap transparan, garis tepi `fg` redup, dan keadaan ditekan memakai aksen terang; label memakai Bahasa Indonesia singkat (Serang, Dash, Interaksi, Tas, Jeda).
 - Overlay hanya tampil di perangkat sentuh (pointer kasar, `ontouchstart`, atau `maxTouchPoints > 0`) atau setelah sentuhan pertama, dan tersembunyi di desktop. Semua tombol memakai `touch-action: none` dan menghormati `env(safe-area-inset-*)`.
-- Aksi sentuh sama dengan keyboard: joystick memetakan ke `move_*` dengan deadzone 10 px (satu langkah fokus per tekan di menu), Interaksi mengonfirmasi/melanjutkan, Tas membuka tas, Jeda membuka panel jeda atau kembali. Remap tombol keyboard dilewati di perangkat sentuh, jadi baris "Petakan Ulang Tombol" tidak ditampilkan.
+- Aksi sentuh sama dengan keyboard: joystick memetakan ke `move_*` dengan deadzone 10 px (satu langkah fokus per tekan di menu), Interaksi mengonfirmasi/melanjutkan, Item 1–3 memakai item tas slot 1–3, Tas membuka tas, Jeda membuka panel jeda atau kembali. Remap tombol keyboard dilewati di perangkat sentuh, jadi baris "Petakan Ulang Tombol" tidak ditampilkan.
 - Beri umpan balik visual/audio yang konsisten untuk serangan, parry, dodge, menerima damage, pickup, interaksi, dan kegagalan tas penuh.
 - Telegraph semua serangan musuh dengan jelas agar pemain punya kesempatan memahami waktu dodge/parry.
 - Audio baru mulai setelah interaksi pengguna pertama, sesuai kebijakan autoplay browser.
@@ -131,7 +131,7 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 - Sediakan opsi mengurangi screen shake.
 - Jangan sampaikan informasi penting hanya lewat warna atau efek suara; gabungkan bentuk, ikon, teks, animasi/telegraph, atau indikator lain.
 - Jaga indikator HP, stamina, cooldown, pilihan dialog, dan status interaksi cukup kontras terhadap latar.
-- Kontrol sentuh tersedia untuk perangkat mobile. Remap tombol keyboard tidak ditampilkan di perangkat sentuh; tombol sentuh memakai aksi tetap. Target sentuh sengaja besar (tombol aksi 66–86 px, joystick 128 px) dan tidak mengandalkan warna saja (label teks dan keadaan terang saat ditekan).
+- Kontrol sentuh tersedia untuk perangkat mobile. Remap tombol keyboard tidak ditampilkan di perangkat sentuh; tombol sentuh memakai aksi tetap. Target sentuh sengaja besar (tombol aksi 66–86 px, joystick 128 px, tombol cepat item 34 px tinggi) dan tidak mengandalkan warna saja (label teks dan keadaan terang saat ditekan).
 - Gamepad bersifat opsional di MVP.
 
 Kontras warna dan ukuran minimum spesifik belum ditetapkan dalam PRD/arsitektur; validasi pada build dan perangkat target sebelum rilis.

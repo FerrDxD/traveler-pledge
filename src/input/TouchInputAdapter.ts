@@ -12,7 +12,7 @@ export function isTouchDevice(view: Window | null = typeof window !== 'undefined
   return coarse || hasTouch;
 }
 
-type TouchAction = 'attack' | 'dash' | 'interact' | 'bag' | 'pause';
+type TouchAction = 'attack' | 'dash' | 'interact' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause';
 type TouchManager = Pick<InputManager, 'injectPress' | 'release'>;
 
 /** Arah joystick menjadi aksi gerak; mendukung 8 arah (diagonal). */
@@ -60,6 +60,16 @@ export class TouchInputAdapter {
     const pause = this.makeButton('pause', 'Jeda', 'touch-btn-menu touch-btn-pause');
     menu.append(bag, pause);
 
+    const quick = this.doc.createElement('div');
+    quick.className = 'touch-quick';
+    const item1 = this.makeButton('use_item_1', 'Item 1', 'touch-btn-quick');
+    const item2 = this.makeButton('use_item_2', 'Item 2', 'touch-btn-quick');
+    const item3 = this.makeButton('use_item_3', 'Item 3', 'touch-btn-quick');
+    item1.setAttribute('aria-label', 'Pakai item slot 1');
+    item2.setAttribute('aria-label', 'Pakai item slot 2');
+    item3.setAttribute('aria-label', 'Pakai item slot 3');
+    quick.append(item1, item2, item3);
+
     const actions = this.doc.createElement('div');
     actions.className = 'touch-actions';
     const interact = this.makeButton('interact', 'Interaksi', 'touch-btn-interact');
@@ -67,7 +77,7 @@ export class TouchInputAdapter {
     const attack = this.makeButton('attack', 'Serang', 'touch-btn-attack');
     actions.append(interact, dash, attack);
 
-    this.root.append(menu, this.joyBase, actions);
+    this.root.append(menu, quick, this.joyBase, actions);
     this.doc.body.appendChild(this.root);
 
     this.joyBase.addEventListener('pointerdown', this.onJoyDown);

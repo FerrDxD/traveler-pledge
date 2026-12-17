@@ -72,6 +72,12 @@
         gap: 10px; align-items: end; justify-items: center;
         pointer-events: none;
       }
+      .touch-quick {
+        position: absolute; right: max(20px, env(safe-area-inset-right));
+        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 172px);
+        display: grid; grid-template-columns: repeat(3, auto); gap: 8px;
+        pointer-events: none;
+      }
       .touch-btn {
         pointer-events: auto; touch-action: none; padding: 0;
         border-radius: 50%; border: 2px solid rgba(230, 242, 234, 0.42);
@@ -85,6 +91,10 @@
       }
       .touch-btn-menu {
         width: auto; height: 34px; padding: 0 12px; border-radius: 17px;
+        font-size: 11px; letter-spacing: 0.3px;
+      }
+      .touch-btn-quick {
+        width: auto; height: 34px; padding: 0 10px; border-radius: 17px;
         font-size: 11px; letter-spacing: 0.3px;
       }
       .touch-btn-interact { grid-area: interact; width: 66px; height: 66px; font-size: 10px; }

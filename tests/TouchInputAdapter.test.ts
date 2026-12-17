@@ -87,7 +87,7 @@ describe('TouchInputAdapter overlay', () => {
     expect(root.classList.contains('visible')).toBe(true);
   });
 
-  it('membangun joystick dan lima tombol berlabel', () => {
+  it('membangun joystick dan delapan tombol berlabel', () => {
     const { doc } = setup(true);
     expect(doc.findByClass('touch-joystick')).not.toBeNull();
     for (const label of ['Serang', 'Dash', 'Interaksi', 'Tas', 'Jeda']) {
@@ -95,16 +95,24 @@ describe('TouchInputAdapter overlay', () => {
       expect(el?.tagName).toBe('button');
       expect(el?.getAttribute('aria-label')).toBe(label);
     }
+    for (let slot = 1; slot <= 3; slot++) {
+      const el = doc.findByText(`Item ${slot}`);
+      expect(el?.tagName).toBe('button');
+      expect(el?.getAttribute('aria-label')).toBe(`Pakai item slot ${slot}`);
+    }
   });
 });
 
 describe('TouchInputAdapter tombol', () => {
   it('memetakan setiap tombol ke aksi InputManager dan melepas saat jari diangkat', () => {
     const { input, button } = setup(true);
-    const cases: [string, 'attack' | 'dash' | 'interact' | 'bag' | 'pause'][] = [
+    const cases: [string, 'attack' | 'dash' | 'interact' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause'][] = [
       ['Serang', 'attack'],
       ['Dash', 'dash'],
       ['Interaksi', 'interact'],
+      ['Item 1', 'use_item_1'],
+      ['Item 2', 'use_item_2'],
+      ['Item 3', 'use_item_3'],
       ['Tas', 'bag'],
       ['Jeda', 'pause'],
     ];
@@ -325,5 +333,40 @@ describe('alur sentuh dengan InputManager', () => {
     frame();
     expect(x).toBe(6);
     expect(dashes).toBe(1);
+  });
+
+  it('alur dunia: tombol item cepat memakai slot 1-3 sekali per tekan sambil bergerak', () => {
+    const { input, button, joyDown, joyMove, joyEnd } = setup(true);
+    const used: number[] = [];
+    const hotkeys = [
+      ['use_item_1', 0],
+      ['use_item_2', 1],
+      ['use_item_3', 2],
+    ] as const;
+    const frame = (): void => {
+      for (const [action, slot] of hotkeys) {
+        if (input.wasPressed(action)) used.push(slot);
+      }
+      input.endFrame();
+    };
+    for (let slot = 1; slot <= 3; slot++) {
+      const el = button(`Item ${slot}`);
+      el.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
+      frame();
+      frame();
+      el.dispatchEvent(makePointerEvent('pointerup', { pointerId: 2 }));
+    }
+    expect(used).toEqual([0, 1, 2]);
+    // joystick tetap menahan gerak saat item cepat dipakai
+    joyDown(1);
+    joyMove(120, 260, 1);
+    const item2 = button('Item 2');
+    item2.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 3 }));
+    frame();
+    expect(used).toEqual([0, 1, 2, 1]);
+    expect(input.down('move_right')).toBe(true);
+    item2.dispatchEvent(makePointerEvent('pointerup', { pointerId: 3 }));
+    joyEnd('pointerup', 1);
+    expect(input.down('move_right')).toBe(false);
   });
 });
