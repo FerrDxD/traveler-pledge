@@ -14,7 +14,8 @@
   "parry": {
     "windowMs": 120,
     "knockbackPx": 64,
-    "enemyStaggerMs": 600
+    "enemyStaggerMs": 600,
+    "damageBonus": 0.3
   },
   "damage": { "variance": 0.1 },
   "inputBufferMs": 100,

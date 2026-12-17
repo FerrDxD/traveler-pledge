@@ -8,3 +8,8 @@ export function calcDamage(atk: number, def: number, rng: RngLike, variance: num
   const factor = 1 + (rng.next() * 2 - 1) * variance;
   return Math.max(1, Math.round(base * factor));
 }
+
+// Riposte parry: damage normal + bonus (bonus 0.3 = +30% dari damage normal).
+export function parryRiposte(baseDamage: number, bonus: number): number {
+  return Math.max(1, Math.round(baseDamage * (1 + bonus)));
+}
