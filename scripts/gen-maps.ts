@@ -753,16 +753,52 @@ function buildDemon1(): MapBuilder {
   m.obj('spawn', 5, 17, { id: 'from_forest' }, 'spawn_from_forest');
   m.obj('spawn', 56, 17, { id: 'from_demon2' }, 'spawn_from_demon2');
   // musuh
-  const grunts: [number, number][] = [[18, 10], [26, 22], [34, 12], [44, 24], [50, 10]];
+  const grunts: [number, number][] = [[18, 10], [26, 22], [34, 12], [44, 24], [50, 10], [12, 14]];
   grunts.forEach(([x, y], i) => m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_grunt', respawn: true }, `grunt_${i + 1}`));
-  const brutes: [number, number][] = [[30, 28], [46, 15]];
+  const brutes: [number, number][] = [[30, 28], [46, 15], [42, 28]];
   brutes.forEach(([x, y], i) => m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_brute', respawn: true }, `brute_${i + 1}`));
   // peti, catatan
   m.obj('chest', 52, 5, { id: 'chest_d1_sword', lootKind: 'equipment', lootId: 'equip_iron_sword', lootQty: 1 }, 'chest_d1_sword');
   m.obj('note', 14, 28, { noteId: 'note_demon1_02' }, 'note_demon1_02');
   // papan peringatan
   m.obj('sign', 8, 15, { text: 'Ukiran: "Celah sudah menutup. Jangan menoleh ke belakang."' }, 'sign_demon1');
-  m.scatterDecor(60, 9);
+  // area yang dijaga tetap bebas untuk objek penting
+  const reserved = new Set<string>();
+  const reserve = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) reserved.add(`${xx},${yy}`);
+  };
+  reserve(3, 15, 7, 19); // spawn dari_forest
+  reserve(54, 15, 58, 19); // spawn dari_demon2 + pintu ke demon_2
+  reserve(50, 3, 54, 7); // peti
+  reserve(12, 26, 16, 30); // catatan
+  reserve(6, 13, 10, 17); // papan
+  // musuh tidak boleh di atas batu
+  grunts.forEach(([x, y]) => reserved.add(`${x},${y}`));
+  brutes.forEach(([x, y]) => reserved.add(`${x},${y}`));
+  const freeTile = (x: number, y: number): boolean => {
+    if (!m.inb(x, y) || x < 2 || x > W - 3 || y < 2 || y > H - 3) return false;
+    const i = m.idx(x, y);
+    if (m.collision[i] === 1) return false;
+    const g = m.ground[i];
+    if (g === 5 || g === 6 || g === 8 || g === 23) return false;
+    if (m.decor[i] !== -1 || m.above[i] !== -1) return false;
+    if (reserved.has(`${x},${y}`)) return false;
+    return true;
+  };
+  // batu besar & tunggul (solid)
+  const scatterSolid = (tile: number, count: number) => {
+    let n = 0;
+    for (let k = 0; k < count * 40 && n < count; k++) {
+      const x = 2 + Math.floor(m.rnd() * (W - 4));
+      const y = 2 + Math.floor(m.rnd() * (H - 4));
+      if (!freeTile(x, y)) continue;
+      m.decor[m.idx(x, y)] = tile;
+      m.collision[m.idx(x, y)] = 1;
+      n++;
+    }
+  };
+  scatterSolid(26, 14);
+  scatterSolid(39, 5);
   return m;
 }
 
@@ -811,9 +847,9 @@ function buildDemon2(): MapBuilder {
   m.obj('spawn', 3, 17, { id: 'from_demon1' }, 'spawn_from_demon1');
   m.obj('spawn', 56, 29, { id: 'from_cave' }, 'spawn_from_cave');
   // musuh
-  const grunts: [number, number][] = [[14, 11], [21, 25], [25, 9], [34, 22], [43, 26]];
+  const grunts: [number, number][] = [[14, 11], [21, 25], [25, 9], [34, 22], [43, 26], [16, 28]];
   grunts.forEach(([x, y], i) => m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_grunt', respawn: true }, `grunt_${i + 1}`));
-  const brutes: [number, number][] = [[20, 18], [38, 10]];
+  const brutes: [number, number][] = [[20, 18], [38, 10], [24, 10]];
   brutes.forEach(([x, y], i) => m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_brute', respawn: true }, `brute_${i + 1}`));
   // boss di ruang boss
   m.obj('enemy_spawn', 48, 8, { enemyId: 'enemy_boss_warden', respawn: false }, 'boss_d2');
@@ -823,7 +859,46 @@ function buildDemon2(): MapBuilder {
   m.obj('note', 10, 5, { noteId: 'note_demon2_03' }, 'note_demon2_03');
   m.obj('note', 36, 7, { noteId: 'note_dungeon_04' }, 'note_dungeon_04');
   m.obj('sign', 5, 15, { text: 'Ukiran: "Gua di ujung tenggara. Iblis tidak mendekatinya."' }, 'sign_demon2');
-  m.scatterDecor(60, 9);
+  // area yang dijaga tetap bebas untuk objek penting
+  const reserved = new Set<string>();
+  const reserve = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) reserved.add(`${xx},${yy}`);
+  };
+  reserve(1, 15, 5, 19); // pintu kiri, spawn dari_demon1, papan
+  reserve(54, 27, 58, 31); // pintu kanan bawah, spawn dari_cave, chest
+  reserve(46, 12, 50, 16); // gerbang terkunci ke ruang boss
+  reserve(46, 6, 50, 10); // boss
+  reserve(32, 26, 36, 30); // chest
+  reserve(10, 3, 14, 7); // note
+  reserve(34, 5, 38, 9); // note
+  reserve(12, 29, 12, 29); // chest_d2_armor
+  // musuh tidak boleh di atas batu
+  grunts.forEach(([x, y]) => reserved.add(`${x},${y}`));
+  brutes.forEach(([x, y]) => reserved.add(`${x},${y}`));
+  const freeTile = (x: number, y: number): boolean => {
+    if (!m.inb(x, y) || x < 2 || x > W - 3 || y < 2 || y > H - 3) return false;
+    const i = m.idx(x, y);
+    if (m.collision[i] === 1) return false;
+    const g = m.ground[i];
+    if (g === 5 || g === 6 || g === 8 || g === 23) return false;
+    if (m.decor[i] !== -1 || m.above[i] !== -1) return false;
+    if (reserved.has(`${x},${y}`)) return false;
+    return true;
+  };
+  // batu besar & tunggul (solid)
+  const scatterSolid = (tile: number, count: number) => {
+    let n = 0;
+    for (let k = 0; k < count * 40 && n < count; k++) {
+      const x = 2 + Math.floor(m.rnd() * (W - 4));
+      const y = 2 + Math.floor(m.rnd() * (H - 4));
+      if (!freeTile(x, y)) continue;
+      m.decor[m.idx(x, y)] = tile;
+      m.collision[m.idx(x, y)] = 1;
+      n++;
+    }
+  };
+  scatterSolid(26, 14);
+  scatterSolid(39, 5);
   return m;
 }
 
