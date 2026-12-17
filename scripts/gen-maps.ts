@@ -329,12 +329,34 @@ function buildGuild(): MapBuilder {
   m.house(17, 22, 6); // tengah kiri bawah, pintu (19,27)
   m.house(45, 21, 7); // kanan bawah, pintu (48,26)
 
+  // rumah tambahan di area terbuka (variasi ukuran & posisi)
+  m.house(2, 17, 5); // bangunan kecil kiri, pintu (4,22)
+  m.house(11, 27, 6); // rumah di trotoar bawah, pintu (13,32)
+  m.house(24, 28, 6); // rumah di area terbuka tengah-bawah, pintu (26,33)
+
+  // gudang kecil / pos penjaga di area terbuka kanan-bawah
+  m.wallRect(49, 20, 6, 4, 2); // dinding luar gudang
+  m.wallRect(49, 21, 1, 2, 10); // pilar kiri gudang
+  m.wallRect(54, 21, 1, 2, 10); // pilar kanan gudang
+  m.tile('ground', 50, 20, 17); m.tile('ground', 51, 20, 18); m.tile('ground', 52, 20, 17); // atap
+  m.tile('ground', 50, 23, 16); m.tile('ground', 51, 23, 16); // tembok dalam
+  m.tile('ground', 50, 24, 18); m.tile('ground', 51, 24, 17); // tembok dalam + jendela
+  m.tile('ground', 52, 23, 17); // tembok kanan
+  // pintu gudang di ATAS (menghadap ke daerah utama, y=19)
+  m.tile('ground', 50, 19, 18); // pintu gudang kiri
+  m.tile('ground', 51, 19, 18); // pintu gudang kanan
+  m.clearCollision(50, 19);
+  m.clearCollision(51, 19);
+
   // trotoar batu penghubung
   m.cobble(10, 16, 15, 1); // pintu rumah A -> lapangan
   m.cobble(38, 16, 11, 1); // lapangan -> depan rumah B
   m.cobble(48, 15, 1, 2); // pintu rumah B -> trotoar
   m.cobble(48, 27, 1, 2); // pintu rumah D -> trotoar bawah
   m.cobble(10, 28, 39, 1); // trotoar bawah (rumah C, E, D, jalan utama)
+  m.cobble(4, 23, 2, 1); // trotoar ke rumah kecil kiri (2,17)
+  m.cobble(13, 28, 3, 1); // trotoar ke rumah (11,27)
+  m.cobble(55, 12, 1, 2); // trotoar ke toko (55,11)
 
   // jalan tanah ke pintu kanan + jalan vertikal
   m.path(31, 17, 27, 2);
@@ -356,7 +378,7 @@ function buildGuild(): MapBuilder {
   m.obj('npc', 52, 16, { npcId: 'guard', dialogId: 'dlg_guard', sprite: 'npc_guard', name: 'Penjaga' }, 'npc_guard');
   m.obj('sign', 36, 20, { text: 'Papan: Hutan di sebelah timur. Hati-hati.' }, 'sign_guild');
 
-  // properti kota: lampu, tong, peti
+  // properti kota: lampu, tong, peti, kardus
   m.prop(26, 12, 36, true);
   m.prop(36, 12, 36, true);
   m.prop(5, 16, 36, true);
@@ -364,13 +386,27 @@ function buildGuild(): MapBuilder {
   m.prop(14, 15, 37, true);
   m.prop(6, 14, 37, true);
   m.prop(44, 14, 38, true);
-  m.prop(52, 14, 38, true);
+  m.prop(54, 14, 38, true); // peti di samping npc_guard (54,14)
   m.prop(6, 23, 37, true);
   m.prop(14, 26, 38, true);
   m.prop(16, 23, 37, true);
   m.prop(23, 26, 38, true);
   m.prop(52, 25, 37, true);
   m.prop(44, 24, 38, true);
+  // properti tambahan di area terbuka
+  m.prop(8, 19, 36, true);  // lampu di area kiri
+  m.prop(18, 20, 36, true); // lampu di area tengah-kiri
+  m.prop(28, 30, 36, true); // lampu di area terbuka tengah-bawah
+  m.prop(40, 30, 36, true); // lampu di area kanan-bawah
+  m.prop(3, 20, 37, true);  // tong di area kiri
+  m.prop(20, 23, 37, true); // tong di area tengah-kiri
+  m.prop(47, 23, 38, true); // peti di area terbuka kanan-bawah
+  m.prop(50, 19, 38, true); // peti di samping pintu gudang
+  m.prop(25, 31, 37, true); // tong di area terbuka tengah-bawah
+  m.prop(33, 31, 38, true); // peti di area terbuka tengah-bawah
+  m.prop(19, 29, 37, true); // tong di area terbuka kiri-bawah
+  // peti di dalam gudang (di tile yang tidak ditutupi dinding)
+  m.prop(51, 22, 38, true);
 
   // dekor taman (hindari lintasan & objek)
   const objTiles = new Set<string>();
@@ -387,6 +423,9 @@ function buildGuild(): MapBuilder {
   m.scatterDecor(12, 24, avoid);
   m.scatterDecor(10, 42, avoid);
   m.scatterDecor(8, 47, avoid);
+  // pastikan pintu gudang tetap bisa diakses (terutama jika scatterDecor menaruh decor solid di atasnya)
+  m.clearCollision(50, 19);
+  m.clearCollision(51, 19);
   return m;
 }
 
