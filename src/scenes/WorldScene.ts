@@ -162,6 +162,7 @@ export class WorldScene implements Scene {
   private camera = new Camera(INTERNAL_W, INTERNAL_H);
   private areaView: AreaView | null = null;
   private map: import('@/world/TiledMap').TiledMapData | null = null;
+  private buildingSprites: Sprite[] = []; // sprite bangunan untuk transparansi
 
   private enemies: EnemyEntity[] = [];
   private interactables: Interactable[] = [];
@@ -474,6 +475,9 @@ export class WorldScene implements Scene {
     this.areaView = view;
     this.groundLayer.addChild(view.ground);
     this.aboveLayer.addChild(view.above);
+    // kumpulkan sprite bangunan untuk transparansi saat player di belakang
+    this.buildingSprites = [];
+    this.collectBuildingSprites(this.groundLayer);
 
     // reset state sementara permainan
     resetTransient(this.transient);
@@ -2088,6 +2092,7 @@ export class WorldScene implements Scene {
 
   private syncSprites(): void {
     const now = this.simMs;
+    this.updateBuildingTransparency();
     const p = this.player;
     if (this.playerContainer) {
       this.playerContainer.position.set(Math.round(p.x), Math.round(p.y));
@@ -2197,6 +2202,30 @@ export class WorldScene implements Scene {
       const ox = this.enemies.find((e) => e.id === a.ownerId)?.x ?? hb.x - a.dirX * 20;
       const oy = (this.enemies.find((e) => e.id === a.ownerId)?.y ?? hb.y) - 8;
       g.moveTo(ox, oy).lineTo(hb.x + hb.w / 2, hb.y + hb.h / 2).stroke({ width: 1, color: 0xffb0a0, alpha: 0.55 });
+    }
+  }
+
+  private collectBuildingSprites(container: Container): void {
+    for (const child of container.children) {
+      if (child instanceof Sprite) {
+        const spr = child as Sprite & { isBuilding?: boolean };
+        if (spr.isBuilding) this.buildingSprites.push(spr);
+      } else if (child instanceof Container) {
+        this.collectBuildingSprites(child);
+      }
+    }
+  }
+
+  private updateBuildingTransparency(): void {
+    if (!this.player || this.buildingSprites.length === 0) return;
+    const playerY = this.player.y;
+    for (const sp of this.buildingSprites) {
+      if (!sp.parent) continue;
+      const container = sp.parent as Container;
+      const worldTop = container.y - 6;
+      const worldBottom = container.y + 18;
+      const isBehind = playerY > worldTop + 6 && playerY < worldBottom - 4;
+      sp.alpha = isBehind ? 0.55 : 1;
     }
   }
 
