@@ -832,6 +832,8 @@ export interface AttackDef {
   knockbackPx: number;
   hitbox: { w: number; h: number; reach: number }; // persegi di depan pemilik
   telegraph: 'flash' | 'line';   // bentuk aba-aba visual
+  shape?: 'forward' | 'ring' | 'targeted'; // forward (default), ring di sekitar pemilik, targeted di posisi target
+  range?: number;                // jarak maksimum pemicu; fallback ke attackRange musuh
 }
 
 export interface AttackInstance {
@@ -1089,7 +1091,7 @@ Senjata dan armor **bukan item tas**. Keduanya punya definisi sendiri (`equipmen
 export interface Equipment { weapon: string | null; armor: string | null; }
 ```
 
-Stat akhir pemain = stat dasar + bonus level + bonus equipment.
+Stat akhir pemain = stat dasar + bonus level + bonus equipment. Senjata juga bisa punya `lifesteal` (fraksi 0..1): damage yang ditimbulkan ke musuh memulihkan `max(1, round(damage * lifesteal))` HP lewat `lifestealHeal` di `DamageCalc`. Pickup equipment (mis. drop boss) dipungut tanpa memakai slot tas, otomatis dipakai, dan id-nya dicatat di `world.takenPickups` agar tetap dimiliki setelah berganti senjata. Boss Penjaga Reruntuhan memakai 5 aksi di `attacks.json` (forward, ring, targeted) dan menjatuhkan `equip_warden_blade` lewat `equipmentDrops`.
 
 ### 12.3 Makanan dan Memasak
 
@@ -1189,6 +1191,7 @@ export interface EquipmentDef {
   id: string; name: string; description: string;
   slot: 'weapon' | 'armor';
   atk?: number; def?: number;
+  lifesteal?: number;                      // fraksi damage yang menjadi HP (0..1)
   attackId?: string;                       // khusus senjata: serangan yang dipakai
   icon: string;
 }
@@ -1200,6 +1203,7 @@ export interface EnemyDef {
   aggroRadius: number; attackRange: number;
   attacks: string[];                       // id AttackDef
   drops: { itemId: string; chance: number; qty: [number, number] }[];
+  equipmentDrops?: { equipmentId: string; chance: number }[];
   xp: number;
   sprite: string;
 }

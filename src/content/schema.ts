@@ -25,6 +25,8 @@ export const EquipmentDefSchema = z.object({
   slot: z.enum(['weapon', 'armor']),
   atk: z.number().optional(),
   def: z.number().optional(),
+  /** Fraksi damage yang dikembalikan menjadi HP saat menyerang (0..1). */
+  lifesteal: z.number().min(0).max(1).optional(),
   attackId: z.string().optional(),
   icon: z.string(),
 });
@@ -39,6 +41,10 @@ export const AttackDefSchema = z.object({
   knockbackPx: z.number().min(0),
   hitbox: z.object({ w: z.number().positive(), h: z.number().positive(), reach: z.number().min(0) }),
   telegraph: z.enum(['flash', 'line']),
+  /** forward: kotak di depan pemilik; ring: kotak di sekitar pemilik; targeted: kotak di posisi target saat windup. */
+  shape: z.enum(['forward', 'ring', 'targeted']).optional(),
+  /** Jarak maksimum pemicu serangan; default memakai attackRange musuh. */
+  range: z.number().positive().optional(),
 });
 export type AttackDef = z.infer<typeof AttackDefSchema>;
 
@@ -59,6 +65,9 @@ export const EnemyDefSchema = z.object({
       qty: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
     }),
   ),
+  equipmentDrops: z
+    .array(z.object({ equipmentId: z.string(), chance: z.number().min(0).max(1) }))
+    .optional(),
   xp: z.number().int().min(0),
   sprite: z.string(),
 });
