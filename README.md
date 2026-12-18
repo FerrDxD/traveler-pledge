@@ -40,8 +40,8 @@ Di desktop, semua tombol yang dapat dipetakan bisa diubah lewat **Jeda → Penga
 
 ### Kontrol sentuh (mobile)
 
-Di perangkat sentuh, overlay kontrol virtual tampil otomatis di atas kanvas (atau setelah sentuhan
-pertama di layar sentuh):
+Di perangkat mobile (hp/tablet), overlay kontrol virtual tampil otomatis di atas kanvas. Di desktop
+overlay **selalu disembunyikan**, termasuk pada desktop dengan layar sentuh (keyboard+mouse dipakai):
 
 | Kontrol | Fungsi |
 | --- | --- |

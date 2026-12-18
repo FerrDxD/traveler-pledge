@@ -183,9 +183,9 @@ Prinsip desain:
 - Menu jeda: lanjut, inventori, quest log, peta mini (opsional), pengaturan, keluar ke menu.
 - Menu utama: game baru, lanjutkan, pengaturan.
 - Pengaturan: volume musik/SFX, pemetaan tombol, fullscreen.
-- Kontrol sentuh di perangkat sentuh: overlay tetap berisi joystick gerak 8 arah dan tombol Serang, Dash, Interaksi, Item 1–3, Tas, Jeda. Overlay tampil otomatis di perangkat sentuh (atau setelah sentuhan pertama) dan tidak tampil di desktop tanpa layar sentuh.
+- Kontrol sentuh di perangkat sentuh: overlay tetap berisi joystick gerak 8 arah dan tombol Serang, Dash, Interaksi, Item 1–3, Tas, Jeda. Overlay tampil otomatis hanya di perangkat mobile (pointer utama kasar: hp/tablet) dan tidak tampil di desktop, termasuk desktop dengan layar sentuh — tidak ada lagi pop-up setelah sentuhan pertama di desktop.
 - Tombol sentuh memakai aksi yang sama dengan keyboard: joystick untuk gerak dan navigasi menu/dialog, Interaksi untuk konfirmasi/lanjut dialog, Item 1–3 untuk memakai item tas slot 1–3 (sama dengan tombol angka 1–3), Tas untuk membuka/menutup tas (termasuk dari panel jeda), Jeda untuk membuka/menutup panel jeda atau kembali dari submenu. Tombol Item 1–3 menampilkan jumlah item di slotnya dan diredupkan saat slot kosong, sehingga isi tas terlihat tanpa membukanya.
-- Di perangkat sentuh, baris "Petakan Ulang Tombol" di Pengaturan disembunyikan karena remap membutuhkan tombol keyboard.
+- Di perangkat mobile, baris "Petakan Ulang Tombol" di Pengaturan disembunyikan karena remap membutuhkan tombol keyboard di desktop tetap tampil.
 
 ### 6.11 Audio
 

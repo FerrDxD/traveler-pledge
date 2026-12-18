@@ -2,7 +2,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Services } from '@/core/Services';
 import { INPUT_ACTIONS, actionLabel, keyLabel, type InputAction } from '@/input/bindings';
-import { isTouchDevice } from '@/input/TouchInputAdapter';
+import { isMobileTouch } from '@/input/TouchInputAdapter';
 import { defaultSettings, type Settings } from '@/save/SettingsStore';
 import { Button, drawPanel, makeText } from './primitives';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
@@ -25,7 +25,7 @@ export class SettingsView extends Container {
   private focus = 0;
   private rows: Row[] = [];
   private capturing = false;
-  private readonly touch = isTouchDevice();
+  private readonly touch = isMobileTouch();
 
   constructor(
     private game: Services,

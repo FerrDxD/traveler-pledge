@@ -4,12 +4,17 @@ import type { InputManager } from './InputManager';
 
 export const JOYSTICK_DEADZONE_PX = 10;
 
-/** Perangkat sentuh: pointer kasar atau punya dukungan sentuh. */
-export function isTouchDevice(view: Window | null = typeof window !== 'undefined' ? window : null): boolean {
+/**
+ * Perangkat mobile: pointer utama kasar (sentuh) — jadi HUD virtual hanya
+ * muncul di hp/tablet. Desktop dengan layar sentuh tetap bernilai false
+ * (pointer utama tetap mouse), sehingga overlay virtual disembunyikan di sana.
+ */
+export function isMobileTouch(view: Window | null = typeof window !== 'undefined' ? window : null): boolean {
   if (!view) return false;
-  const coarse = view.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const hasTouch = 'ontouchstart' in view || (view.navigator?.maxTouchPoints ?? 0) > 0;
-  return coarse || hasTouch;
+  const coarse = view.matchMedia?.('(pointer: coarse)');
+  if (coarse) return coarse.matches;
+  // fallback hanya bila media query pointer tidak didukung browser
+  return (view.navigator?.maxTouchPoints ?? 0) > 0;
 }
 
 type TouchAction = 'attack' | 'dash' | 'interact' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause';
@@ -93,10 +98,9 @@ export class TouchInputAdapter {
     this.joyBase.addEventListener('lostpointercapture', this.onJoyEnd);
     this.doc.defaultView?.addEventListener('blur', this.resetAll);
     this.doc.addEventListener('visibilitychange', this.onVisibility);
-    this.doc.defaultView?.addEventListener('pointerdown', this.onAnyPointerDown, true);
 
     this.setQuickSlots([]);
-    if (isTouchDevice(this.doc.defaultView)) this.show();
+    if (isMobileTouch(this.doc.defaultView)) this.show();
   }
 
   /** Perbarui jumlah item di tombol cepat Item 1–3; slot kosong diredupkan. */
@@ -131,7 +135,6 @@ export class TouchInputAdapter {
     this.joyBase.removeEventListener('lostpointercapture', this.onJoyEnd);
     this.doc.defaultView?.removeEventListener('blur', this.resetAll);
     this.doc.removeEventListener('visibilitychange', this.onVisibility);
-    this.doc.defaultView?.removeEventListener('pointerdown', this.onAnyPointerDown, true);
     this.root.remove();
   }
 
@@ -153,10 +156,6 @@ export class TouchInputAdapter {
     this.root.classList.add('visible');
     this.root.setAttribute('aria-hidden', 'false');
   }
-
-  private onAnyPointerDown = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') this.show();
-  };
 
   private onVisibility = (): void => {
     if (this.doc.visibilityState === 'hidden') this.resetAll();

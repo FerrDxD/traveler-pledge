@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { JOYSTICK_DEADZONE_PX, TouchInputAdapter, isTouchDevice, joystickActions } from '@/input/TouchInputAdapter';
+import { JOYSTICK_DEADZONE_PX, TouchInputAdapter, isMobileTouch, joystickActions } from '@/input/TouchInputAdapter';
 import { InputManager, KeyboardInputAdapter } from '@/input/InputManager';
 import { Bag } from '@/game/Bag';
 import { FakeDocument, makePointerEvent, type FakeElement } from './helpers/fakeDom';
@@ -54,38 +54,41 @@ describe('TouchInputAdapter joystickActions', () => {
   });
 });
 
-describe('isTouchDevice', () => {
-  it('false tanpa window atau di desktop tanpa sentuh', () => {
-    expect(isTouchDevice(null)).toBe(false);
-    const desktop = new FakeDocument(false).defaultView as unknown as Window;
-    expect(isTouchDevice(desktop)).toBe(false);
+describe('isMobileTouch', () => {
+  it('false tanpa window', () => {
+    expect(isMobileTouch(null)).toBe(false);
   });
 
-  it('true untuk pointer kasar, maxTouchPoints, atau ontouchstart', () => {
+  it('true hanya untuk pointer kasar (hp/tablet)', () => {
     const coarse = new FakeDocument({ coarse: true }).defaultView as unknown as Window;
+    expect(isMobileTouch(coarse)).toBe(true);
+  });
+
+  it('false di desktop, termasuk desktop dengan layar sentuh', () => {
+    const desktop = new FakeDocument(false).defaultView as unknown as Window;
     const maxPoints = new FakeDocument({ maxTouchPoints: 5 }).defaultView as unknown as Window;
     const onTouch = new FakeDocument({ ontouchstart: true }).defaultView as unknown as Window;
-    expect(isTouchDevice(coarse)).toBe(true);
-    expect(isTouchDevice(maxPoints)).toBe(true);
-    expect(isTouchDevice(onTouch)).toBe(true);
+    expect(isMobileTouch(desktop)).toBe(false);
+    expect(isMobileTouch(maxPoints)).toBe(false);
+    expect(isMobileTouch(onTouch)).toBe(false);
   });
 });
 
 describe('TouchInputAdapter overlay', () => {
-  it('tampil otomatis di perangkat sentuh', () => {
+  it('tampil otomatis di perangkat mobile', () => {
     const { root } = setup(true);
     expect(root.classList.contains('visible')).toBe(true);
     expect(root.getAttribute('aria-hidden')).toBe('false');
   });
 
-  it('tersembunyi di desktop lalu tampil setelah sentuhan pertama', () => {
+  it('tetap tersembunyi di desktop walaupun disentuh', () => {
     const { doc, root } = setup(false);
     expect(root.classList.contains('visible')).toBe(false);
     expect(root.getAttribute('aria-hidden')).toBe('true');
+    doc.body.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'touch' }));
+    expect(root.classList.contains('visible')).toBe(false);
     doc.body.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'mouse' }));
     expect(root.classList.contains('visible')).toBe(false);
-    doc.body.dispatchEvent(makePointerEvent('pointerdown', { pointerType: 'touch' }));
-    expect(root.classList.contains('visible')).toBe(true);
   });
 
   it('membangun joystick dan delapan tombol berlabel', () => {
