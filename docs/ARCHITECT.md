@@ -834,6 +834,11 @@ export interface AttackDef {
   telegraph: 'flash' | 'line';   // bentuk aba-aba visual
   shape?: 'forward' | 'ring' | 'targeted'; // forward (default), ring di sekitar pemilik, targeted di posisi target
   range?: number;                // jarak maksimum pemicu; fallback ke attackRange musuh
+  statusOnHit?: {                // status yang diterapkan target saat serangan mengenai
+    id: string;                  // id StatusEffectDef
+    chance?: number;             // 0..1, default 1
+    durationMs?: number;         // override durasi status
+  };
 }
 
 export interface AttackInstance {
@@ -921,7 +926,7 @@ function onDashPress(p: PlayerCtx, press: BufferedPress) {
 
 **Slow tidak bisa ditumpuk:** definisi status `slow` memakai `stack: "ignore"`. Jika musuh sudah punya `slow`, pemanggilan berikutnya diabaikan. Karena cooldown (15 detik) lebih panjang dari durasi (2 detik), tumpang tindih dari sumber yang sama tidak terjadi, dan aturan ini menjaga bila ada sumber slow lain di masa depan.
 
-**Efek slow** di MVP: pengali kecepatan gerak 0.2 (melambat 80%). Opsi `affectsAttackTiming` di data status disiapkan tetapi **nonaktif** (PRD hanya menyebut pergerakan).
+**Efek slow** di MVP: pengali kecepatan gerak 0.2 (melambat 80%). Opsi `affectsAttackTiming` di data status **aktif** untuk `paralyze`: Regara tidak bisa bergerak maupun menyerang selama status itu berlangsung (nilai awal 1,2 detik, dipakai serangan boss — lihat 11.8).
 
 ### 11.6 Alur Serang dan Parry (Satu Tombol)
 
@@ -982,21 +987,22 @@ export interface StatusEffectDef {
   kind: 'modifier' | 'dot';
   stack: 'ignore' | 'refresh';
   durationMs: number;
-  speedMult?: number;     // modifier: pengali kecepatan gerak
+  speedMult?: number;     // modifier: pengali kecepatan gerak; 0 = berhenti total
   tickMs?: number;        // dot: interval tick
   tickDamage?: number;    // dot: damage per tick
-  affectsAttackTiming?: boolean;
+  affectsAttackTiming?: boolean; // true = aksi (serang/dash) pemain ikut terhenti
 }
 ```
 
 ```json
 [
   { "id": "slow",   "kind": "modifier", "stack": "ignore",  "durationMs": 2000, "speedMult": 0.2, "affectsAttackTiming": false },
-  { "id": "poison", "kind": "dot",      "stack": "refresh", "durationMs": 8000, "tickMs": 1000, "tickDamage": 2 }
+  { "id": "poison", "kind": "dot",      "stack": "refresh", "durationMs": 8000, "tickMs": 1000, "tickDamage": 2 },
+  { "id": "paralyze", "kind": "modifier", "stack": "ignore", "durationMs": 1200, "speedMult": 0, "affectsAttackTiming": true }
 ]
 ```
 
-`poison` dipakai oleh daging mentah (lihat bagian 12). Angka di atas adalah nilai awal untuk dituning.
+`poison` dipakai oleh daging mentah (lihat bagian 12). `paralyze` diterapkan serangan boss lewat `statusOnHit` di `attacks.json` (lihat 11.5). Angka di atas adalah nilai awal untuk dituning.
 
 ### 11.9 State Machine
 
@@ -1091,7 +1097,7 @@ Senjata dan armor **bukan item tas**. Keduanya punya definisi sendiri (`equipmen
 export interface Equipment { weapon: string | null; armor: string | null; }
 ```
 
-Stat akhir pemain = stat dasar + bonus level + bonus equipment. Senjata juga bisa punya `lifesteal` (fraksi 0..1): damage yang ditimbulkan ke musuh memulihkan `max(1, round(damage * lifesteal))` HP lewat `lifestealHeal` di `DamageCalc`. Pickup equipment (mis. drop boss) dipungut tanpa memakai slot tas, otomatis dipakai, dan id-nya dicatat di `world.takenPickups` agar tetap dimiliki setelah berganti senjata. Boss Penjaga Reruntuhan memakai 5 aksi di `attacks.json` (forward, ring, targeted) dan menjatuhkan `equip_warden_blade` lewat `equipmentDrops`.
+Stat akhir pemain = stat dasar + bonus level + bonus equipment. Senjata juga bisa punya `lifesteal` (fraksi 0..1): damage yang ditimbulkan ke musuh memulihkan `max(1, round(damage * lifesteal))` HP lewat `lifestealHeal` di `DamageCalc`. Pickup equipment (mis. drop boss) dipungut tanpa memakai slot tas, otomatis dipakai, dan id-nya dicatat di `world.takenPickups` agar tetap dimiliki setelah berganti senjata. Boss Penjaga Reruntuhan memakai 5 aksi di `attacks.json` (forward, ring, targeted) dan menjatuhkan `equip_warden_blade` lewat `equipmentDrops`. Kelima serangan boss membawa `statusOnHit: { id: "paralyze" }` (serangan berat peluang 100%, serangan cepat 50%).
 
 ### 12.3 Makanan dan Memasak
 
@@ -1331,7 +1337,7 @@ export interface RecipeDef {
 ]
 ```
 
-Jumlah slime pada contoh adalah placeholder, bukan angka dari PRD. HP musuh iblis (Iblis Rendahan, Iblis Kasar, Penjaga Reruntuhan) dinaikkan 80% dari nilai awal; nilai aktual ada di `src/data/enemies.json`.
+Jumlah slime pada contoh adalah placeholder, bukan angka dari PRD. HP musuh iblis (Iblis Rendahan, Iblis Kasar, Penjaga Reruntuhan) dinaikkan 80% dari nilai awal; HP boss kemudian disetel ke 510 (270 → 510) sebagai penyetelan kesulitan; nilai aktual ada di `src/data/enemies.json`.
 
 **`notes.json`**
 
@@ -1655,7 +1661,8 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 |---|---|
 | `ThreatEvaluator` | Tepi jendela: tepat di batas, terlalu dini, terlalu lambat, hitbox tidak mengenai |
 | Dash/dodge | Dodge sempurna aktif; cooldown 15 detik; selama cooldown tombol jadi dash biasa meski syarat terpenuhi |
-| `StatusEffects` | Slow tidak ditumpuk, durasi 2 detik, poison tick dan refresh |
+| `StatusEffects` | Slow tidak ditumpuk, durasi 2 detik, poison tick dan refresh, paralyze membekukan gerak dan aksi |
+| `BossAndMap` | HP boss 510, power serangan boss x2,2 (+120%), semua aksi boss bawa efek lumpuh |
 | `engagedEnemies` | Hanya musuh dengan target pemain dan state yang tepat, bukan satu peta |
 | `Parry` | Serangan dibatalkan, musuh knockback dan stagger |
 | `DamageCalc` | `max(1, atk - def)`, variasi dalam batas |

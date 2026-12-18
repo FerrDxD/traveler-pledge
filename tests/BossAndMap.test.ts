@@ -72,6 +72,51 @@ describe('boss Penjaga Reruntuhan: 5 pola serangan', () => {
   });
 });
 
+describe('boss lebih sulit: HP, damage, dan efek lumpuh', () => {
+  const content = loadContent();
+  const boss = content.enemy('enemy_boss_warden');
+
+  it('HP boss 510', () => {
+    expect(boss.hp).toBe(510);
+  });
+
+  it('setiap serangan boss +120% damage dari nilai awal dan punya efek lumpuh', () => {
+    // nilai awal power: sweep/lunge 2, slam/nova/eruption 3 → x2,2
+    const oldPower: Record<string, number> = {
+      attack_boss_sweep: 2,
+      attack_boss_slam: 3,
+      attack_boss_lunge: 2,
+      attack_boss_nova: 3,
+      attack_boss_eruption: 3,
+    };
+    for (const id of boss.attacks) {
+      const atk = content.attack(id);
+      expect(atk.power, id).toBeCloseTo(oldPower[id]! * 2.2, 5);
+      expect(atk.statusOnHit?.id, id).toBe('paralyze');
+    }
+  });
+
+  it('serangan berat selalu melumpuhkan, serangan cepat 50%', () => {
+    expect(content.attack('attack_boss_slam').statusOnHit?.chance ?? 1).toBe(1);
+    expect(content.attack('attack_boss_nova').statusOnHit?.chance ?? 1).toBe(1);
+    expect(content.attack('attack_boss_eruption').statusOnHit?.chance ?? 1).toBe(1);
+    expect(content.attack('attack_boss_sweep').statusOnHit?.chance).toBe(0.5);
+    expect(content.attack('attack_boss_lunge').statusOnHit?.chance).toBe(0.5);
+  });
+
+  it('paralyze membekukan pemain 1,2 detik', () => {
+    expect(content.status('paralyze').durationMs).toBe(1200);
+    expect(content.status('paralyze').speedMult).toBe(0);
+    expect(content.status('paralyze').affectsAttackTiming).toBe(true);
+  });
+
+  it('serangan non-boss tidak punya efek status', () => {
+    expect(content.attack('attack_demon_slash').statusOnHit).toBeUndefined();
+    expect(content.attack('attack_brute_smash').statusOnHit).toBeUndefined();
+    expect(content.attack('attack_slime_bump').statusOnHit).toBeUndefined();
+  });
+});
+
 describe('drop pedang boss dan pasif lifesteal', () => {
   const content = loadContent();
   const boss = content.enemy('enemy_boss_warden');

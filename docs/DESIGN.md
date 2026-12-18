@@ -106,6 +106,7 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 - Overlay hanya tampil di perangkat sentuh (pointer kasar, `ontouchstart`, atau `maxTouchPoints > 0`) atau setelah sentuhan pertama, dan tersembunyi di desktop. Semua tombol memakai `touch-action: none` dan menghormati `env(safe-area-inset-*)`.
 - Aksi sentuh sama dengan keyboard: joystick memetakan ke `move_*` dengan deadzone 10 px (satu langkah fokus per tekan di menu), Interaksi mengonfirmasi/melanjutkan, Item 1–3 memakai item tas slot 1–3, Tas membuka tas, Jeda membuka panel jeda atau kembali. Remap tombol keyboard dilewati di perangkat sentuh, jadi baris "Petakan Ulang Tombol" tidak ditampilkan.
 - Beri umpan balik visual/audio yang konsisten untuk serangan, parry, dodge, menerima damage, pickup, interaksi, dan kegagalan tas penuh.
+- Efek status pada pemain (mis. lumpuh dari boss) ditandai dengan teks mengambang ("LUMPUH!"), toast, dan perubahan tint Regara — bukan hanya warna, sesuai aturan status di atas.
 - Telegraph semua serangan musuh dengan jelas agar pemain punya kesempatan memahami waktu dodge/parry.
 - Audio baru mulai setelah interaksi pengguna pertama, sesuai kebijakan autoplay browser.
 

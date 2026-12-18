@@ -121,7 +121,7 @@ Prinsip desain:
 - Dash, dodge, dan parry wajib ada di MVP. Dash dan dodge memakai satu tombol, sedangkan parry memakai tombol serang yang sama dengan serangan biasa. Menekan tombol menghasilkan dash: gerak cepat beberapa langkah dengan cooldown dan biaya stamina. Jika ditekan tepat di jendela waktu sebelum serangan mengenai tubuh, dash menjadi dodge: Regara menghindar tanpa damage, dan semua musuh yang sedang bertarung dengan Regara (yang sedang mengejarnya, bukan satu peta penuh) bergerak 80% lebih lambat selama 2 detik. Efek slow tidak bisa ditumpuk, dan dodge sempurna punya cooldown 15 detik agar pemain tidak terlalu bergantung padanya (selama cooldown, tombol tetap menghasilkan dash biasa meski kondisi dodge sempurna terpenuhi). Parry: menekan tombol serang tepat di jendela waktu sebelum serangan musuh mengenai tubuh menghasilkan parry, dan musuh yang serangannya kena parry terkena knockback serta menerima damage riposte (damage normal + 30% bonus; parry bukan cuma bertahan, juga menyerang). Jendela parry sempit dan menantang (nilai awal sekitar 100-150 ms, dituning saat playtest).
 - Sistem damage: `damage = max(1, attack - defense)` dengan variasi kecil; critical opsional.
 - Musuh: state machine sederhana (idle → patrol → chase → attack → stun/dead).
-- Boss mini (Penjaga Reruntuhan) dengan 5 pola serangan dan indikator telegraf: tebasan depan, hantaman berat, terjangan jarak jauh, gelombang lingkaran di sekitar boss, dan letusan area di posisi Regara. Semua serangan musuh punya aba-aba yang jelas agar adil untuk di-dodge dan di-parry. Boss menjatuhkan pedang unik (ATK +18, pasif lifesteal 20% damage menjadi HP).
+- Boss mini (Penjaga Reruntuhan) dengan 5 pola serangan dan indikator telegraf: tebasan depan, hantaman berat, terjangan jarak jauh, gelombang lingkaran di sekitar boss, dan letusan area di posisi Regara. Semua serangan musuh punya aba-aba yang jelas agar adil untuk di-dodge dan di-parry. Boss menjatuhkan pedang unik (ATK +18, pasif lifesteal 20% damage menjadi HP). Setiap serangan boss membawa efek lumpuh (paralyze): pukulan berat selalu melumpuhkan, serangan cepat 50%; saat lumpuh Regara tidak bisa bergerak maupun menyerang selama 1,2 detik (efek teratasi dengan dodge/parry tepat, karena lumpuh hanya berlaku saat pukulan mengenai).
 - Umpan balik: *hit flash*, *screen shake* ringan, angka damage, SFX.
 
 ### 6.4 Stat, Level, dan Equipment
@@ -352,7 +352,7 @@ Total kasar: **sekitar 6-8 bulan** untuk MVP paruh waktu, sudah termasuk pembuat
 ## 14. Pertanyaan Terbuka
 
 1. Tidak ada pertanyaan terbuka yang menghalangi MVP. Keputusan dari pemilik proyek sudah lengkap untuk memulai Fase 0.
-2. Nilai yang dituning saat playtest: jendela dash/dodge dan parry, kekuatan slow dodge, jumlah pemulihan makanan, serta kekuatan dan durasi keracunan.
+2. Nilai yang dituning saat playtest: jendela dash/dodge dan parry, kekuatan slow dodge, jumlah pemulihan makanan, kekuatan dan durasi keracunan, serta HP boss, damage serangan boss, peluang dan durasi efek lumpuh.
 3. Teks lengkap 4 catatan dan jurnal ditulis pada fase konten, mengikuti rencana tema di bagian dialog.
 4. Di luar PRD ini (PRD terpisah): antagonis utama, iblis bersahabat, serta akun dan cloud save.
 

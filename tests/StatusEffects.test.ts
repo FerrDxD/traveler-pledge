@@ -54,4 +54,19 @@ describe('StatusStore', () => {
     expect(total).toBe(16); // 8 tick x 2
     expect(s.has('poison')).toBe(false);
   });
+  it('paralyze menghentikan gerak (speedMult 0) dan tidak bisa ditumpuk', () => {
+    const s = make();
+    expect(s.apply('paralyze')).toBe(true);
+    expect(s.apply('paralyze')).toBe(false);
+    expect(s.speedMult()).toBe(0);
+    expect(s.entries()).toHaveLength(1);
+    s.update(1199);
+    expect(s.has('paralyze')).toBe(true);
+    s.update(1);
+    expect(s.has('paralyze')).toBe(false);
+    expect(s.speedMult()).toBe(1);
+  });
+  it('paralyze ditandai affectsAttackTiming (aksi pemain ikut terhenti)', () => {
+    expect(content.status('paralyze').affectsAttackTiming).toBe(true);
+  });
 });

@@ -1137,7 +1137,25 @@ export class WorldScene implements Scene {
   // ================= Player =================
 
   private canActNow(now: number): boolean {
-    return !this.dead && this.fadeState === 'none' && now >= this.transient.actionLockUntilMs && now >= this.transient.hurtUntilMs;
+    return (
+      !this.dead &&
+      this.fadeState === 'none' &&
+      now >= this.transient.actionLockUntilMs &&
+      now >= this.transient.hurtUntilMs &&
+      !this.isParalyzed()
+    );
+  }
+
+  /** Status dengan affectsAttackTiming (mis. lumpuh) menghentikan gerak dan aksi. */
+  private isParalyzed(): boolean {
+    for (const s of this.statusStore.entries()) {
+      try {
+        if (this.game.content.status(s.id).affectsAttackTiming) return true;
+      } catch {
+        // status tak dikenal di data: abaikan
+      }
+    }
+    return false;
   }
 
   private updatePlayer(dtSec: number, now: number): void {
@@ -1484,7 +1502,27 @@ export class WorldScene implements Scene {
     this.addDamageText(String(dmg), this.player.x, this.player.y - 26, COLORS.danger);
     this.addShake(130, 4);
     this.game.audio.playSfx('sfx_hurt');
+    this.applyStatusOnHit(a.defId);
     if (this.player.hp <= 0) this.onPlayerDied();
+  }
+
+  /**
+   * Terapkan status dari data serangan (mis. lumpuh dari pukulan boss).
+   * Peluang dan durasi dibaca dari `statusOnHit` di attacks.json.
+   */
+  private applyStatusOnHit(defId: string): void {
+    let def: AttackDef | undefined;
+    try {
+      def = this.game.content.attack(defId);
+    } catch {
+      return;
+    }
+    const st = def?.statusOnHit;
+    if (!st) return;
+    if (this.rng.next() > (st.chance ?? 1)) return;
+    if (!this.statusStore.apply(st.id, st.durationMs)) return;
+    this.addDamageText('LUMPUH!', this.player.x, this.player.y - 40, COLORS.accent);
+    this.showToast('Lumpuh! Gerak dan serangan terhenti sebentar.', 1200);
   }
 
   private killEnemy(e: EnemyEntity): void {
@@ -1855,7 +1893,7 @@ export class WorldScene implements Scene {
     } else {
       this.prompt = null;
     }
-    if (best && this.fadeState === 'none' && this.game.input.wasPressed('interact')) {
+    if (best && this.fadeState === 'none' && !this.isParalyzed() && this.game.input.wasPressed('interact')) {
       best.onInteract();
     }
     void now;
@@ -2302,7 +2340,13 @@ export class WorldScene implements Scene {
       else if (now < this.hurtAnimUntilMs) anim = `idle_${p.facing}`;
       else anim = this.playerMoving ? `walk_${p.facing}` : `idle_${p.facing}`;
       this.setPlayerAnim(anim);
-      sprite.tint = now < this.transient.hurtUntilMs ? 0xff8a8a : now < this.transient.iframesUntilMs ? 0xa8d8ff : 0xffffff;
+      sprite.tint = now < this.transient.hurtUntilMs
+        ? 0xff8a8a
+        : now < this.transient.iframesUntilMs
+          ? 0xa8d8ff
+          : this.statusStore.has('paralyze')
+            ? 0xd8a8ff
+            : 0xffffff;
       sprite.alpha = this.dead ? 0.7 : 1;
     }
 

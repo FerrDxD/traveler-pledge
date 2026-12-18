@@ -14,5 +14,13 @@
     "durationMs": 8000,
     "tickMs": 1000,
     "tickDamage": 2
+  },
+  {
+    "id": "paralyze",
+    "kind": "modifier",
+    "stack": "ignore",
+    "durationMs": 1200,
+    "speedMult": 0,
+    "affectsAttackTiming": true
   }
 ]

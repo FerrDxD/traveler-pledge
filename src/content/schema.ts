@@ -45,6 +45,14 @@ export const AttackDefSchema = z.object({
   shape: z.enum(['forward', 'ring', 'targeted']).optional(),
   /** Jarak maksimum pemicu serangan; default memakai attackRange musuh. */
   range: z.number().positive().optional(),
+  /** Status yang diterapkan target saat serangan mengenai (mis. lumpuh dari boss). */
+  statusOnHit: z
+    .object({
+      id: z.string().min(1),
+      chance: z.number().min(0).max(1).optional(),
+      durationMs: z.number().positive().optional(),
+    })
+    .optional(),
 });
 export type AttackDef = z.infer<typeof AttackDefSchema>;
 
@@ -166,7 +174,8 @@ export const StatusEffectDefSchema = z.object({
   kind: z.enum(['modifier', 'dot']),
   stack: z.enum(['ignore', 'refresh']),
   durationMs: z.number().positive(),
-  speedMult: z.number().positive().optional(),
+  /** Pengali kecepatan gerak; 0 = berhenti total (mis. lumpuh). */
+  speedMult: z.number().min(0).optional(),
   tickMs: z.number().positive().optional(),
   tickDamage: z.number().positive().optional(),
   affectsAttackTiming: z.boolean().optional(),
