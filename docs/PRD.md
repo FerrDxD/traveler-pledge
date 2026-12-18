@@ -121,7 +121,7 @@ Prinsip desain:
 - Dash, dodge, dan parry wajib ada di MVP. Dash dan dodge memakai satu tombol, sedangkan parry memakai tombol serang yang sama dengan serangan biasa. Menekan tombol menghasilkan dash: gerak cepat beberapa langkah dengan cooldown dan biaya stamina. Jika ditekan tepat di jendela waktu sebelum serangan mengenai tubuh, dash menjadi dodge: Regara menghindar tanpa damage, dan semua musuh yang sedang bertarung dengan Regara (yang sedang mengejarnya, bukan satu peta penuh) bergerak 80% lebih lambat selama 2 detik. Efek slow tidak bisa ditumpuk, dan dodge sempurna punya cooldown 15 detik agar pemain tidak terlalu bergantung padanya (selama cooldown, tombol tetap menghasilkan dash biasa meski kondisi dodge sempurna terpenuhi). Parry: menekan tombol serang tepat di jendela waktu sebelum serangan musuh mengenai tubuh menghasilkan parry, dan musuh yang serangannya kena parry terkena knockback serta menerima damage riposte (damage normal + 30% bonus; parry bukan cuma bertahan, juga menyerang). Jendela parry sempit dan menantang (nilai awal sekitar 100-150 ms, dituning saat playtest).
 - Sistem damage: `damage = max(1, attack - defense)` dengan variasi kecil; critical opsional.
 - Musuh: state machine sederhana (idle → patrol → chase → attack → stun/dead).
-- Boss mini dengan 2-3 pola serangan dan indikator telegraf; semua serangan musuh punya aba-aba yang jelas agar adil untuk di-dodge dan di-parry.
+- Boss mini (Penjaga Reruntuhan) dengan 5 pola serangan dan indikator telegraf: tebasan depan, hantaman berat, terjangan jarak jauh, gelombang lingkaran di sekitar boss, dan letusan area di posisi Regara. Semua serangan musuh punya aba-aba yang jelas agar adil untuk di-dodge dan di-parry. Boss menjatuhkan pedang unik (ATK +18, pasif lifesteal 20% damage menjadi HP).
 - Umpan balik: *hit flash*, *screen shake* ringan, angka damage, SFX.
 
 ### 6.4 Stat, Level, dan Equipment
@@ -130,6 +130,7 @@ Prinsip desain:
 - XP dari mengalahkan musuh dan menyelesaikan quest; kurva level dalam data.
 - Slot equipment khusus untuk senjata dan armor. Equipment bukan item tas, jadi tidak memakai 3 slot tas.
 - Stat akhir = stat dasar + level + bonus equipment.
+- Senjata bisa punya pasif, misalnya lifesteal dari Pedang Penjaga: setiap damage yang ditimbulkan memulihkan sebagian kecil HP (minimal 1 HP).
 
 ### 6.5 Inventori dan Item
 

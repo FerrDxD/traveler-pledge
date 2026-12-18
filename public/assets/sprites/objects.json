@@ -240,9 +240,29 @@
     "h": 10
    }
   },
-  "icon_meat_raw": {
+  "pickup_sword": {
    "frame": {
     "x": 198,
+    "y": 0,
+    "w": 10,
+    "h": 10
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10
+   },
+   "sourceSize": {
+    "w": 10,
+    "h": 10
+   }
+  },
+  "icon_meat_raw": {
+   "frame": {
+    "x": 209,
     "y": 0,
     "w": 16,
     "h": 16
@@ -262,7 +282,7 @@
   },
   "icon_meat_cooked": {
    "frame": {
-    "x": 215,
+    "x": 226,
     "y": 0,
     "w": 16,
     "h": 16
@@ -282,26 +302,6 @@
   },
   "icon_key": {
    "frame": {
-    "x": 232,
-    "y": 0,
-    "w": 16,
-    "h": 16
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 16,
-    "h": 16
-   },
-   "sourceSize": {
-    "w": 16,
-    "h": 16
-   }
-  },
-  "icon_sword_rusty": {
-   "frame": {
     "x": 0,
     "y": 33,
     "w": 16,
@@ -320,7 +320,7 @@
     "h": 16
    }
   },
-  "icon_sword_iron": {
+  "icon_sword_rusty": {
    "frame": {
     "x": 17,
     "y": 33,
@@ -340,7 +340,7 @@
     "h": 16
    }
   },
-  "icon_armor_leather": {
+  "icon_sword_iron": {
    "frame": {
     "x": 34,
     "y": 33,
@@ -360,9 +360,49 @@
     "h": 16
    }
   },
-  "icon_armor_plate": {
+  "icon_sword_warden": {
    "frame": {
     "x": 51,
+    "y": 33,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "icon_armor_leather": {
+   "frame": {
+    "x": 68,
+    "y": 33,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "icon_armor_plate": {
+   "frame": {
+    "x": 85,
     "y": 33,
     "w": 16,
     "h": 16

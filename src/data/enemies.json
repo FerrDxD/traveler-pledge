@@ -50,8 +50,15 @@
     "speed": 42,
     "aggroRadius": 170,
     "attackRange": 34,
-    "attacks": ["attack_boss_sweep", "attack_boss_slam"],
+    "attacks": [
+      "attack_boss_sweep",
+      "attack_boss_slam",
+      "attack_boss_lunge",
+      "attack_boss_nova",
+      "attack_boss_eruption"
+    ],
     "drops": [{ "itemId": "item_strange_meat", "chance": 1, "qty": [2, 3] }],
+    "equipmentDrops": [{ "equipmentId": "equip_warden_blade", "chance": 1 }],
     "xp": 80,
     "sprite": "boss_warden"
   }

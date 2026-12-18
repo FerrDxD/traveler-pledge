@@ -19,7 +19,7 @@ Skrip lain:
 | Perintah | Fungsi |
 | --- | --- |
 | `bun run typecheck` | `tsc --noEmit` (TypeScript strict) |
-| `bun run test` | Vitest untuk logika murni dan adapter sentuh (13 berkas, 124 tes) |
+| `bun run test` | Vitest untuk logika murni dan adapter sentuh (14 berkas, 134 tes) |
 | `bun run assets` | Bangkitkan ulang sprite, tileset, audio, dan SFX ke `public/assets/` |
 | `bun run maps` | Bangkitkan ulang peta `.tmj` ke `public/assets/maps/` |
 

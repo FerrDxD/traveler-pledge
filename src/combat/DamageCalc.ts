@@ -13,3 +13,9 @@ export function calcDamage(atk: number, def: number, rng: RngLike, variance: num
 export function parryRiposte(baseDamage: number, bonus: number): number {
   return Math.max(1, Math.round(baseDamage * (1 + bonus)));
 }
+
+// Lifesteal: minimal 1 HP bila damage > 0 dan fraksi > 0.
+export function lifestealHeal(damage: number, fraction: number): number {
+  if (damage <= 0 || fraction <= 0) return 0;
+  return Math.max(1, Math.round(damage * fraction));
+}

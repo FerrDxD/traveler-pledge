@@ -3,7 +3,8 @@ import { AnimatedSprite, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { AssetLoadError } from '@/assets/AssetLoader';
 import { computeHitbox, facingVector, type AttackInstance, type EntityId, type Facing } from '@/combat/AttackInstance';
 import { evaluateAttackPress, evaluateDash, isEngaged, type EnemyAIState } from '@/combat/CombatActions';
-import { calcDamage, parryRiposte } from '@/combat/DamageCalc';
+import { calcDamage, lifestealHeal, parryRiposte } from '@/combat/DamageCalc';
+import { attackTriggerRange, computeEnemyAttackHitbox } from '@/combat/EnemyAttack';
 import { StatusStore } from '@/combat/StatusEffects';
 import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
 import type { Scene } from '@/core/Scene';
@@ -94,6 +95,8 @@ interface PickupEntity {
   x: number;
   y: number;
   itemId: string;
+  /** Diisi bila pickup adalah equipment (bukan item tas). */
+  equipmentId?: string;
   qty: number;
   spawnMs: number;
   sprite: Sprite;
@@ -800,7 +803,10 @@ export class WorldScene implements Scene {
   private createGate(obj: TiledObjectDef): void {
     const p = obj.props;
     const id = String(p.id ?? obj.name ?? 'gate');
-    const open = this.flags.isSet(`${id}_open`) || this.gatesUnlocked.has(id);
+    const open =
+      this.flags.isSet(`${id}_open`) ||
+      this.gatesUnlocked.has(id) ||
+      (id === 'gate_boss' && this.flags.isSet('gate_boss_open'));
     const tilesRaw = String(p.tiles ?? '');
     const tiles: { tx: number; ty: number }[] = [];
     for (const part of tilesRaw.split(';')) {
@@ -954,6 +960,20 @@ export class WorldScene implements Scene {
     sprite.zIndex = y;
     this.entityLayer.addChild(sprite);
     this.pickups.push({ x, y, itemId, qty, spawnMs: this.simMs, sprite });
+  }
+
+  private spawnEquipmentPickup(equipmentId: string, x: number, y: number): void {
+    let sprite: Sprite;
+    try {
+      sprite = new Sprite(this.game.assets.frame('objects', 'pickup_sword'));
+    } catch {
+      sprite = new Sprite();
+    }
+    sprite.anchor.set(0.5, 0.5);
+    sprite.position.set(x, y);
+    sprite.zIndex = y;
+    this.entityLayer.addChild(sprite);
+    this.pickups.push({ x, y, itemId: 'equipment', equipmentId, qty: 1, spawnMs: this.simMs, sprite });
   }
 
   // ================= Collision =================
@@ -1272,7 +1292,8 @@ export class WorldScene implements Scene {
         );
         const riposte = parryRiposte(base, cfg.parry.damageBonus);
         enemy.hp -= riposte;
-        this.addDamageText(String(riposte), enemy.x, enemy.y - (enemy.isBoss ? 38 : 24), COLORS.fg);
+                  this.addDamageText(String(riposte), enemy.x, enemy.y - (enemy.isBoss ? 38 : 24), COLORS.fg);
+        this.applyLifesteal(riposte);
         if (enemy.hp <= 0) this.killEnemy(enemy);
         this.game.bus.emit('player:parry', { attackerId: String(enemy.id) });
       }
@@ -1406,6 +1427,7 @@ export class WorldScene implements Scene {
     e.knockVx = (dx / len) * impulse;
     e.knockVy = (dy / len) * impulse;
     this.addDamageText(String(dmg), e.x, e.y - (e.isBoss ? 38 : 24), COLORS.fg);
+    this.applyLifesteal(dmg);
     this.addShake(90, 2.2);
     this.game.audio.playSfx('sfx_hit');
     if (e.hp <= 0) {
@@ -1414,6 +1436,26 @@ export class WorldScene implements Scene {
       e.targetIsPlayer = true;
       e.state = 'chase';
       e.stateSinceMs = this.simMs;
+    }
+  }
+
+  private playerLifesteal(): number {
+    const id = this.equipment.weapon;
+    if (!id) return 0;
+    try {
+      return this.game.content.equipment(id).lifesteal ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private applyLifesteal(dealt: number): void {
+    const fraction = this.playerLifesteal();
+    const amount = lifestealHeal(dealt, fraction);
+    if (amount <= 0 || this.dead || this.player.hp >= this.player.maxHp()) return;
+    const healed = this.player.heal(amount);
+    if (healed > 0) {
+      this.addDamageText(`+${healed}`, this.player.x, this.player.y - 26, COLORS.ok);
     }
   }
 
@@ -1458,6 +1500,11 @@ export class WorldScene implements Scene {
         for (let i = 0; i < qty; i++) {
           this.spawnPickup(d.itemId, 1, e.x + (this.rng.next() * 18 - 9), e.y + (this.rng.next() * 10 - 2));
         }
+      }
+    }
+    for (const d of e.def.equipmentDrops ?? []) {
+      if (this.rng.next() <= d.chance) {
+        this.spawnEquipmentPickup(d.equipmentId, e.x + (this.rng.next() * 12 - 6), e.y + 2);
       }
     }
     this.grantXp(e.def.xp);
@@ -1565,8 +1612,17 @@ export class WorldScene implements Scene {
             e.stateUntilMs = now + 700;
             break;
           }
-          if (distP <= e.def.attackRange && now >= e.attackCooldownUntilMs) {
+                    const nextAttackId = e.def.attacks[e.attackIndex % e.def.attacks.length]!;
+          let nextAttackDef: AttackDef | undefined;
+          try {
+            nextAttackDef = this.game.content.attack(nextAttackId);
+          } catch {
+            nextAttackDef = undefined;
+          }
+          const triggerRange = attackTriggerRange(nextAttackDef, e.def.attackRange);
+          if (distP <= triggerRange && now >= e.attackCooldownUntilMs) {
             this.startEnemyAttack(e, dxp, dyp, distP, now);
+
             break;
           }
           if (distP > 2) {
@@ -1625,7 +1681,7 @@ export class WorldScene implements Scene {
     const def: AttackDef = this.game.content.attack(defId);
     const nx = dxp / (distP || 1);
     const ny = dyp / (distP || 1);
-    const hitbox = computeHitbox(e.x, e.y, nx, ny, def.hitbox.w, def.hitbox.h, def.hitbox.reach);
+    const hitbox = computeEnemyAttackHitbox(e.x, e.y, this.player.x, this.player.y, def);
     const inst: AttackInstance = {
       id: this.nextAttackId++,
       ownerId: e.id,
@@ -1665,6 +1721,26 @@ export class WorldScene implements Scene {
       p.sprite.position.set(Math.round(p.x), Math.round(p.y + bob));
       if (dist(this.player.x, this.player.y - 4, p.x, p.y) > 15) continue;
       if (now < this.pickupBlockedUntilMs) continue;
+      if (p.equipmentId) {
+        const equipmentId = p.equipmentId;
+        let eqDef: EquipmentDef;
+        try {
+          eqDef = this.game.content.equipment(equipmentId);
+        } catch {
+          continue;
+        }
+        equipItem(this.equipment, eqDef.slot, equipmentId);
+        if (!this.worldProgress.takenPickups.includes(equipmentId)) this.worldProgress.takenPickups.push(equipmentId);
+        this.game.bus.emit('equipment:equipped', { equipmentId, slot: eqDef.slot });
+        const bonus = eqDef.slot === 'weapon' ? `ATK +${eqDef.atk ?? 0}` : `DEF +${eqDef.def ?? 0}`;
+        const passive = eqDef.lifesteal ? `, lifesteal ${Math.round(eqDef.lifesteal * 100)}%` : '';
+        this.game.audio.playSfx('sfx_pickup');
+        this.showToast(`Mendapat ${eqDef.name}! (${bonus}${passive}, otomatis dipakai)`, 2600);
+        if (p.sprite.parent) p.sprite.parent.removeChild(p.sprite);
+        p.sprite.destroy();
+        this.pickups.splice(i, 1);
+        continue;
+      }
       const added = this.bag.add(p.itemId, p.qty);
       if (added > 0) {
         p.qty -= added;
@@ -1841,6 +1917,9 @@ export class WorldScene implements Scene {
     for (const chestId of this.worldProgress.openedChests) {
       const id = byChest[chestId];
       if (id) owned.add(id);
+    }
+    for (const id of this.worldProgress.takenPickups) {
+      if (id.startsWith('equip_')) owned.add(id);
     }
     return owned;
   }

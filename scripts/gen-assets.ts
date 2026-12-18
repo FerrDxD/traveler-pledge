@@ -437,9 +437,14 @@ function portalFrame(i: number): Canvas {
   return c;
 }
 
-function pickupFrame(kind: 'meat' | 'cooked' | 'key'): Canvas {
+function pickupFrame(kind: 'meat' | 'cooked' | 'key' | 'sword'): Canvas {
   const c = new Canvas(10, 10);
-  if (kind === 'meat') {
+  if (kind === 'sword') {
+    c.line(2, 8, 8, 2, h('#e0524a'));
+    c.line(3, 8, 9, 2, h('#ffd9d0'));
+    c.line(1, 7, 3, 9, h('#f2c14e'));
+    c.rect(2, 7, 1, 1, HILT);
+  } else if (kind === 'meat') {
     c.ellipse(5, 5, 3.5, 2.5, h('#c04a5a'));
     c.set(3, 4, h('#e88a8a'));
     c.rect(1, 6, 2, 1, h('#efe2c0'));
@@ -477,7 +482,13 @@ function iconFrame(kind: string): Canvas {
     c.rect(13, 8, 1, 2, h('#f2c14e'));
   } else {
     // pedang / armor
-    const blade = kind.includes('sword') ? (kind.includes('rusty') ? h('#b08a6a') : h('#dfe7f2')) : h('#8a94a8');
+    const blade = kind.includes('sword')
+      ? kind.includes('rusty')
+        ? h('#b08a6a')
+        : kind.includes('warden')
+          ? h('#e0524a')
+          : h('#dfe7f2')
+      : h('#8a94a8');
     if (kind.includes('sword')) {
       c.line(4, 12, 12, 4, blade);
       c.line(5, 12, 13, 4, h('#ffffff'));
@@ -1187,11 +1198,13 @@ function genSprites(): void {
     { name: 'pickup_meat', canvas: pickupFrame('meat') },
     { name: 'pickup_cooked', canvas: pickupFrame('cooked') },
     { name: 'pickup_key', canvas: pickupFrame('key') },
+    { name: 'pickup_sword', canvas: pickupFrame('sword') },
     { name: 'icon_meat_raw', canvas: iconFrame('meat_raw') },
     { name: 'icon_meat_cooked', canvas: iconFrame('meat_cooked') },
     { name: 'icon_key', canvas: iconFrame('key') },
     { name: 'icon_sword_rusty', canvas: iconFrame('sword_rusty') },
     { name: 'icon_sword_iron', canvas: iconFrame('sword_iron') },
+    { name: 'icon_sword_warden', canvas: iconFrame('sword_warden') },
     { name: 'icon_armor_leather', canvas: iconFrame('armor_leather') },
     { name: 'icon_armor_plate', canvas: iconFrame('armor_plate') },
   ];

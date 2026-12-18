@@ -822,7 +822,7 @@ function buildDemon2(): MapBuilder {
   m.wallRect(57, 4, 1, 11, 2);
   m.wallRect(40, 14, 8, 1, 2);
   m.wallRect(50, 14, 8, 1, 2);
-  m.wallRect(41, 5, 16, 9, 11);
+  m.fill('ground', 41, 5, 16, 9, 11);
   // pintu gerbang terkunci ke ruang boss (48,14) & (49,14)
   m.tile('ground', 48, 14, 7);
   m.tile('ground', 49, 14, 7);
@@ -867,7 +867,7 @@ function buildDemon2(): MapBuilder {
   reserve(1, 15, 5, 19); // pintu kiri, spawn dari_demon1, papan
   reserve(54, 27, 58, 31); // pintu kanan bawah, spawn dari_cave, chest
   reserve(46, 12, 50, 16); // gerbang terkunci ke ruang boss
-  reserve(46, 6, 50, 10); // boss
+  reserve(41, 5, 56, 13); // seluruh lantai ruang boss (termasuk sekitar boss)
   reserve(32, 26, 36, 30); // chest
   reserve(10, 3, 14, 7); // note
   reserve(34, 5, 38, 9); // note
