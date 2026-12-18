@@ -68,8 +68,8 @@ async function boot(): Promise<void> {
 
   const input = new InputManager(new KeyboardInputAdapter());
   input.setBindings(settings.value.bindings);
-  // kontrol sentuh untuk perangkat mobile: overlay joystick, dash, dan serang
-  new TouchInputAdapter(input);
+  // kontrol sentuh untuk perangkat mobile: overlay joystick, tombol aksi, dan item cepat
+  const touch = new TouchInputAdapter(input);
 
   const audio = new AudioManager();
   audio.setMusicVolume(settings.value.musicVolume);
@@ -81,7 +81,7 @@ async function boot(): Promise<void> {
   const clock = new GameClock();
   const flags = new FlagStore();
 
-  const game = new Game({ app, bus, assets, audio, input, content, save, settings, clock, flags });
+  const game = new Game({ app, bus, assets, audio, input, touch, content, save, settings, clock, flags });
 
   // audio baru mulai setelah interaksi pertama pengguna
   const unlock = (): void => {

@@ -120,6 +120,7 @@ export class PausePanel extends Container {
 
   private rebuild(): void {
     this.clearButtons();
+    this.world.syncTouchSlots();
     drawPanel(this.g, 36, 16, 408, 238, { accent: true });
     this.messageText.text = this.message;
     this.messageText.visible = !!this.message;

@@ -308,6 +308,7 @@ export class WorldScene implements Scene {
   }
 
   exit(): void {
+    this.game.touch?.setQuickSlots([]);
     this.disposeArea();
     this.view.removeChildren().forEach((c) => {
       if (c !== this.loadingText) c.destroy({ children: true });
@@ -2363,7 +2364,13 @@ export class WorldScene implements Scene {
     }
   }
 
+  /** Perbarui jumlah item di tombol cepat overlay sentuh (juga saat panel jeda terbuka). */
+  syncTouchSlots(): void {
+    this.game.touch?.setQuickSlots(this.bag.slots);
+  }
+
   private updateHud(): void {
+    this.syncTouchSlots();
     const now = this.simMs;
     const content = this.game.content;
     const itemInfo = (id: string) => {

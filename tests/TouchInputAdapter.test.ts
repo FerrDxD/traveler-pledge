@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { JOYSTICK_DEADZONE_PX, TouchInputAdapter, isTouchDevice, joystickActions } from '@/input/TouchInputAdapter';
 import { InputManager, KeyboardInputAdapter } from '@/input/InputManager';
+import { Bag } from '@/game/Bag';
 import { FakeDocument, makePointerEvent, type FakeElement } from './helpers/fakeDom';
 
 const JOY_CENTER = { clientX: 80, clientY: 260 };
@@ -98,8 +99,63 @@ describe('TouchInputAdapter overlay', () => {
     for (let slot = 1; slot <= 3; slot++) {
       const el = doc.findByText(`Item ${slot}`);
       expect(el?.tagName).toBe('button');
-      expect(el?.getAttribute('aria-label')).toBe(`Pakai item slot ${slot}`);
+      expect(el?.getAttribute('aria-label')).toBe(`Pakai item slot ${slot} (kosong)`);
+      expect(el?.classList.contains('is-empty')).toBe(true);
     }
+  });
+});
+
+describe('TouchInputAdapter jumlah item cepat', () => {
+  it('menampilkan jumlah item dan meredupkan slot kosong', () => {
+    const { doc, adapter } = setup(true);
+    adapter.setQuickSlots([{ qty: 3 }, null, { qty: 12 }]);
+    const item1 = doc.findByText('Item 1 ×3');
+    const item2 = doc.findByText('Item 2');
+    const item3 = doc.findByText('Item 3 ×12');
+    expect(item1).not.toBeNull();
+    expect(item2).not.toBeNull();
+    expect(item3).not.toBeNull();
+    expect(item1!.classList.contains('is-empty')).toBe(false);
+    expect(item2!.classList.contains('is-empty')).toBe(true);
+    expect(item3!.classList.contains('is-empty')).toBe(false);
+    expect(item1!.getAttribute('aria-label')).toBe('Pakai item slot 1 (3)');
+    expect(item2!.getAttribute('aria-label')).toBe('Pakai item slot 2 (kosong)');
+    expect(item3!.getAttribute('aria-label')).toBe('Pakai item slot 3 (12)');
+  });
+
+  it('memperbarui tampilan saat isi slot berubah atau menjadi kosong', () => {
+    const { doc, adapter } = setup(true);
+    adapter.setQuickSlots([{ qty: 1 }, { qty: 2 }, null]);
+    expect(doc.findByText('Item 1 ×1')).not.toBeNull();
+    expect(doc.findByText('Item 2 ×2')).not.toBeNull();
+    // jumlah 0, negatif, atau data hilang dianggap kosong
+    adapter.setQuickSlots([{ qty: 0 }, { qty: -4 }, null]);
+    const item1 = doc.findByText('Item 1');
+    const item2 = doc.findByText('Item 2');
+    expect(item1?.classList.contains('is-empty')).toBe(true);
+    expect(item2?.classList.contains('is-empty')).toBe(true);
+    expect(doc.findByText('Item 2 ×2')).toBeNull();
+    // slot terisi lagi
+    adapter.setQuickSlots([{ qty: 2 }, { qty: 1 }, { qty: 5 }]);
+    expect(doc.findByText('Item 1 ×2')).not.toBeNull();
+    expect(doc.findByText('Item 3 ×5')).not.toBeNull();
+  });
+
+  it('mengikuti isi Bag saat pickup lalu item dipakai habis', () => {
+    const { doc, adapter } = setup(true);
+    const bag = new Bag();
+    adapter.setQuickSlots(bag.slots);
+    expect(doc.findByText('Item 1')?.classList.contains('is-empty')).toBe(true);
+    bag.add('item_strange_meat', 3);
+    bag.add('item_strange_meat_cooked', 1);
+    adapter.setQuickSlots(bag.slots);
+    expect(doc.findByText('Item 1 ×3')).not.toBeNull();
+    expect(doc.findByText('Item 2 ×1')).not.toBeNull();
+    expect(doc.findByText('Item 3')?.classList.contains('is-empty')).toBe(true);
+    bag.remove(0, 3);
+    adapter.setQuickSlots(bag.slots);
+    expect(doc.findByText('Item 1')?.classList.contains('is-empty')).toBe(true);
+    expect(doc.findByText('Item 2 ×1')).not.toBeNull();
   });
 });
 

@@ -19,7 +19,7 @@ Skrip lain:
 | Perintah | Fungsi |
 | --- | --- |
 | `bun run typecheck` | `tsc --noEmit` (TypeScript strict) |
-| `bun run test` | Vitest untuk logika murni dan adapter sentuh (13 berkas, 121 tes) |
+| `bun run test` | Vitest untuk logika murni dan adapter sentuh (13 berkas, 124 tes) |
 | `bun run assets` | Bangkitkan ulang sprite, tileset, audio, dan SFX ke `public/assets/` |
 | `bun run maps` | Bangkitkan ulang peta `.tmj` ke `public/assets/maps/` |
 
@@ -49,7 +49,7 @@ pertama di layar sentuh):
 | Serang | Serangan (tekan tepat saat musuh menyerang = parry) |
 | Dash | Dash (tekan tepat saat serangan hampir kena = perfect dodge) |
 | Interaksi | Konfirmasi menu, lanjut dialog, dan interaksi di dunia |
-| Item 1 / Item 2 / Item 3 | Pakai item tas slot 1–3 (di atas tombol aksi, kanan-bawah) |
+| Item 1 / Item 2 / Item 3 | Pakai item tas slot 1–3 (di atas tombol aksi, kanan-bawah); jumlah item tampil di tombol, dan tombol diredupkan saat slot kosong |
 | Tas | Buka/tutup tas, termasuk dari panel jeda |
 | Jeda | Buka/tutup panel jeda atau kembali dari submenu |
 

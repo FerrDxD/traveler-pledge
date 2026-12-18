@@ -5,6 +5,7 @@ import type { AudioManager } from '@/audio/AudioManager';
 import type { ContentRepository } from '@/content/ContentRepository';
 import type { FlagStore } from '@/game/FlagStore';
 import type { InputManager } from '@/input/InputManager';
+import type { TouchQuickSlots } from '@/input/TouchInputAdapter';
 import type { SaveRepository } from '@/save/SaveRepository';
 import type { SettingsStore } from '@/save/SettingsStore';
 import type { EventBus } from './EventBus';
@@ -18,6 +19,8 @@ export interface Services {
   assets: AssetLoader;
   audio: AudioManager;
   input: InputManager;
+  /** overlay sentuh (bila ada) untuk jumlah item di tombol cepat */
+  touch?: TouchQuickSlots | null;
   content: ContentRepository;
   save: SaveRepository;
   settings: SettingsStore;

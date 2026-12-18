@@ -15,6 +15,11 @@ export function isTouchDevice(view: Window | null = typeof window !== 'undefined
 type TouchAction = 'attack' | 'dash' | 'interact' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause';
 type TouchManager = Pick<InputManager, 'injectPress' | 'release'>;
 
+/** Sumber jumlah item untuk tombol cepat Item 1–3 di overlay sentuh. */
+export interface TouchQuickSlots {
+  setQuickSlots(slots: readonly ({ qty: number } | null)[]): void;
+}
+
 /** Arah joystick menjadi aksi gerak; mendukung 8 arah (diagonal). */
 export function joystickActions(dx: number, dy: number, deadzone = JOYSTICK_DEADZONE_PX): InputAction[] {
   const actions: InputAction[] = [];
@@ -34,6 +39,8 @@ export class TouchInputAdapter {
   private joyCenterY = 0;
   private held = new Set<InputAction>();
   private buttonPointers = new Map<number, { action: TouchAction; el: HTMLElement }>();
+  private quickButtons: { el: HTMLElement; label: string }[] = [];
+  private quickSig = '';
   private disposed = false;
 
   constructor(
@@ -62,13 +69,12 @@ export class TouchInputAdapter {
 
     const quick = this.doc.createElement('div');
     quick.className = 'touch-quick';
-    const item1 = this.makeButton('use_item_1', 'Item 1', 'touch-btn-quick');
-    const item2 = this.makeButton('use_item_2', 'Item 2', 'touch-btn-quick');
-    const item3 = this.makeButton('use_item_3', 'Item 3', 'touch-btn-quick');
-    item1.setAttribute('aria-label', 'Pakai item slot 1');
-    item2.setAttribute('aria-label', 'Pakai item slot 2');
-    item3.setAttribute('aria-label', 'Pakai item slot 3');
-    quick.append(item1, item2, item3);
+    this.quickButtons = [
+      { el: this.makeButton('use_item_1', 'Item 1', 'touch-btn-quick'), label: 'Item 1' },
+      { el: this.makeButton('use_item_2', 'Item 2', 'touch-btn-quick'), label: 'Item 2' },
+      { el: this.makeButton('use_item_3', 'Item 3', 'touch-btn-quick'), label: 'Item 3' },
+    ];
+    quick.append(...this.quickButtons.map((b) => b.el));
 
     const actions = this.doc.createElement('div');
     actions.className = 'touch-actions';
@@ -89,7 +95,28 @@ export class TouchInputAdapter {
     this.doc.addEventListener('visibilitychange', this.onVisibility);
     this.doc.defaultView?.addEventListener('pointerdown', this.onAnyPointerDown, true);
 
+    this.setQuickSlots([]);
     if (isTouchDevice(this.doc.defaultView)) this.show();
+  }
+
+  /** Perbarui jumlah item di tombol cepat Item 1–3; slot kosong diredupkan. */
+  setQuickSlots(slots: readonly ({ qty: number } | null)[]): void {
+    if (this.disposed) return;
+    const counts = [0, 1, 2].map((i) => {
+      const qty = slots[i]?.qty ?? 0;
+      return Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 0;
+    });
+    const sig = counts.join(',');
+    if (sig === this.quickSig) return;
+    this.quickSig = sig;
+    counts.forEach((qty, i) => {
+      const entry = this.quickButtons[i]!;
+      const empty = qty <= 0;
+      entry.el.textContent = empty ? entry.label : `${entry.label} ×${qty}`;
+      if (empty) entry.el.classList.add('is-empty');
+      else entry.el.classList.remove('is-empty');
+      entry.el.setAttribute('aria-label', `Pakai item slot ${i + 1}${empty ? ' (kosong)' : ` (${qty})`}`);
+    });
   }
 
   /** Lepas semua elemen dan listener; aman dipanggil sekali. */
