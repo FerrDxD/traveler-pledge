@@ -91,3 +91,13 @@ scripts/      generator aset & peta
 tests/        tes Vitest
 docs/implement/ catatan validasi M6 & M7
 ```
+
+## Komunitas & Lisensi
+
+- [Contributing](CONTRIBUTING.md) — cara ikut berkontribusi, konvensi commit/branch, dan aturan kerja
+- [Code of Conduct](CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
+- [Security Policy](SECURITY.md) — cara melaporkan celah keamanan
+
+Hak cipta © 2026 FerrDxD. Proyek ini dilisensikan di bawah
+[GNU General Public License v3.0](LICENSE) — lihat [CREDITS.md](CREDITS.md)
+untuk lisensi aset pihak ketiga.
