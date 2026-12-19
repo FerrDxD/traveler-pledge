@@ -1104,7 +1104,7 @@ Senjata dan armor **bukan item tas**. Keduanya punya definisi sendiri (`equipmen
 export interface Equipment { weapon: string | null; armor: string | null; }
 ```
 
-Stat akhir pemain = stat dasar + bonus level + bonus equipment. Senjata juga bisa punya `lifesteal` (fraksi 0..1): damage yang ditimbulkan ke musuh memulihkan `max(1, round(damage * lifesteal))` HP lewat `lifestealHeal` di `DamageCalc`. Pickup equipment (mis. drop boss) dipungut tanpa memakai slot tas, otomatis dipakai, dan id-nya dicatat di `world.takenPickups` agar tetap dimiliki setelah berganti senjata. Boss Penjaga Reruntuhan memakai 5 aksi di `attacks.json` (forward, ring, targeted) dan menjatuhkan `equip_warden_blade` lewat `equipmentDrops`. Kelima serangan boss membawa `statusOnHit: { id: "paralyze" }` (serangan berat peluang 100%, serangan cepat 50%).
+Stat akhir pemain = stat dasar + bonus level + bonus equipment. Senjata juga bisa punya `lifesteal` (fraksi 0..1): damage yang ditimbulkan ke musuh memulihkan `max(1, round(damage * lifesteal))` HP lewat `lifestealHeal` di `DamageCalc`. Bila senjata punya `lifestealMaxPerSecond`, heal dibatasi laju isi-ulangnya oleh `lifestealHealCapped`: maksimal `maxPerSecond` HP per detik, dengan simpanan awal sebesar `maxPerSecond` (state disimpan di `WorldScene` dan direset saat pindah area). Pedang Penjaga memakai `lifesteal: 0.2` dan `lifestealMaxPerSecond: 4`; tanpa batas, 3 serangan per detik terhadap bos memulihkan sekitar 12,5 HP/detik, melebihi tekanan damage bos sekitar 7 HP/detik. Pickup equipment (mis. drop boss) dipungut tanpa memakai slot tas, otomatis dipakai, dan id-nya dicatat di `world.takenPickups` agar tetap dimiliki setelah berganti senjata. Boss Penjaga Reruntuhan memakai 5 aksi di `attacks.json` (forward, ring, targeted) dan menjatuhkan `equip_warden_blade` lewat `equipmentDrops`. Kelima serangan boss membawa `statusOnHit: { id: "paralyze" }` (serangan berat peluang 100%, serangan cepat 50%).
 
 ### 12.3 Makanan dan Memasak
 
@@ -1205,6 +1205,7 @@ export interface EquipmentDef {
   slot: 'weapon' | 'armor';
   atk?: number; def?: number;
   lifesteal?: number;                      // fraksi damage yang menjadi HP (0..1)
+  lifestealMaxPerSecond?: number;          // batas laju heal HP/detik (opsional)
   attackId?: string;                       // khusus senjata: serangan yang dipakai
   icon: string;
 }

@@ -20,10 +20,11 @@
   {
     "id": "equip_warden_blade",
     "name": "Pedang Penjaga",
-    "description": "Pedang Penjaga Reruntuhan. ATK +18. Pasif lifesteal: memulihkan 20% damage yang ditimbulkan sebagai HP.",
+    "description": "Pedang Penjaga Reruntuhan. ATK +18. Pasif lifesteal: memulihkan 20% damage yang ditimbulkan sebagai HP, maksimal 4 HP per detik.",
     "slot": "weapon",
     "atk": 18,
     "lifesteal": 0.2,
+    "lifestealMaxPerSecond": 4,
     "attackId": "attack_player_slash",
     "icon": "icon_sword_warden"
   },

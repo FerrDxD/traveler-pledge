@@ -3,7 +3,13 @@ import { AnimatedSprite, Container, Graphics, Sprite, Text } from 'pixi.js';
 import { AssetLoadError } from '@/assets/AssetLoader';
 import { computeHitbox, facingVector, type AttackInstance, type EntityId, type Facing } from '@/combat/AttackInstance';
 import { evaluateAttackPress, evaluateDash, isEngaged, type EnemyAIState } from '@/combat/CombatActions';
-import { calcDamage, lifestealHeal, parryRiposte } from '@/combat/DamageCalc';
+import {
+  calcDamage,
+  createLifestealCapState,
+  lifestealHealCapped,
+  parryRiposte,
+  type LifestealCapState,
+} from '@/combat/DamageCalc';
 import { ENEMY_ATTACK_GAP_MS, attackTriggerRange, computeEnemyAttackHitbox, isEnemySafeWindow } from '@/combat/EnemyAttack';
 import { StatusStore } from '@/combat/StatusEffects';
 import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
@@ -181,6 +187,7 @@ export class WorldScene implements Scene {
   private portalCooldownUntilMs = 0;
   private riftCutscene: { phase: 'pull' | 'suck'; speed: number; suckT: number } | null = null;
   private pickupBlockedUntilMs = 0;
+  private lifestealCap: LifestealCapState = createLifestealCapState();
 
   private playerContainer: Container | null = null;
   private playerSprite: AnimatedSprite | null = null;
@@ -497,6 +504,7 @@ export class WorldScene implements Scene {
     this.inputBuffer.clear();
     this.playerAction = 'idle';
     this.playerActionUntilMs = 0;
+    this.lifestealCap = createLifestealCapState();
     this.knockVx = 0;
     this.knockVy = 0;
     this.hurtAnimUntilMs = 0;
@@ -1463,21 +1471,24 @@ export class WorldScene implements Scene {
     }
   }
 
-  private playerLifesteal(): number {
+  private playerLifesteal(): { fraction: number; maxPerSecond?: number } {
     const id = this.equipment.weapon;
-    if (!id) return 0;
+    if (!id) return { fraction: 0 };
     try {
-      return this.game.content.equipment(id).lifesteal ?? 0;
+      const def = this.game.content.equipment(id);
+      return { fraction: def.lifesteal ?? 0, maxPerSecond: def.lifestealMaxPerSecond };
     } catch {
-      return 0;
+      return { fraction: 0 };
     }
   }
 
   private applyLifesteal(dealt: number): void {
-    const fraction = this.playerLifesteal();
-    const amount = lifestealHeal(dealt, fraction);
-    if (amount <= 0 || this.dead || this.player.hp >= this.player.maxHp()) return;
-    const healed = this.player.heal(amount);
+    if (this.dead || this.player.hp >= this.player.maxHp()) return;
+    const { fraction, maxPerSecond } = this.playerLifesteal();
+    const result = lifestealHealCapped(this.lifestealCap, this.simMs, dealt, fraction, maxPerSecond);
+    this.lifestealCap = result.state;
+    if (result.heal <= 0) return;
+    const healed = this.player.heal(result.heal);
     if (healed > 0) {
       this.addDamageText(`+${healed}`, this.player.x, this.player.y - 26, COLORS.ok);
     }
@@ -1777,7 +1788,8 @@ export class WorldScene implements Scene {
         if (!this.worldProgress.takenPickups.includes(equipmentId)) this.worldProgress.takenPickups.push(equipmentId);
         this.game.bus.emit('equipment:equipped', { equipmentId, slot: eqDef.slot });
         const bonus = eqDef.slot === 'weapon' ? `ATK +${eqDef.atk ?? 0}` : `DEF +${eqDef.def ?? 0}`;
-        const passive = eqDef.lifesteal ? `, lifesteal ${Math.round(eqDef.lifesteal * 100)}%` : '';
+        const cap = eqDef.lifestealMaxPerSecond ? ` (maks ${eqDef.lifestealMaxPerSecond} HP/detik)` : '';
+        const passive = eqDef.lifesteal ? `, lifesteal ${Math.round(eqDef.lifesteal * 100)}%${cap}` : '';
         this.game.audio.playSfx('sfx_pickup');
         this.showToast(`Mendapat ${eqDef.name}! (${bonus}${passive}, otomatis dipakai)`, 2600);
         if (p.sprite.parent) p.sprite.parent.removeChild(p.sprite);

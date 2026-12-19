@@ -27,6 +27,8 @@ export const EquipmentDefSchema = z.object({
   def: z.number().optional(),
   /** Fraksi damage yang dikembalikan menjadi HP saat menyerang (0..1). */
   lifesteal: z.number().min(0).max(1).optional(),
+  /** Batas laju total HP yang dipulihkan lifesteal dalam HP per detik (opsional). */
+  lifestealMaxPerSecond: z.number().positive().optional(),
   attackId: z.string().optional(),
   icon: z.string(),
 });

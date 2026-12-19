@@ -10,7 +10,11 @@ import {
   enemyTelegraphSpec,
   isEnemySafeWindow,
 } from '@/combat/EnemyAttack';
-import { lifestealHeal } from '@/combat/DamageCalc';
+import {
+  createLifestealCapState,
+  lifestealHeal,
+  lifestealHealCapped,
+} from '@/combat/DamageCalc';
 
 function collisionAt(data: number[], width: number, tx: number, ty: number): number {
   return data[ty * width + tx] ?? 0;
@@ -171,10 +175,11 @@ describe('drop pedang boss dan pasif lifesteal', () => {
     expect(boss.equipmentDrops).toEqual([{ equipmentId: 'equip_warden_blade', chance: 1 }]);
   });
 
-  it('pedang memberi ATK +18 dan lifesteal', () => {
+  it('pedang memberi ATK +18 dan lifesteal dengan batas 4 HP per detik', () => {
     expect(blade.slot).toBe('weapon');
     expect(blade.atk).toBe(18);
-    expect(blade.lifesteal).toBeGreaterThan(0);
+    expect(blade.lifesteal).toBe(0.2);
+    expect(blade.lifestealMaxPerSecond).toBe(4);
   });
 
   it('lifesteal memulihkan fraksi damage dengan minimal 1 HP', () => {
@@ -182,5 +187,30 @@ describe('drop pedang boss dan pasif lifesteal', () => {
     expect(lifestealHeal(1, 0.2)).toBe(1);
     expect(lifestealHeal(0, 0.2)).toBe(0);
     expect(lifestealHeal(20, 0)).toBe(0);
+  });
+
+  it('batas per detik membatasi heal beruntun menjadi 4 HP/detik', () => {
+    // Serangan tiap 320 ms: botol heal terisi 4 HP di awal lalu 1,28 HP per serangan.
+    let state = createLifestealCapState();
+    const heals: number[] = [];
+    let total = 0;
+    for (let i = 0; i < 32; i++) {
+      const result = lifestealHealCapped(state, i * 320, 19, 0.2, blade.lifestealMaxPerSecond);
+      state = result.state;
+      heals.push(result.heal);
+      total += result.heal;
+    }
+    expect(heals.slice(0, 5)).toEqual([4, 1, 1, 1, 2]);
+    // 32 serangan dalam 9,92 detik: tanpa batas 128 HP, dengan batas 4 HP/detik + simpanan awal 4 = 43 HP.
+    expect(total).toBe(43);
+  });
+
+  it('tanpa batas per detik, lifesteal tetap memakai fraksi penuh', () => {
+    let state = createLifestealCapState();
+    const first = lifestealHealCapped(state, 0, 25, 0.2);
+    state = first.state;
+    const second = lifestealHealCapped(state, 320, 25, 0.2);
+    expect(first.heal).toBe(5);
+    expect(second.heal).toBe(5);
   });
 });
