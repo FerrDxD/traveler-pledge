@@ -118,6 +118,15 @@ interface DamageText {
   active: boolean;
 }
 
+interface HealSpark {
+  x: number;
+  y: number;
+  rise: number;
+  drift: number;
+  startMs: number;
+  durationMs: number;
+}
+
 type TransitionPhase = 'none' | 'out' | 'loading' | 'in';
 
 export interface WorldSceneParams {
@@ -167,6 +176,7 @@ export class WorldScene implements Scene {
   private hud: HudView;
   private fadeG = new Graphics();
   private loadingText: Text;
+  private healFxG = new Graphics();
   private telegraphG = new Graphics();
   private safeLabel: Text;
 
@@ -188,6 +198,9 @@ export class WorldScene implements Scene {
   private riftCutscene: { phase: 'pull' | 'suck'; speed: number; suckT: number } | null = null;
   private pickupBlockedUntilMs = 0;
   private lifestealCap: LifestealCapState = createLifestealCapState();
+  private healSparks: HealSpark[] = [];
+  private healPulse: { x: number; y: number; startMs: number } | null = null;
+  private lastLifestealHealMs = -99999;
 
   private playerContainer: Container | null = null;
   private playerSprite: AnimatedSprite | null = null;
@@ -256,7 +269,7 @@ export class WorldScene implements Scene {
 
     this.entityLayer.sortableChildren = true;
     this.worldLayer.addChild(this.groundLayer, this.entityLayer, this.aboveLayer, this.fxLayer);
-    this.fxLayer.addChild(this.telegraphG, this.safeLabel);
+    this.fxLayer.addChild(this.healFxG, this.telegraphG, this.safeLabel);
     this.view.addChild(this.worldLayer, this.lighting, this.hud, this.fadeG, this.loadingText);
     this.loadingText.visible = false;
 
@@ -482,6 +495,10 @@ export class WorldScene implements Scene {
     this.gatesUnlocked.clear();
     this.telegraphG.clear();
     this.safeLabel.visible = false;
+    this.healFxG.clear();
+    this.healSparks.length = 0;
+    this.healPulse = null;
+    this.lastLifestealHealMs = -99999;
   }
 
   private async loadArea(areaId: string, spawnId: string | null, savedPos: { x: number; y: number } | null): Promise<void> {
@@ -1490,8 +1507,29 @@ export class WorldScene implements Scene {
     if (result.heal <= 0) return;
     const healed = this.player.heal(result.heal);
     if (healed > 0) {
-      this.addDamageText(`+${healed}`, this.player.x, this.player.y - 26, COLORS.ok);
+      this.lastLifestealHealMs = this.simMs;
+      this.addDamageText(`+${healed} HP`, this.player.x, this.player.y - 26, COLORS.ok);
+      this.spawnHealFx();
     }
+  }
+
+  private spawnHealFx(): void {
+    const now = this.simMs;
+    this.healPulse = { x: this.player.x, y: this.player.y - 8, startMs: now };
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + this.rng.next() * 0.5;
+      const radius = 6 + this.rng.next() * 5;
+      this.healSparks.push({
+        x: this.player.x + Math.cos(angle) * radius,
+        y: this.player.y - 10 + Math.sin(angle) * radius * 0.45,
+        rise: 10 + this.rng.next() * 6,
+        drift: (this.rng.next() - 0.5) * 10,
+        startMs: now,
+        durationMs: 380 + this.rng.next() * 140,
+      });
+    }
+    if (this.healSparks.length > 40) this.healSparks.splice(0, this.healSparks.length - 40);
   }
 
   private hitPlayer(a: AttackInstance): void {
@@ -2431,6 +2469,33 @@ export class WorldScene implements Scene {
   }
 
   private updateFx(now: number): void {
+    // kilau heal lifesteal: cincin hijau kecil lalu plus yang naik dari Regara
+    const hg = this.healFxG;
+    hg.clear();
+    if (this.healPulse) {
+      const pt = (now - this.healPulse.startMs) / 240;
+      if (pt >= 1) {
+        this.healPulse = null;
+      } else {
+        const r = 7 + pt * 11;
+        hg.circle(this.healPulse.x, this.healPulse.y, r).stroke({ width: 1, color: COLORS.ok, alpha: (1 - pt) * 0.8 });
+      }
+    }
+    for (let i = this.healSparks.length - 1; i >= 0; i--) {
+      const s = this.healSparks[i]!;
+      const t = (now - s.startMs) / s.durationMs;
+      if (t >= 1) {
+        this.healSparks.splice(i, 1);
+        continue;
+      }
+      const px = Math.round(s.x + s.drift * t);
+      const py = Math.round(s.y - s.rise * t);
+      const alpha = t < 0.2 ? t / 0.2 : Math.max(0, 1 - (t - 0.2) / 0.8);
+      hg.rect(px - 1, py - 4, 2, 8).fill({ color: 0xb8ffc4, alpha });
+      hg.rect(px - 4, py - 1, 8, 2).fill({ color: 0xb8ffc4, alpha });
+      hg.rect(px - 1, py - 2, 2, 4).fill({ color: 0xffffff, alpha });
+      hg.rect(px - 2, py - 1, 4, 2).fill({ color: 0xffffff, alpha });
+    }
     // angka damage
     for (const d of this.damageTexts) {
       if (!d.active) continue;
@@ -2551,6 +2616,15 @@ export class WorldScene implements Scene {
       boss: boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null,
       prompt: this.prompt,
       toast: now < this.toastUntilMs ? this.toastText : null,
+      lifesteal: (() => {
+        const ls = this.playerLifesteal();
+        if (ls.fraction <= 0) return null;
+        return {
+          fraction: ls.fraction,
+          maxPerSecond: ls.maxPerSecond,
+          justHealed: now - this.lastLifestealHealMs < 600,
+        };
+      })(),
     });
     this.hud.setPromptKey(keyLabel(this.game.input.bindings.interact[0] ?? 'KeyE'));
     this.hud.updateHud(model);

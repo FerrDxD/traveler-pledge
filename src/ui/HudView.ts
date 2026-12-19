@@ -13,6 +13,7 @@ export class HudView extends Container {
   private stText: Text;
   private clockText: Text;
   private dodgeText: Text;
+  private lifestealText: Text;
   private promptText: Text;
   private toastText: Text;
   private bossName: Text;
@@ -32,6 +33,9 @@ export class HudView extends Container {
     this.clockText.anchor.set(0.5);
     this.dodgeText = makeText('', 'micro', COLORS.accent);
     this.dodgeText.anchor.set(0.5);
+    this.lifestealText = makeText('', 'micro', COLORS.accent);
+    this.lifestealText.anchor.set(0.5);
+    this.lifestealText.visible = false;
     this.promptText = makeText('', 'micro', COLORS.fg);
     this.promptText.anchor.set(0.5);
     this.toastText = makeText('', 'micro', COLORS.fg);
@@ -50,6 +54,7 @@ export class HudView extends Container {
       this.stText,
       this.clockText,
       this.dodgeText,
+      this.lifestealText,
       this.promptText,
       this.toastText,
       this.bossName,
@@ -125,6 +130,25 @@ export class HudView extends Container {
       }
       // pastikan teks di atas latar
       this.addChild(qty);
+    }
+
+    // --- indikator pasif lifesteal (kanan bawah, di atas dodge) ---
+    if (model.lifesteal.active) {
+      const ls = model.lifesteal;
+      this.lifestealText.text = ls.text;
+      const w = Math.ceil(this.lifestealText.width) + 14;
+      const x = 472 - w;
+      const y = 216;
+      drawPanel(g, x, y, w, 18, {
+        fill: ls.justHealed ? COLORS.surfaceAlt : COLORS.surface,
+        border: ls.justHealed ? COLORS.ok : COLORS.border,
+        alpha: 0.94,
+      });
+      this.lifestealText.style.fill = ls.justHealed ? COLORS.ok : COLORS.accent;
+      this.lifestealText.position.set(x + w / 2, y + 9);
+      this.lifestealText.visible = true;
+    } else {
+      this.lifestealText.visible = false;
     }
 
     // --- indikator dodge (kanan bawah) ---

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildHudModel, clockModel, dodgeModel, promptFor, vitalModel } from '@/ui/hudModel';
+import { buildHudModel, clockModel, dodgeModel, lifestealModel, promptFor, vitalModel } from '@/ui/hudModel';
 import { REDUCED_SHAKE_FACTOR, screenShakeOffset } from '@/ui/screenShake';
 import { InputBuffer } from '@/input/InputBuffer';
 import { PlayerState } from '@/game/PlayerState';
@@ -49,6 +49,26 @@ describe('hudModel', () => {
     expect(m.bag[1].full).toBe(true);
     expect(m.bag[2].empty).toBe(true);
     expect(m.bag[2].name).toBe('Kosong');
+  });
+  it('indikator pasif lifesteal muncul hanya saat senjata punya lifesteal', () => {
+    expect(lifestealModel(0).active).toBe(false);
+    expect(lifestealModel(0).text).toBe('');
+    const active = lifestealModel(0.2, 4, true);
+    expect(active.active).toBe(true);
+    expect(active.text).toBe('♥ LIFESTEAL 20% · 4/dtk');
+    expect(active.justHealed).toBe(true);
+    expect(lifestealModel(0.2).text).toBe('♥ LIFESTEAL 20%');
+    const m = buildHudModel({
+      hp: 40, maxHp: 60, stamina: 20, maxStamina: 60,
+      clock: { day: 1, minute: 480 },
+      perfectDodgeCooldownRemainingMs: 0, perfectDodgeJustUsedMs: 99999,
+      bag: [null, null, null], itemInfo,
+      lifesteal: { fraction: 0.2, maxPerSecond: 4, justHealed: true },
+    });
+    expect(m.lifesteal.active).toBe(true);
+    expect(m.lifesteal.maxPerSecond).toBe(4);
+    expect(m.lifesteal.justHealed).toBe(true);
+    expect(m.lifesteal.text).toBe('♥ LIFESTEAL 20% · 4/dtk');
   });
   it('peringatan boss tersedia saat data boss ada', () => {
     const m = buildHudModel({

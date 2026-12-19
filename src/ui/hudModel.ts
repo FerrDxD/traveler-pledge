@@ -46,11 +46,22 @@ export interface HudBoss {
   text: string;
 }
 
+export interface HudLifesteal {
+  /** true bila senjata yang dipakai punya pasif lifesteal. */
+  active: boolean;
+  percent: number;
+  maxPerSecond: number | null;
+  /** true saat heal lifesteal baru saja terjadi; dipakai untuk kilau di HUD. */
+  justHealed: boolean;
+  text: string;
+}
+
 export interface HudModel {
   hp: VitalModel;
   stamina: VitalModel;
   clock: HudClock;
   dodge: HudDodge;
+  lifesteal: HudLifesteal;
   bag: [HudBagSlot, HudBagSlot, HudBagSlot];
   boss: HudBoss | null;
   prompt: string | null;
@@ -76,6 +87,7 @@ export interface HudInput {
   boss?: { name: string; hp: number; maxHp: number } | null;
   prompt?: string | null;
   toast?: string | null;
+  lifesteal?: { fraction: number; maxPerSecond?: number; justHealed?: boolean } | null;
 }
 
 export function vitalModel(value: number, max: number): VitalModel {
@@ -101,6 +113,26 @@ export function clockModel(day: number, minute: number): HudClock {
   const glyph = phase === 'day' ? '☀' : phase === 'evening' ? '◐' : '☾';
   const d = Math.max(1, Math.floor(day));
   return { phase, glyph, text: `${label} · Hari ${d} · ${hh}:${mm}`, chip: `${glyph} ${label} · Hari ${d} · ${hh}:${mm}` };
+}
+
+export function lifestealModel(
+  fraction: number,
+  maxPerSecond?: number,
+  justHealed = false,
+): HudLifesteal {
+  const percent = Math.round(Math.max(0, fraction) * 100);
+  if (percent <= 0) {
+    return { active: false, percent: 0, maxPerSecond: null, justHealed: false, text: '' };
+  }
+  const cap = maxPerSecond !== undefined && maxPerSecond > 0 ? Math.round(maxPerSecond) : null;
+  const capText = cap !== null ? ` · ${cap}/dtk` : '';
+  return {
+    active: true,
+    percent,
+    maxPerSecond: cap,
+    justHealed,
+    text: `♥ LIFESTEAL ${percent}%${capText}`,
+  };
 }
 
 export function dodgeModel(cooldownRemainingMs: number, justUsedMs: number): HudDodge {
@@ -158,6 +190,11 @@ export function buildHudModel(input: HudInput): HudModel {
     stamina: vitalModel(input.stamina, input.maxStamina),
     clock: clockModel(input.clock.day, input.clock.minute),
     dodge: dodgeModel(input.perfectDodgeCooldownRemainingMs, input.perfectDodgeJustUsedMs),
+    lifesteal: lifestealModel(
+      input.lifesteal?.fraction ?? 0,
+      input.lifesteal?.maxPerSecond,
+      input.lifesteal?.justHealed ?? false,
+    ),
     bag,
     boss,
     prompt: input.prompt ?? null,

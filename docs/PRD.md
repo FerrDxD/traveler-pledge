@@ -122,7 +122,7 @@ Prinsip desain:
 - Sistem damage: `damage = max(1, attack - defense)` dengan variasi kecil; critical opsional.
 - Musuh: state machine sederhana (idle → patrol → chase → attack → stun/dead).
 - Boss mini (Penjaga Reruntuhan) dengan 5 pola serangan dan indikator telegraf: tebasan depan, hantaman berat, terjangan jarak jauh, gelombang lingkaran di sekitar boss, dan letusan area di posisi Regara. Tiap pola memakai bentuk dan warna telegraf yang berbeda, lalu kotak aktif singkat, lalu jendela aman bertanda `AMAN!` sebelum boss boleh menyerang lagi. Semua serangan musuh punya aba-aba yang jelas agar adil untuk di-dodge dan di-parry. Boss menjatuhkan pedang unik (ATK +18, pasif lifesteal 20% damage menjadi HP, maksimal 4 HP per detik). Setiap serangan boss membawa efek lumpuh (paralyze): pukulan berat selalu melumpuhkan, serangan cepat 50%; saat lumpuh Regara tidak bisa bergerak maupun menyerang selama 1,2 detik (efek teratasi dengan dodge/parry tepat, karena lumpuh hanya berlaku saat pukulan mengenai).
-- Umpan balik: *hit flash*, *screen shake* ringan, angka damage, SFX.
+- Umpan balik: *hit flash*, *screen shake* ringan, angka damage, SFX. Saat lifesteal memulihkan HP, muncul angka `+N HP` hijau, cincin kecil, dan kilau plus di sekitar Regara.
 
 ### 6.4 Stat, Level, dan Equipment
 
@@ -179,7 +179,7 @@ Prinsip desain:
 
 ### 6.10 UI dan Menu
 
-- HUD: bar HP/stamina, indikator cooldown dodge, jam, tampilan 3 slot tas.
+- HUD: bar HP/stamina, indikator cooldown dodge, jam, tampilan 3 slot tas, dan indikator pasif lifesteal saat senjata yang dipakai memilikinya (mis. `♥ LIFESTEAL 20% · 4/dtk`, berkilau saat heal terjadi).
 - Menu jeda: lanjut, inventori, quest log, peta mini (opsional), pengaturan, keluar ke menu.
 - Menu utama: game baru, lanjutkan, pengaturan.
 - Pengaturan: volume musik/SFX, pemetaan tombol, fullscreen.
