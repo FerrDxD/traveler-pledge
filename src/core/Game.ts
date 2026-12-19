@@ -5,7 +5,7 @@ import type { AudioManager } from '@/audio/AudioManager';
 import type { ContentRepository } from '@/content/ContentRepository';
 import type { FlagStore } from '@/game/FlagStore';
 import type { InputManager } from '@/input/InputManager';
-import type { TouchQuickSlots } from '@/input/TouchInputAdapter';
+import type { TouchOverlay } from '@/input/TouchInputAdapter';
 import type { SaveRepository } from '@/save/SaveRepository';
 import type { SettingsStore } from '@/save/SettingsStore';
 import type { EventBus } from './EventBus';
@@ -24,7 +24,7 @@ export class Game implements Services {
   readonly assets: AssetLoader;
   readonly audio: AudioManager;
   readonly input: InputManager;
-  readonly touch: TouchQuickSlots | null;
+  readonly touch: TouchOverlay | null;
   readonly content: ContentRepository;
   readonly save: SaveRepository;
   readonly settings: SettingsStore;
@@ -41,7 +41,7 @@ export class Game implements Services {
     assets: AssetLoader;
     audio: AudioManager;
     input: InputManager;
-    touch?: TouchQuickSlots | null;
+    touch?: TouchOverlay | null;
     content: ContentRepository;
     save: SaveRepository;
     settings: SettingsStore;

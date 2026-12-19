@@ -10,6 +10,9 @@ const MUSIC_FILES: Record<string, string> = {
 
 const SFX_NAMES = [
   'sfx_attack',
+  'sfx_slash_iron',
+  'sfx_slash_warden',
+  'sfx_boss_defeat',
   'sfx_hit',
   'sfx_parry',
   'sfx_dodge',

@@ -49,8 +49,14 @@
           "Mungkin ada tempat aman di sekitar sini."
         ],
         "effects": [
-          { "type": "setFlag", "flag": "demon_world_entered" },
-          { "type": "startQuest", "questId": "quest_find_safe_place" }
+          {
+            "type": "setFlag",
+            "flag": "demon_world_entered"
+          },
+          {
+            "type": "startQuest",
+            "questId": "quest_find_safe_place"
+          }
         ]
       }
     ]
@@ -67,7 +73,12 @@
           "Sepertinya iblis-iblis itu menjauh dari tempat ini.",
           "Ada catatan di dekat sini. Mungkin aku bisa beristirahat di sini."
         ],
-        "effects": [{ "type": "setFlag", "flag": "cave_found" }]
+        "effects": [
+          {
+            "type": "setFlag",
+            "flag": "cave_found"
+          }
+        ]
       }
     ]
   },
@@ -78,7 +89,10 @@
       {
         "id": "n0",
         "speaker": "Regara",
-        "lines": ["Gerbang ini terkunci rapat.", "Sepertinya butuh kunci dari ruangan lain."]
+        "lines": [
+          "Gerbang ini terkunci rapat.",
+          "Sepertinya butuh kunci dari ruangan lain."
+        ]
       }
     ]
   },
@@ -89,8 +103,16 @@
       {
         "id": "n0",
         "speaker": "Regara",
-        "lines": ["Kunci berkarat itu pas dengan lubangnya.", "Gerbang ruang bawah terbuka."],
-        "effects": [{ "type": "setFlag", "flag": "gate_boss_open" }]
+        "lines": [
+          "Kunci berkarat itu pas dengan lubangnya.",
+          "Gerbang ruang bawah terbuka."
+        ],
+        "effects": [
+          {
+            "type": "setFlag",
+            "flag": "gate_boss_open"
+          }
+        ]
       }
     ]
   },
@@ -101,7 +123,32 @@
       {
         "id": "n0",
         "speaker": "Regara",
-        "lines": ["Tidak ada yang bisa dibaca di sini."]
+        "lines": [
+          "Tidak ada yang bisa dibaca di sini."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_boss_defeated",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Penjaga Reruntuhan... akhirnya jatuh.",
+          "Debu di ruangan ini perlahan mengendap. Tidak ada lagi yang bergerak."
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Regara",
+        "lines": [
+          "Pedang di tangannya masih bersinar. Pantas kujemput.",
+          "Reruntuhan ini kini sunyi. Aku bisa melanjutkan perjalanan."
+        ]
       }
     ]
   }

@@ -10,7 +10,17 @@ import {
   parryRiposte,
   type LifestealCapState,
 } from '@/combat/DamageCalc';
-import { ENEMY_ATTACK_GAP_MS, attackTriggerRange, computeEnemyAttackHitbox, isEnemySafeWindow } from '@/combat/EnemyAttack';
+import { ENEMY_ATTACK_GAP_MS, attackTriggerRange, computeEnemyAttackHitbox } from '@/combat/EnemyAttack';
+import {
+  createAttackSequence,
+  isBossDormant,
+  isEnragedHp,
+  nextAttackIndex,
+  peekAttackIndex,
+  scaledAttackTiming,
+  shouldCloseBossGate,
+  type AttackSequenceState,
+} from '@/combat/BossPhase';
 import { StatusStore } from '@/combat/StatusEffects';
 import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
 import type { Scene } from '@/core/Scene';
@@ -43,7 +53,7 @@ import { HudView } from '@/ui/HudView';
 import { buildHudModel, promptFor, type InteractKind } from '@/ui/hudModel';
 import { GameOverPanel, PausePanel } from '@/ui/Panels';
 import { screenShakeOffset } from '@/ui/screenShake';
-import { drawEnemyAttackTelegraph, drawEnemySafeWindow } from '@/ui/TelegraphView';
+import { drawEnemyAttackTelegraph } from '@/ui/TelegraphView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from '@/ui/tokens';
 import { makeText } from '@/ui/primitives';
 import { Rng, clamp, dist, intersects, type Rect } from '@/utils/math';
@@ -67,7 +77,8 @@ interface EnemyEntity {
   targetIsPlayer: boolean;
   attackCooldownUntilMs: number;
   attackDefId: string | null;
-  attackIndex: number;
+  attackSeq: AttackSequenceState;
+  enrageAnnounced: boolean;
   attackActiveUntilMs: number;
   attackRecoverUntilMs: number;
   patrolHomeX: number;
@@ -84,6 +95,13 @@ interface EnemyEntity {
   container: Container;
   sprite: AnimatedSprite;
   currentAnim: string;
+}
+
+interface GateDef {
+  id: string;
+  obj: TiledObjectDef;
+  tiles: { tx: number; ty: number }[];
+  container: Container | null;
 }
 
 interface Interactable {
@@ -123,6 +141,22 @@ interface HealSpark {
   y: number;
   rise: number;
   drift: number;
+  startMs: number;
+  durationMs: number;
+}
+
+interface SlashFx {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  color: number;
+  startMs: number;
+  durationMs: number;
+}
+
+interface BossCutscene {
+  phase: 'flash' | 'talk';
   startMs: number;
   durationMs: number;
 }
@@ -177,8 +211,10 @@ export class WorldScene implements Scene {
   private fadeG = new Graphics();
   private loadingText: Text;
   private healFxG = new Graphics();
+  private slashFxG = new Graphics();
   private telegraphG = new Graphics();
-  private safeLabel: Text;
+  private cutsceneFlashG = new Graphics();
+  private cutsceneTitle: Text;
 
   private camera = new Camera(INTERNAL_W, INTERNAL_H);
   private areaView: AreaView | null = null;
@@ -192,10 +228,15 @@ export class WorldScene implements Scene {
   private nextEnemyId = 100;
   private nextAttackId = 1;
   private gateSolidTiles: { tx: number; ty: number }[] = [];
+  private gateDefs = new Map<string, GateDef>();
   private gatesUnlocked = new Set<string>();
+  private bossGateClosed = false;
   private portalTrigger: { x: number; y: number } | null = null;
   private portalCooldownUntilMs = 0;
   private riftCutscene: { phase: 'pull' | 'suck'; speed: number; suckT: number } | null = null;
+  private bossCutscene: BossCutscene | null = null;
+  private slashFxs: SlashFx[] = [];
+  private lastNoWeaponToastMs = -99999;
   private pickupBlockedUntilMs = 0;
   private lifestealCap: LifestealCapState = createLifestealCapState();
   private healSparks: HealSpark[] = [];
@@ -263,14 +304,15 @@ export class WorldScene implements Scene {
     this.loadingText = makeText('Memuat...', 'display', COLORS.fg);
     this.loadingText.anchor.set(0.5);
     this.loadingText.position.set(INTERNAL_W / 2, INTERNAL_H / 2);
-    this.safeLabel = makeText('AMAN!', 'micro', COLORS.ok);
-    this.safeLabel.anchor.set(0.5, 1);
-    this.safeLabel.visible = false;
+    this.cutsceneTitle = makeText('PENJAGA RERUNTUHAN\nDIKALAHKAN', 'meta', COLORS.accent, undefined, 'center');
+    this.cutsceneTitle.anchor.set(0.5);
+    this.cutsceneTitle.position.set(INTERNAL_W / 2, INTERNAL_H / 2 - 14);
+    this.cutsceneTitle.visible = false;
 
     this.entityLayer.sortableChildren = true;
     this.worldLayer.addChild(this.groundLayer, this.entityLayer, this.aboveLayer, this.fxLayer);
-    this.fxLayer.addChild(this.healFxG, this.telegraphG, this.safeLabel);
-    this.view.addChild(this.worldLayer, this.lighting, this.hud, this.fadeG, this.loadingText);
+    this.fxLayer.addChild(this.slashFxG, this.healFxG, this.telegraphG);
+    this.view.addChild(this.worldLayer, this.lighting, this.cutsceneFlashG, this.cutsceneTitle, this.hud, this.fadeG, this.loadingText);
     this.loadingText.visible = false;
 
     this.autosave = new AutosaveService(
@@ -492,9 +534,15 @@ export class WorldScene implements Scene {
     this.portalTrigger = null;
     this.riftCutscene = null;
     this.gateSolidTiles = [];
+    this.gateDefs.clear();
     this.gatesUnlocked.clear();
+    this.bossGateClosed = false;
+    this.bossCutscene = null;
+    this.cutsceneFlashG.clear();
+    this.cutsceneTitle.visible = false;
     this.telegraphG.clear();
-    this.safeLabel.visible = false;
+    this.slashFxG.clear();
+    this.slashFxs.length = 0;
     this.healFxG.clear();
     this.healSparks.length = 0;
     this.healPulse = null;
@@ -838,44 +886,76 @@ export class WorldScene implements Scene {
       this.flags.isSet(`${id}_open`) ||
       this.gatesUnlocked.has(id) ||
       (id === 'gate_boss' && this.flags.isSet('gate_boss_open'));
-    const tilesRaw = String(p.tiles ?? '');
     const tiles: { tx: number; ty: number }[] = [];
-    for (const part of tilesRaw.split(';')) {
+    for (const part of String(p.tiles ?? '').split(';')) {
       const [txs, tys] = part.split(',');
       const tx = Number(txs);
       const ty = Number(tys);
       if (Number.isFinite(tx) && Number.isFinite(ty)) tiles.push({ tx, ty });
     }
-    if (!open) {
-      this.gateSolidTiles.push(...tiles);
-      let container: Container | null = null;
-      if (tiles.length > 0) {
-        const minX = Math.min(...tiles.map((t) => t.tx)) * 16;
-        const minY = Math.min(...tiles.map((t) => t.ty)) * 16;
-        const maxX = (Math.max(...tiles.map((t) => t.tx)) + 1) * 16;
-        const g = new Graphics();
-        g.rect(minX, minY, maxX - minX, 16).fill({ color: 0x2a1a30, alpha: 0.95 });
-        for (let x = minX; x < maxX; x += 6) g.rect(x, minY, 2, 16).fill({ color: 0x8a94a8, alpha: 0.9 });
-        g.rect(minX, minY, maxX - minX, 2).fill({ color: 0xc7cedb, alpha: 0.9 });
-        g.rect(minX, minY + 14, maxX - minX, 2).fill({ color: 0x3a2748, alpha: 0.95 });
-        g.rect(obj.x - 3, minY + 5, 6, 6).fill({ color: COLORS.accent, alpha: 0.95 });
-        container = new Container();
-        container.addChild(g);
-        container.zIndex = 9999;
-        this.entityLayer.addChild(container);
+    const def: GateDef = { id, obj, tiles, container: null };
+    this.gateDefs.set(id, def);
+    if (open) return;
+    this.setGateClosed(id, true);
+    const requires = String(p.requires ?? 'item_dungeon_key');
+    const it: Interactable = {
+      kind: 'locked_gate',
+      id,
+      x: obj.x,
+      y: obj.y,
+      radius: 30,
+      object: obj,
+      container: def.container,
+      onInteract: () => this.useGate(it, requires),
+    };
+    this.interactables.push(it);
+  }
+
+  private buildGateVisual(def: GateDef): Container | null {
+    const tiles = def.tiles;
+    if (tiles.length === 0) return null;
+    const obj = def.obj;
+    const minX = Math.min(...tiles.map((t) => t.tx)) * 16;
+    const minY = Math.min(...tiles.map((t) => t.ty)) * 16;
+    const maxX = (Math.max(...tiles.map((t) => t.tx)) + 1) * 16;
+    const g = new Graphics();
+    g.rect(minX, minY, maxX - minX, 16).fill({ color: 0x2a1a30, alpha: 0.95 });
+    for (let x = minX; x < maxX; x += 6) g.rect(x, minY, 2, 16).fill({ color: 0x8a94a8, alpha: 0.9 });
+    g.rect(minX, minY, maxX - minX, 2).fill({ color: 0xc7cedb, alpha: 0.9 });
+    g.rect(minX, minY + 14, maxX - minX, 2).fill({ color: 0x3a2748, alpha: 0.95 });
+    g.rect(obj.x - 3, minY + 5, 6, 6).fill({ color: COLORS.accent, alpha: 0.95 });
+    const container = new Container();
+    container.addChild(g);
+    container.zIndex = 9999;
+    this.entityLayer.addChild(container);
+    return container;
+  }
+
+  private setGateClosed(id: string, closed: boolean): void {
+    const def = this.gateDefs.get(id);
+    if (!def) return;
+    const keys = new Set(def.tiles.map((t) => `${t.tx},${t.ty}`));
+    if (closed) {
+      for (const t of def.tiles) {
+        if (!this.gateSolidTiles.some((g) => g.tx === t.tx && g.ty === t.ty)) {
+          this.gateSolidTiles.push({ tx: t.tx, ty: t.ty });
+        }
       }
-      const requires = String(p.requires ?? 'item_dungeon_key');
-      const it: Interactable = {
-        kind: 'locked_gate',
-        id,
-        x: obj.x,
-        y: obj.y,
-        radius: 30,
-        object: obj,
-        container,
-        onInteract: () => this.useGate(it, requires),
-      };
-      this.interactables.push(it);
+      if (!def.container) def.container = this.buildGateVisual(def);
+      const it = this.interactables.find((i) => i.kind === 'locked_gate' && i.id === id);
+      if (it) it.container = def.container;
+    } else {
+      this.gateSolidTiles = this.gateSolidTiles.filter((g) => !keys.has(`${g.tx},${g.ty}`));
+      if (def.container) {
+        if (def.container.parent) def.container.parent.removeChild(def.container);
+        def.container.destroy({ children: true });
+        def.container = null;
+      }
+      const it = this.interactables.find((i) => i.kind === 'locked_gate' && i.id === id);
+      if (it) {
+        it.container = null;
+        it.removed = true;
+      }
     }
   }
 
@@ -954,7 +1034,8 @@ export class WorldScene implements Scene {
       targetIsPlayer: false,
       attackCooldownUntilMs: this.simMs + 400,
       attackDefId: null,
-      attackIndex: Math.floor(this.rng.next() * def.attacks.length),
+      attackSeq: createAttackSequence(),
+      enrageAnnounced: false,
       attackActiveUntilMs: 0,
       attackRecoverUntilMs: 0,
       patrolHomeX: x,
@@ -1094,8 +1175,8 @@ export class WorldScene implements Scene {
     this.playTimeSec += dtSec;
     const input = this.game.input;
 
-    // buffer input (dibekukan selama cutscene celah)
-    if (!this.riftCutscene) {
+    // buffer input (dibekukan selama cutscene)
+    if (!this.riftCutscene && !this.bossCutscene) {
       if (input.wasPressed('attack')) this.inputBuffer.push('attack', now);
       if (input.wasPressed('dash')) this.inputBuffer.push('dash', now);
 
@@ -1128,14 +1209,17 @@ export class WorldScene implements Scene {
 
     // status effect pemain (tidak mengetuk selama cutscene celah)
     const dot = this.statusStore.update(dtSec * 1000);
-    if (dot > 0 && !this.riftCutscene) this.applyPoison(dot);
+    if (dot > 0 && !this.riftCutscene && !this.bossCutscene) this.applyPoison(dot);
 
     if (this.riftCutscene) {
       this.updateRiftCutscene(dtSec);
+    } else if (this.bossCutscene) {
+      this.updateBossCutscene();
     } else {
       this.updatePlayer(dtSec, now);
       this.updateEnemies(dtSec, now);
       this.updateAttacks(now);
+      this.updateBossGate();
       this.updatePickups(now);
       this.updateTriggers(now);
       this.updateInteraction(now);
@@ -1305,7 +1389,20 @@ export class WorldScene implements Scene {
     this.showToast(slowed > 0 ? `DODGE SEMPURNA! ${slowed} musuh melambat.` : 'DODGE SEMPURNA!', 1600);
   }
 
+  /** Regara hanya bisa menyerang/menangkis setelah memegang pedang. */
+  private hasWeapon(): boolean {
+    return this.equipment.weapon !== null;
+  }
+
   private handleAttackPress(pressedAtMs: number): void {
+    if (!this.hasWeapon()) {
+      if (this.simMs - this.lastNoWeaponToastMs > 1200) {
+        this.lastNoWeaponToastMs = this.simMs;
+        this.showToast('Belum punya pedang. Ambil misi dari Master Guild.', 1800);
+        this.game.audio.playSfx('sfx_error');
+      }
+      return;
+    }
     const cfg = this.game.content.combat;
     const threats = evaluateAttackPress({
       attacks: this.transient.attacks,
@@ -1361,9 +1458,14 @@ export class WorldScene implements Scene {
 
     const weaponId = this.equipment.weapon;
     let attackId = 'attack_player_slash';
+    let slashSfx = 'sfx_attack';
+    let slashColor: number = COLORS.fg;
     if (weaponId) {
       try {
-        attackId = this.game.content.equipment(weaponId).attackId ?? attackId;
+        const eq = this.game.content.equipment(weaponId);
+        attackId = eq.attackId ?? attackId;
+        slashSfx = eq.attackSfx ?? slashSfx;
+        if (eq.slashColor) slashColor = Number.parseInt(eq.slashColor.slice(1), 16);
       } catch {
         // pakai serangan default
       }
@@ -1394,7 +1496,13 @@ export class WorldScene implements Scene {
     this.attackIsParry = false;
     this.playerActionUntilMs = inst.recoveryUntilMs;
     this.transient.actionLockUntilMs = Math.max(this.transient.actionLockUntilMs, inst.recoveryUntilMs);
-    this.game.audio.playSfx('sfx_attack');
+    this.game.audio.playSfx(slashSfx);
+    this.spawnSlashFx(this.player.x, this.player.y - 10, fv.x, fv.y, slashColor);
+  }
+
+  private spawnSlashFx(x: number, y: number, dirX: number, dirY: number, color: number): void {
+    this.slashFxs.push({ x, y, dirX, dirY, color, startMs: this.simMs, durationMs: 170 });
+    if (this.slashFxs.length > 8) this.slashFxs.splice(0, this.slashFxs.length - 8);
   }
 
   private applyPoison(dot: number): void {
@@ -1481,7 +1589,7 @@ export class WorldScene implements Scene {
     this.game.audio.playSfx('sfx_hit');
     if (e.hp <= 0) {
       this.killEnemy(e);
-    } else if (e.state === 'idle' || e.state === 'patrol') {
+    } else if ((e.state === 'idle' || e.state === 'patrol') && !this.isBossDormant(e)) {
       e.targetIsPlayer = true;
       e.state = 'chase';
       e.stateSinceMs = this.simMs;
@@ -1586,7 +1694,7 @@ export class WorldScene implements Scene {
     e.hp = 0;
     if (e.container.parent) e.container.parent.removeChild(e.container);
     e.container.destroy({ children: true });
-    this.game.audio.playSfx('sfx_enemy_die');
+    this.game.audio.playSfx(e.isBoss ? 'sfx_boss_defeat' : 'sfx_enemy_die');
     for (const d of e.def.drops) {
       if (this.rng.next() <= d.chance) {
         const qty = this.rng.int(d.qty[0], d.qty[1]);
@@ -1605,6 +1713,8 @@ export class WorldScene implements Scene {
       if (!this.worldProgress.defeatedBosses.includes(e.spawnId)) this.worldProgress.defeatedBosses.push(e.spawnId);
       this.showToast(`${e.def.name} dikalahkan!`, 2600);
       this.addShake(260, 5);
+      this.updateBossGate();
+      this.startBossCutscene();
     }
     this.game.bus.emit('enemy:killed', { enemyId: e.spawnId, defId: e.def.id, isBoss: e.isBoss, x: e.x, y: e.y });
     this.completeIfDone(this.questLog.handleKill(e.def.id));
@@ -1635,12 +1745,46 @@ export class WorldScene implements Scene {
 
   // ================= Enemy AI =================
 
+  /** Info gerbang arena bos: apakah sudah dibuka dan baris atas tile gerbang. */
+  private bossGateInfo(): { gateOpen: boolean; gateTopY: number } | null {
+    const gate = this.gateDefs.get('gate_boss');
+    if (!gate || gate.tiles.length === 0) return null;
+    return {
+      gateOpen: this.flags.isSet('gate_boss_open') || this.gatesUnlocked.has('gate_boss'),
+      gateTopY: Math.min(...gate.tiles.map((t) => t.ty)) * 16,
+    };
+  }
+
+  /** Bos diam di tengah sampai gerbang dibuka dan Regara masuk ke arena. */
+  private isBossDormant(e: EnemyEntity): boolean {
+    if (!e.isBoss) return false;
+    const info = this.bossGateInfo();
+    if (!info) return false;
+    return isBossDormant({ gateOpen: info.gateOpen, playerY: this.player.y, gateTopY: info.gateTopY });
+  }
+
   private updateEnemies(dtSec: number, now: number): void {
     const aggroMult = this.game.clock.enemyAggroMult();
     for (const e of this.enemies) {
       if (!e.alive || e.state === 'dead') continue;
       e.statuses.update(dtSec * 1000);
+      if (this.isBossDormant(e)) {
+        e.x = e.patrolHomeX;
+        e.y = e.patrolHomeY;
+        e.state = 'idle';
+        e.targetIsPlayer = false;
+        e.currentAttackId = null;
+        e.facing = 'down';
+        e.knockVx = 0;
+        e.knockVy = 0;
+        continue;
+      }
       const speedMult = e.statuses.speedMult();
+      if (e.def.enrage && !e.enrageAnnounced && isEnragedHp(e.hp, e.maxHp, e.def.enrage.hpThreshold)) {
+        e.enrageAnnounced = true;
+        this.showToast(`${e.def.name} mengamuk! Serangan ${e.def.enrage.attackSpeedMult}x lebih cepat!`, 2400);
+        this.addShake(220, 4);
+      }
 
       if (Math.abs(e.knockVx) > 1 || Math.abs(e.knockVy) > 1) {
         this.moveEntity(e, e.knockVx * dtSec, e.knockVy * dtSec, e.isBoss ? 9 : 5, 8);
@@ -1705,7 +1849,9 @@ export class WorldScene implements Scene {
             e.stateUntilMs = now + 700;
             break;
           }
-                    const nextAttackId = e.def.attacks[e.attackIndex % e.def.attacks.length]!;
+          const enragedNow = !!e.def.enrage && isEnragedHp(e.hp, e.maxHp, e.def.enrage.hpThreshold);
+          const nextIdx = peekAttackIndex(e.def.attacks.length, enragedNow, e.attackSeq, this.rng);
+          const nextAttackId = e.def.attacks[nextIdx]!;
           let nextAttackDef: AttackDef | undefined;
           try {
             nextAttackDef = this.game.content.attack(nextAttackId);
@@ -1769,9 +1915,16 @@ export class WorldScene implements Scene {
   }
 
   private startEnemyAttack(e: EnemyEntity, dxp: number, dyp: number, distP: number, now: number): void {
-    const defId = e.def.attacks[e.attackIndex % e.def.attacks.length]!;
-    e.attackIndex += 1;
+    const rule = e.def.enrage;
+    const enraged = !!rule && isEnragedHp(e.hp, e.maxHp, rule.hpThreshold);
+    const idx = nextAttackIndex(e.def.attacks.length, enraged, e.attackSeq, this.rng);
+    const defId = e.def.attacks[idx]!;
     const def: AttackDef = this.game.content.attack(defId);
+    const timing = scaledAttackTiming(
+      def,
+      enraged && rule ? rule.attackSpeedMult : 1,
+      enraged && rule ? rule.gapMs : ENEMY_ATTACK_GAP_MS,
+    );
     const nx = dxp / (distP || 1);
     const ny = dyp / (distP || 1);
     const hitbox = computeEnemyAttackHitbox(e.x, e.y, this.player.x, this.player.y, def);
@@ -1782,9 +1935,9 @@ export class WorldScene implements Scene {
       defId,
       phase: 'windup',
       startedAtMs: now,
-      hitAtMs: now + def.windupMs,
-      activeUntilMs: now + def.windupMs + def.activeMs,
-      recoveryUntilMs: now + def.windupMs + def.activeMs + def.recoveryMs,
+      hitAtMs: now + timing.windupMs,
+      activeUntilMs: now + timing.windupMs + timing.activeMs,
+      recoveryUntilMs: now + timing.windupMs + timing.activeMs + timing.recoveryMs,
       hitbox,
       alreadyHit: new Set<EntityId>(),
       power: def.power,
@@ -1801,7 +1954,67 @@ export class WorldScene implements Scene {
     e.stateUntilMs = inst.hitAtMs;
     e.attackActiveUntilMs = inst.activeUntilMs;
     e.attackRecoverUntilMs = inst.recoveryUntilMs;
-    e.attackCooldownUntilMs = inst.recoveryUntilMs + ENEMY_ATTACK_GAP_MS;
+    e.attackCooldownUntilMs = inst.recoveryUntilMs + timing.gapMs;
+  }
+
+  /** Cutscene kemenangan bos: kilat layar + judul, lalu dialog penutup. */
+  private startBossCutscene(): void {
+    if (this.bossCutscene) return;
+    this.inputBuffer.clear();
+    this.transient.attacks.length = 0;
+    this.playerMoving = false;
+    this.playerAction = 'idle';
+    this.playerActionUntilMs = 0;
+    this.bossCutscene = { phase: 'flash', startMs: this.simMs, durationMs: 1100 };
+    this.addShake(420, 6);
+  }
+
+  private updateBossCutscene(): void {
+    const cs = this.bossCutscene;
+    if (!cs || cs.phase !== 'flash') return;
+    const now = this.simMs;
+    const t = Math.min(1, Math.max(0, (now - cs.startMs) / cs.durationMs));
+    const g = this.cutsceneFlashG;
+    g.clear();
+    const flashAlpha = t < 0.15 ? t / 0.15 : Math.max(0, 1 - (t - 0.15) / 0.85);
+    g.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0xfff3c4, alpha: flashAlpha * 0.8 });
+    g.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0x070a09, alpha: t * 0.5 });
+    this.cutsceneTitle.visible = t > 0.1;
+    this.cutsceneTitle.alpha = t < 0.3 ? (t - 0.1) / 0.2 : Math.max(0, 1 - (t - 0.55) / 0.45);
+    if (now - cs.startMs < cs.durationMs) return;
+
+    cs.phase = 'talk';
+    g.clear();
+    this.cutsceneTitle.visible = false;
+    this.cutsceneTitle.alpha = 1;
+    if (this.game.content.hasDialog('dlg_boss_defeated')) {
+      this.openDialog('dlg_boss_defeated', () => {
+        this.bossCutscene = null;
+      });
+      if (this.dialogOpen) return;
+    }
+    this.bossCutscene = null;
+  }
+
+  /** Tutup gerbang arena saat bos aktif dan pemain sudah masuk; buka lagi saat bos kalah/nonaktif. */
+  private updateBossGate(): void {
+    const gate = this.gateDefs.get('gate_boss');
+    if (!gate || gate.tiles.length === 0) return;
+    const boss = this.enemies.find((e) => e.alive && e.isBoss);
+    const bossActive =
+      !!boss && (isEngaged({ targetIsPlayer: boss.targetIsPlayer, state: boss.state }) || boss.hp < boss.maxHp);
+    const gateTopY = Math.min(...gate.tiles.map((t) => t.ty)) * 16;
+    const shouldClose = shouldCloseBossGate({
+      bossAlive: !!boss,
+      bossActive,
+      playerY: this.player.y,
+      gateTopY,
+    });
+    if (shouldClose === this.bossGateClosed) return;
+    this.bossGateClosed = shouldClose;
+    this.setGateClosed('gate_boss', shouldClose);
+    this.game.audio.playSfx('sfx_door');
+    if (shouldClose) this.showToast('Gerbang terkunci! Kalahkan Penjaga Reruntuhan.', 2200);
   }
 
   // ================= Pickups & triggers =================
@@ -2000,7 +2213,8 @@ export class WorldScene implements Scene {
 
   /** Equipment yang pernah dimiliki: pedang pinjaman guild selalu ada; sisanya dari peti yang sudah dibuka. */
   ownedEquipmentIds(): Set<string> {
-    const owned = new Set<string>(['equip_rusty_sword']);
+    const owned = new Set<string>();
+    if (this.questLog.has('quest_first_hunt')) owned.add('equip_rusty_sword');
     if (this.equipment.weapon) owned.add(this.equipment.weapon);
     if (this.equipment.armor) owned.add(this.equipment.armor);
     const byChest: Record<string, string> = {
@@ -2186,19 +2400,7 @@ export class WorldScene implements Scene {
     if (this.gatesUnlocked.has(it.id)) return;
     this.gatesUnlocked.add(it.id);
     this.flags.set(`${it.id}_open`, true);
-    const p = it.object.props;
-    const tilesRaw = String(p.tiles ?? '');
-    const tiles = new Set<string>();
-    for (const part of tilesRaw.split(';')) {
-      const [txs, tys] = part.split(',');
-      tiles.add(`${txs},${tys}`);
-    }
-    this.gateSolidTiles = this.gateSolidTiles.filter((g) => !tiles.has(`${g.tx},${g.ty}`));
-    if (it.container) {
-      if (it.container.parent) it.container.parent.removeChild(it.container);
-      it.container.destroy({ children: true });
-      it.container = null;
-    }
+    this.setGateClosed(it.id, false);
     it.removed = true;
     if (consume) this.bag.removeItem(requires, 1);
     this.game.audio.playSfx('sfx_door');
@@ -2261,6 +2463,18 @@ export class WorldScene implements Scene {
       this.startQuest(eff.questId);
     } else if (eff.type === 'giveItem') {
       this.bag.add(eff.itemId, eff.qty);
+    } else if (eff.type === 'giveEquipment') {
+      let eqDef: EquipmentDef;
+      try {
+        eqDef = this.game.content.equipment(eff.equipmentId);
+      } catch {
+        return;
+      }
+      equipItem(this.equipment, eqDef.slot, eff.equipmentId);
+      this.game.bus.emit('equipment:equipped', { equipmentId: eff.equipmentId, slot: eqDef.slot });
+      this.game.audio.playSfx('sfx_pickup');
+      const bonus = eqDef.slot === 'weapon' ? `ATK +${eqDef.atk ?? 0}` : `DEF +${eqDef.def ?? 0}`;
+      this.showToast(`Mendapat ${eqDef.name}! (${bonus}, otomatis dipakai)`, 2600);
     }
   }
 
@@ -2496,6 +2710,34 @@ export class WorldScene implements Scene {
       hg.rect(px - 1, py - 2, 2, 4).fill({ color: 0xffffff, alpha });
       hg.rect(px - 2, py - 1, 4, 2).fill({ color: 0xffffff, alpha });
     }
+    // efek tebasan pedang: busur berwarna sesuai senjata yang dipakai
+    const sg = this.slashFxG;
+    sg.clear();
+    for (let i = this.slashFxs.length - 1; i >= 0; i--) {
+      const s = this.slashFxs[i]!;
+      const t = (now - s.startMs) / s.durationMs;
+      if (t >= 1) {
+        this.slashFxs.splice(i, 1);
+        continue;
+      }
+      const baseAng = Math.atan2(s.dirY, s.dirX);
+      const sweep = 1.1;
+      const start = baseAng - sweep + t * sweep * 0.8;
+      const end = baseAng + sweep * (0.25 + t * 0.75);
+      const radius = 13 + t * 9;
+      const pts: [number, number][] = [];
+      for (let k = 0; k <= 8; k++) {
+        const a = start + ((end - start) * k) / 8;
+        pts.push([s.x + Math.cos(a) * radius, s.y + Math.sin(a) * radius]);
+      }
+      const alpha = (1 - t) * 0.9;
+      const first = pts[0]!;
+      sg.moveTo(first[0], first[1]);
+      for (let k = 1; k < pts.length; k++) sg.lineTo(pts[k]![0], pts[k]![1]);
+      sg.stroke({ width: Math.max(1, 4 * (1 - t)), color: s.color, alpha });
+      const tip = pts[pts.length - 1]!;
+      sg.moveTo(tip[0], tip[1]).lineTo(tip[0] + s.dirX * 5, tip[1] + s.dirY * 5).stroke({ width: 2, color: 0xffffff, alpha });
+    }
     // angka damage
     for (const d of this.damageTexts) {
       if (!d.active) continue;
@@ -2516,24 +2758,6 @@ export class WorldScene implements Scene {
       const def = this.game.content.attack(a.defId);
       const owner = this.enemies.find((e) => e.id === a.ownerId);
       drawEnemyAttackTelegraph(g, a, def, owner, now);
-    }
-    const safeEnemies = this.enemies.filter((e) => e.alive && isEnemySafeWindow(e, now));
-    for (const e of safeEnemies) {
-      drawEnemySafeWindow(g, e.x, e.y, e.isBoss ? 20 : 13, now);
-    }
-    const safeTarget = safeEnemies.find((e) => e.isBoss) ?? safeEnemies[0];
-    if (safeTarget) {
-      this.safeLabel.text = 'AMAN!';
-      this.safeLabel.position.set(
-        Math.round(safeTarget.x),
-        Math.round(safeTarget.y - (safeTarget.isBoss ? 42 : 28)),
-      );
-      this.safeLabel.visible = true;
-      const lw = Math.ceil(this.safeLabel.width);
-      const lh = Math.ceil(this.safeLabel.height);
-      g.rect(this.safeLabel.x - lw / 2 - 2, this.safeLabel.y - lh - 2, lw + 4, lh + 4).fill({ color: 0x0b0f0d, alpha: 0.75 });
-    } else {
-      this.safeLabel.visible = false;
     }
   }
 
@@ -2584,6 +2808,7 @@ export class WorldScene implements Scene {
   /** Perbarui jumlah item di tombol cepat overlay sentuh (juga saat panel jeda terbuka). */
   syncTouchSlots(): void {
     this.game.touch?.setQuickSlots(this.bag.slots);
+    this.game.touch?.setAttackEnabled(this.hasWeapon());
   }
 
   private updateHud(): void {
@@ -2600,7 +2825,10 @@ export class WorldScene implements Scene {
     };
     const bossEntity = this.enemies.find((e) => e.alive && e.isBoss);
     const boss =
-      bossEntity && (isEngaged({ targetIsPlayer: bossEntity.targetIsPlayer, state: bossEntity.state }) || bossEntity.hp < bossEntity.maxHp)
+      bossEntity &&
+      !this.isBossDormant(bossEntity) &&
+      (isEngaged({ targetIsPlayer: bossEntity.targetIsPlayer, state: bossEntity.state }) ||
+        bossEntity.hp < bossEntity.maxHp)
         ? bossEntity
         : null;
     const model = buildHudModel({

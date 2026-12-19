@@ -15,7 +15,9 @@
     "slot": "weapon",
     "atk": 6,
     "attackId": "attack_player_slash",
-    "icon": "icon_sword_iron"
+    "icon": "icon_sword_iron",
+    "attackSfx": "sfx_slash_iron",
+    "slashColor": "#c9d6e6"
   },
   {
     "id": "equip_warden_blade",
@@ -26,7 +28,9 @@
     "lifesteal": 0.2,
     "lifestealMaxPerSecond": 4,
     "attackId": "attack_player_slash",
-    "icon": "icon_sword_warden"
+    "icon": "icon_sword_warden",
+    "attackSfx": "sfx_slash_warden",
+    "slashColor": "#8cffb8"
   },
   {
     "id": "equip_leather_armor",

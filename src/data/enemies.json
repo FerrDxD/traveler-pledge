@@ -60,6 +60,7 @@
     "drops": [{ "itemId": "item_strange_meat", "chance": 1, "qty": [2, 3] }],
     "equipmentDrops": [{ "equipmentId": "equip_warden_blade", "chance": 1 }],
     "xp": 80,
-    "sprite": "boss_warden"
+    "sprite": "boss_warden",
+    "enrage": { "hpThreshold": 0.3, "attackSpeedMult": 3, "gapMs": 250 }
   }
 ]

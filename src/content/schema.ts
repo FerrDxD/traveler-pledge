@@ -30,6 +30,10 @@ export const EquipmentDefSchema = z.object({
   /** Batas laju total HP yang dipulihkan lifesteal dalam HP per detik (opsional). */
   lifestealMaxPerSecond: z.number().positive().optional(),
   attackId: z.string().optional(),
+  /** SFX tebasan khusus senjata; default sfx_attack untuk pedang pinjaman guild. */
+  attackSfx: z.string().startsWith('sfx_').optional(),
+  /** Warna efek tebasan khusus senjata (#rrggbb); default warna teks utama. */
+  slashColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   icon: z.string(),
 });
 export type EquipmentDef = z.infer<typeof EquipmentDefSchema>;
@@ -82,6 +86,14 @@ export const EnemyDefSchema = z.object({
     .optional(),
   xp: z.number().int().min(0),
   sprite: z.string(),
+  /** Fase enrage opsional: aktif di bawah `hpThreshold` fraksi HP maksimum. */
+  enrage: z
+    .object({
+      hpThreshold: z.number().gt(0).max(1),
+      attackSpeedMult: z.number().min(1),
+      gapMs: z.number().min(0),
+    })
+    .optional(),
 });
 export type EnemyDef = z.infer<typeof EnemyDefSchema>;
 
@@ -134,6 +146,7 @@ export const DialogEffectSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('setFlag'), flag: z.string() }),
   z.object({ type: z.literal('startQuest'), questId: z.string() }),
   z.object({ type: z.literal('giveItem'), itemId: z.string(), qty: z.number().int().positive() }),
+  z.object({ type: z.literal('giveEquipment'), equipmentId: z.string() }),
 ]);
 export type DialogEffect = z.infer<typeof DialogEffectSchema>;
 

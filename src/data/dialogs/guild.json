@@ -15,7 +15,9 @@
       {
         "id": "n1",
         "speaker": "Regara",
-        "lines": ["Master Guild berdiri di dekat meja utama. Aku bicara padanya."]
+        "lines": [
+          "Master Guild berdiri di dekat meja utama. Aku bicara padanya."
+        ]
       }
     ]
   },
@@ -35,12 +37,36 @@
       {
         "id": "n1",
         "speaker": "Master Guild",
-        "lines": ["Misi pertamamu sederhana: bersihkan slime di hutan sebelah timur."],
+        "lines": [
+          "Misi pertamamu sederhana: bersihkan slime di hutan sebelah timur."
+        ],
         "choices": [
-          { "text": "Aku siap. Beri aku misinya.", "next": "mission", "ifNot": ["quest_first_hunt_active", "quest_first_hunt_done"] },
-          { "text": "Slime-nya sudah kukalahkan.", "next": "done", "if": ["quest_first_hunt_done"] },
-          { "text": "Slime-nya belum semuanya. Aku lanjut mencari.", "next": "progress", "if": ["quest_first_hunt_active"] },
-          { "text": "Sampai jumpa.", "next": "bye" }
+          {
+            "text": "Aku siap. Beri aku misinya.",
+            "next": "mission",
+            "ifNot": [
+              "quest_first_hunt_active",
+              "quest_first_hunt_done"
+            ]
+          },
+          {
+            "text": "Slime-nya sudah kukalahkan.",
+            "next": "done",
+            "if": [
+              "quest_first_hunt_done"
+            ]
+          },
+          {
+            "text": "Slime-nya belum semuanya. Aku lanjut mencari.",
+            "next": "progress",
+            "if": [
+              "quest_first_hunt_active"
+            ]
+          },
+          {
+            "text": "Sampai jumpa.",
+            "next": "bye"
+          }
         ]
       },
       {
@@ -50,22 +76,38 @@
           "Kalahkan 3 slime di hutan. Ini pedang pinjaman guild, pakai dengan baik.",
           "Pintu keluar ada di sebelah timur. Jangan masuk terlalu dalam tanpa persiapan."
         ],
-        "effects": [{ "type": "startQuest", "questId": "quest_first_hunt" }]
+        "effects": [
+          {
+            "type": "startQuest",
+            "questId": "quest_first_hunt"
+          },
+          {
+            "type": "giveEquipment",
+            "equipmentId": "equip_rusty_sword"
+          }
+        ]
       },
       {
         "id": "done",
         "speaker": "Master Guild",
-        "lines": ["Bagus. Kau membuat slime-silme itu kapok.", "Terus berlatih. Jalanmu masih panjang."]
+        "lines": [
+          "Bagus. Kau membuat slime-silme itu kapok.",
+          "Terus berlatih. Jalanmu masih panjang."
+        ]
       },
       {
         "id": "progress",
         "speaker": "Master Guild",
-        "lines": ["Jangan terburu-buru. Selamatkan tenagamu, lalu kembali ke hutan."]
+        "lines": [
+          "Jangan terburu-buru. Selamatkan tenagamu, lalu kembali ke hutan."
+        ]
       },
       {
         "id": "bye",
         "speaker": "Master Guild",
-        "lines": ["Semoga beruntung, calon petualang."]
+        "lines": [
+          "Semoga beruntung, calon petualang."
+        ]
       }
     ]
   },
@@ -85,7 +127,10 @@
       {
         "id": "n1",
         "speaker": "Petugas Guild",
-        "lines": ["Guild ini tidak punya toko atau gudang. Kami hanya mencatat petualang dan misinya.", "Bawalah barang-barangmu sendiri dengan hati-hati."]
+        "lines": [
+          "Guild ini tidak punya toko atau gudang. Kami hanya mencatat petualang dan misinya.",
+          "Bawalah barang-barangmu sendiri dengan hati-hati."
+        ]
       }
     ]
   },
@@ -96,13 +141,18 @@
       {
         "id": "n0",
         "speaker": "Penjaga",
-        "lines": ["Hutan di sebelah timur. Slime-nya tidak berbahaya, asal kau tidak diam saja."],
+        "lines": [
+          "Hutan di sebelah timur. Slime-nya tidak berbahaya, asal kau tidak diam saja."
+        ],
         "next": "n1"
       },
       {
         "id": "n1",
         "speaker": "Penjaga",
-        "lines": ["Tekan tombol serang untuk memotong dan menangkis. Tekan tombol lari untuk menghindar.", "Kalau ada yang aneh di hutan, segera kembali."]
+        "lines": [
+          "Tekan tombol serang untuk memotong dan menangkis. Tekan tombol lari untuk menghindar.",
+          "Kalau ada yang aneh di hutan, segera kembali."
+        ]
       }
     ]
   }

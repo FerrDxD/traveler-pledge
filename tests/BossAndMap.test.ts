@@ -15,6 +15,16 @@ import {
   lifestealHeal,
   lifestealHealCapped,
 } from '@/combat/DamageCalc';
+import {
+  createAttackSequence,
+  isBossDormant,
+  isEnragedHp,
+  nextAttackIndex,
+  peekAttackIndex,
+  scaledAttackTiming,
+  shouldCloseBossGate,
+} from '@/combat/BossPhase';
+import { Rng } from '@/utils/math';
 
 function collisionAt(data: number[], width: number, tx: number, ty: number): number {
   return data[ty * width + tx] ?? 0;
@@ -166,6 +176,67 @@ describe('telegraf 5 serangan bos dan jendela aman', () => {
   });
 });
 
+describe('boss enraged di bawah 30% HP dan gerbang arena', () => {
+  const content = loadContent();
+  const boss = content.enemy('enemy_boss_warden');
+
+  it('data enrage boss: ambang 30%, kecepatan 3x, jeda singkat 250 ms', () => {
+    expect(boss.enrage).toEqual({ hpThreshold: 0.3, attackSpeedMult: 3, gapMs: 250 });
+    expect(boss.enrage!.gapMs).toBe(ENEMY_ATTACK_GAP_MS);
+    expect(content.enemy('enemy_demon_grunt').enrage).toBeUndefined();
+  });
+
+  it('hanya aktif di bawah 30% HP', () => {
+    expect(isEnragedHp(153, 510, 0.3)).toBe(false); // tepat 30%
+    expect(isEnragedHp(152, 510, 0.3)).toBe(true);
+    expect(isEnragedHp(0, 510, 0.3)).toBe(false);
+  });
+
+  it('serangan 3x lebih cepat dengan jeda 250 ms', () => {
+    const slam = content.attack('attack_boss_slam');
+    expect(scaledAttackTiming(slam, 3, 250)).toEqual({
+      windupMs: 260,
+      activeMs: 60,
+      recoveryMs: 233,
+      gapMs: 250,
+    });
+    const normal = scaledAttackTiming(slam, 1, ENEMY_ATTACK_GAP_MS);
+    expect(normal.windupMs).toBe(slam.windupMs);
+    expect(normal.gapMs).toBe(ENEMY_ATTACK_GAP_MS);
+  });
+
+  it('urutan linear 1-2-3-4-5 saat normal, acak tanpa ulang saat enraged', () => {
+    const rng = new Rng(12345);
+    const linear = createAttackSequence();
+    const normalOrder = Array.from({ length: 7 }, () => nextAttackIndex(5, false, linear, rng));
+    expect(normalOrder).toEqual([0, 1, 2, 3, 4, 0, 1]);
+
+    const shuffled = createAttackSequence();
+    const enragedOrder = Array.from({ length: 5 }, () => nextAttackIndex(5, true, shuffled, rng));
+    expect([...enragedOrder].sort()).toEqual([0, 1, 2, 3, 4]);
+
+    const peek = peekAttackIndex(5, true, shuffled, rng);
+    expect(nextAttackIndex(5, true, shuffled, rng)).toBe(peek);
+  });
+
+  it('gerbang ditutup hanya saat bos aktif dan pemain di dalam arena', () => {
+    const base = { bossAlive: true, bossActive: true, playerY: 200, gateTopY: 224 };
+    expect(shouldCloseBossGate(base)).toBe(true);
+    expect(shouldCloseBossGate({ ...base, playerY: 240 })).toBe(false);
+    expect(shouldCloseBossGate({ ...base, bossActive: false })).toBe(false);
+    expect(shouldCloseBossGate({ ...base, bossAlive: false })).toBe(false);
+  });
+
+  it('bos diam sampai gerbang dibuka dan Regara masuk arena', () => {
+    const base = { gateOpen: false, playerY: 200, gateTopY: 224 };
+    expect(isBossDormant(base)).toBe(true);
+    // gerbang dibuka tapi Regara masih di luar
+    expect(isBossDormant({ ...base, gateOpen: true, playerY: 240 })).toBe(true);
+    // gerbang dibuka dan Regara sudah masuk
+    expect(isBossDormant({ ...base, gateOpen: true, playerY: 200 })).toBe(false);
+  });
+});
+
 describe('drop pedang boss dan pasif lifesteal', () => {
   const content = loadContent();
   const boss = content.enemy('enemy_boss_warden');
@@ -180,6 +251,17 @@ describe('drop pedang boss dan pasif lifesteal', () => {
     expect(blade.atk).toBe(18);
     expect(blade.lifesteal).toBe(0.2);
     expect(blade.lifestealMaxPerSecond).toBe(4);
+  });
+
+  it('setiap pedang punya suara tebasan; pedang guild memakai default sfx_attack', () => {
+    const rusty = content.equipment('equip_rusty_sword');
+    const iron = content.equipment('equip_iron_sword');
+    expect(rusty.attackSfx).toBeUndefined();
+    expect(iron.attackSfx).toBe('sfx_slash_iron');
+    expect(blade.attackSfx).toBe('sfx_slash_warden');
+    expect(new Set([rusty.attackSfx ?? 'sfx_attack', iron.attackSfx, blade.attackSfx]).size).toBe(3);
+    expect(iron.slashColor).toBeTruthy();
+    expect(blade.slashColor).toBeTruthy();
   });
 
   it('lifesteal memulihkan fraksi damage dengan minimal 1 HP', () => {

@@ -184,6 +184,7 @@ export class ContentRepository {
         for (const eff of node.effects ?? []) {
           if (eff.type === 'startQuest') need(this.questMap.has(eff.questId), `dialog ${dlg.id} quest hilang ${eff.questId}`);
           if (eff.type === 'giveItem') need(this.itemMap.has(eff.itemId), `dialog ${dlg.id} item hilang ${eff.itemId}`);
+          if (eff.type === 'giveEquipment') need(this.equipmentMap.has(eff.equipmentId), `dialog ${dlg.id} equipment hilang ${eff.equipmentId}`);
         }
       }
     }

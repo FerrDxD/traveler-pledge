@@ -25,6 +25,11 @@ export interface TouchQuickSlots {
   setQuickSlots(slots: readonly ({ qty: number } | null)[]): void;
 }
 
+/** Overlay sentuh lengkap: jumlah item cepat dan status tombol serang. */
+export interface TouchOverlay extends TouchQuickSlots {
+  setAttackEnabled(enabled: boolean): void;
+}
+
 /** Arah joystick menjadi aksi gerak; mendukung 8 arah (diagonal). */
 export function joystickActions(dx: number, dy: number, deadzone = JOYSTICK_DEADZONE_PX): InputAction[] {
   const actions: InputAction[] = [];
@@ -45,6 +50,8 @@ export class TouchInputAdapter {
   private held = new Set<InputAction>();
   private buttonPointers = new Map<number, { action: TouchAction; el: HTMLElement }>();
   private quickButtons: { el: HTMLElement; label: string }[] = [];
+  private attackBtn: HTMLElement;
+  private attackEnabled = true;
   private quickSig = '';
   private disposed = false;
 
@@ -86,6 +93,7 @@ export class TouchInputAdapter {
     const interact = this.makeButton('interact', 'Interaksi', 'touch-btn-interact');
     const dash = this.makeButton('dash', 'Dash', 'touch-btn-dash');
     const attack = this.makeButton('attack', 'Serang', 'touch-btn-attack');
+    this.attackBtn = attack;
     actions.append(interact, dash, attack);
 
     this.root.append(menu, quick, this.joyBase, actions);
@@ -121,6 +129,20 @@ export class TouchInputAdapter {
       else entry.el.classList.remove('is-empty');
       entry.el.setAttribute('aria-label', `Pakai item slot ${i + 1}${empty ? ' (kosong)' : ` (${qty})`}`);
     });
+  }
+
+  /** Aktif/nonaktifkan tombol Serang (mis. nonaktif sebelum Regara punya pedang). */
+  setAttackEnabled(enabled: boolean): void {
+    if (this.disposed || this.attackEnabled === enabled) return;
+    this.attackEnabled = enabled;
+    (this.attackBtn as HTMLButtonElement).disabled = !enabled;
+    this.attackBtn.classList.toggle('is-disabled', !enabled);
+    this.attackBtn.setAttribute('aria-label', enabled ? 'Serang' : 'Serang (butuh pedang)');
+    this.attackBtn.setAttribute('aria-disabled', String(!enabled));
+    if (!enabled) {
+      this.attackBtn.classList.remove('is-pressed');
+      this.manager.release('attack');
+    }
   }
 
   /** Lepas semua elemen dan listener; aman dipanggil sekali. */
@@ -220,6 +242,7 @@ export class TouchInputAdapter {
 
   private onButtonDown = (e: PointerEvent, action: TouchAction, el: HTMLElement): void => {
     if (this.buttonPointers.has(e.pointerId)) return;
+    if (action === 'attack' && !this.attackEnabled) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     this.buttonPointers.set(e.pointerId, { action, el });

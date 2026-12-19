@@ -4,7 +4,6 @@ import type { AttackInstance } from '@/combat/AttackInstance';
 import type { AttackDef } from '@/content/schema';
 import { ENEMY_TELEGRAPH_SPECS, enemyTelegraphSpec } from '@/combat/EnemyAttack';
 import type { Rect } from '@/utils/math';
-import { COLORS } from './tokens';
 
 export interface TelegraphOwner {
   x: number;
@@ -260,7 +259,8 @@ export function drawEnemyAttackTelegraph(
     return;
   }
 
-  const progress = Math.max(0, Math.min(1, (now - a.startedAtMs) / Math.max(1, def.windupMs)));
+  const windupMs = Math.max(1, a.hitAtMs - a.startedAtMs);
+  const progress = Math.max(0, Math.min(1, (now - a.startedAtMs) / windupMs));
   drawDarkOutline(g, a.hitbox);
   switch (spec.pattern) {
     case 'chevron':
@@ -278,24 +278,5 @@ export function drawEnemyAttackTelegraph(
     case 'reticle':
       drawEruptionTelegraph(g, a.hitbox, spec.color, now, progress);
       break;
-  }
-}
-
-/** Cincin hijau + tanda sudut di sekitar musuh saat jendela aman (recovery + jeda) terbuka. */
-export function drawEnemySafeWindow(g: Graphics, x: number, y: number, radius: number, now: number): void {
-  const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
-  const cx = x;
-  const cy = y - 6;
-  g.circle(cx, cy, radius + 1).stroke({ width: 4, color: DARK, alpha: 0.55 });
-  g.circle(cx, cy, radius).stroke({ width: 2, color: COLORS.ok, alpha: 0.65 + 0.3 * pulse });
-  g.circle(cx, cy, Math.max(2, radius - 4)).stroke({ width: 1, color: WHITE, alpha: 0.3 + 0.25 * pulse });
-  const inner = radius - 2;
-  const outer = radius + 4;
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      g.moveTo(cx + sx * inner, cy + sy * inner)
-        .lineTo(cx + sx * outer, cy + sy * outer)
-        .stroke({ width: 2, color: COLORS.ok, alpha: 0.85 });
-    }
   }
 }

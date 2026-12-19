@@ -20,6 +20,7 @@ function sample(): SaveData {
   s.player.level = 2;
   s.player.xp = 15;
   s.bag = [{ itemId: 'item_strange_meat', qty: 5 }, { itemId: 'item_strange_meat_cooked', qty: 2 }, null];
+  s.equipment.weapon = 'equip_rusty_sword';
   s.equipment.armor = 'equip_leather_armor';
   s.flags = { cave_found: true };
   s.quests = { quest_find_safe_place: { state: 'active', progress: [1, 0, 0] } };
@@ -30,6 +31,12 @@ function sample(): SaveData {
 }
 
 describe('Save validation & migrasi', () => {
+  it('game baru belum punya senjata sampai misi guild diterima', () => {
+    const s = createNewSave();
+    expect(s.equipment.weapon).toBeNull();
+    expect(s.equipment.armor).toBeNull();
+  });
+
   it('save valid lolos', () => {
     expect(validateSave(sample()).player.level).toBe(2);
   });

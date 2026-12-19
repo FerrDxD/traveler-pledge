@@ -859,7 +859,15 @@ export interface AttackInstance {
 
 Lima serangan bos memakai `telegraphStyle` berbeda: `sweep` (panah maju, oranye), `slam` (kotak ganda + silang, merah), `lunge` (jalur putus-putus + panah, biru), `nova` (lingkaran konsentris + sudut, ungu), dan `eruption` (diamond + bidikan mengecil, kuning). Pola bentuk berbeda, jadi tidak hanya bergantung pada warna. Musuh biasa tanpa `telegraphStyle` memakai gaya `basic` (kotak merah).
 
-Setiap telegraf punya tiga fase visual: windup (pola berdenyut), active (kotak putih terang), dan recovery (cincin hijau + label `AMAN!`). Jendela aman berakhir saat `attackCooldownUntilMs`, yaitu `recoveryMs + ENEMY_ATTACK_GAP_MS` (250 ms). Logika murni `enemySafeWindowMs` dan `isEnemySafeWindow` ada di `src/combat/EnemyAttack.ts`; gambar ada di `src/ui/TelegraphView.ts`.
+Setiap telegraf punya dua fase visual: windup (pola berdenyut) dan active (kotak putih terang). Indikator cincin hijau dan label `AMAN!` sudah dihapus agar tidak membingungkan pemain. Jendela aman tetap dihitung di domain: berakhir saat `attackCooldownUntilMs`, yaitu `recoveryMs + ENEMY_ATTACK_GAP_MS` (250 ms); logika murni `enemySafeWindowMs` dan `isEnemySafeWindow` ada di `src/combat/EnemyAttack.ts`. Gambar telegraf ada di `src/ui/TelegraphView.ts`. Progres animasi telegraf memakai durasi windup serangan aktif (`hitAtMs - startedAtMs`), jadi tetap akurat saat serangan dipercepat.
+
+### 11.3b Fase Enrage Bos dan Gerbang Arena
+
+Aturan fase bos ada di modul murni `src/combat/BossPhase.ts`. Bos dengan `enrage` di `enemies.json` (Penjaga Reruntuhan: `hpThreshold: 0.3`, `attackSpeedMult: 3`, `gapMs: 250`) baru enraged bila HP tersisa **di bawah** 30% HP maksimum (`isEnragedHp`). Di fase normal, urutan serangan linear mengikuti daftar `attacks` (1-2-3-4-5 lalu kembali ke 1) dengan kecepatan dan jeda normal. Di fase enraged, `nextAttackIndex` mengacak urutan pola yang ada per siklus (setiap pola muncul sekali per siklus, tanpa mengulang sebelum semua terpakai), `scaledAttackTiming` membagi windup/active/recovery dengan 3, dan jeda antarserangan menjadi 250 ms. `peekAttackIndex` dipakai untuk mengecek jangkauan pemicu serangan berikutnya. Saat enraged pertama kali aktif, `WorldScene` menampilkan toast peringatan.
+
+Gerbang `gate_boss` ditutup oleh `updateBossGate` saat bos aktif (sedang bertarung atau sudah terluka) dan pemain sudah melewati baris tile gerbang (`shouldCloseBossGate`), sehingga pemain tidak bisa keluar arena; gerbang terbuka lagi saat bos dikalahkan atau tidak aktif. Definisi tile gerbang disimpan di `gateDefs`, dan `setGateClosed` mengatur tile solid beserta gambarnya. Sebelum gerbang terbuka dan Regara masuk arena, bos dorman (`isBossDormant`): tetap di posisi spawn, tidak mengejar, tidak menyerang, dan bar HP bos tidak tampil.
+
+Saat bos dikalahkan, `WorldScene` menjalankan cutscene singkat: kilat layar + judul `PENJAGA RERUNTUHAN DIKALAHKAN` (1100 ms), lalu dialog `dlg_boss_defeated` dari `world.json`; input pemain dibekukan selama cutscene. Efek tebasan pemain memakai `slashColor` dari equipment (busur di `slashFxG`), dan suara tebasan memakai `attackSfx` (default `sfx_attack` untuk pedang pinjaman guild, `sfx_slash_iron` untuk Pedang Besi, `sfx_slash_warden` untuk Pedang Penjaga). Game baru dimulai tanpa senjata; efek dialog `giveEquipment` pada node `mission` di `dlg_guildmaster` memberi dan memasang `equip_rusty_sword`. Tanpa senjata, `handleAttackPress` menolak serangan/parry dan tombol sentuh Serang dinonaktifkan lewat `TouchInputAdapter.setAttackEnabled`.
 
 ### 11.4 Penilaian Jendela Dodge dan Parry
 
@@ -1206,6 +1214,8 @@ export interface EquipmentDef {
   atk?: number; def?: number;
   lifesteal?: number;                      // fraksi damage yang menjadi HP (0..1)
   lifestealMaxPerSecond?: number;          // batas laju heal HP/detik (opsional)
+  attackSfx?: string;                      // SFX tebasan khusus (default sfx_attack)
+  slashColor?: string;                     // warna efek tebasan (#rrggbb)
   attackId?: string;                       // khusus senjata: serangan yang dipakai
   icon: string;
 }
@@ -1670,7 +1680,7 @@ Unit test (Vitest) hanya untuk logika murni, tanpa PixiJS dan tanpa browser. Wak
 | `ThreatEvaluator` | Tepi jendela: tepat di batas, terlalu dini, terlalu lambat, hitbox tidak mengenai |
 | Dash/dodge | Dodge sempurna aktif; cooldown 15 detik; selama cooldown tombol jadi dash biasa meski syarat terpenuhi |
 | `StatusEffects` | Slow tidak ditumpuk, durasi 2 detik, poison tick dan refresh, paralyze membekukan gerak dan aksi |
-| `BossAndMap` | HP boss 510, power serangan boss x2,2 (+120%), semua aksi boss bawa efek lumpuh |
+| `BossAndMap` | HP boss 510, power serangan boss x2,2 (+120%), semua aksi boss bawa efek lumpuh, enrage di bawah 30% HP (urutan acak, 3x, jeda 250 ms), gerbang arena, boss dorman sebelum arena dibuka, suara tebasan per pedang |
 | `engagedEnemies` | Hanya musuh dengan target pemain dan state yang tepat, bukan satu peta |
 | `Parry` | Serangan dibatalkan, musuh knockback dan stagger |
 | `DamageCalc` | `max(1, atk - def)`, variasi dalam batas |
