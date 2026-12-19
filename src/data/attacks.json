@@ -48,6 +48,7 @@
     "knockbackPx": 32,
     "hitbox": { "w": 52, "h": 30, "reach": 20 },
     "telegraph": "line",
+    "telegraphStyle": "sweep",
     "shape": "forward",
     "range": 48,
     "statusOnHit": { "id": "paralyze", "chance": 0.5 }
@@ -61,19 +62,21 @@
     "knockbackPx": 48,
     "hitbox": { "w": 44, "h": 44, "reach": 26 },
     "telegraph": "line",
+    "telegraphStyle": "slam",
     "shape": "forward",
     "range": 50,
     "statusOnHit": { "id": "paralyze" }
   },
   {
     "id": "attack_boss_lunge",
-    "windupMs": 420,
+    "windupMs": 500,
     "activeMs": 130,
     "recoveryMs": 560,
     "power": 4.4,
     "knockbackPx": 28,
     "hitbox": { "w": 24, "h": 22, "reach": 54 },
     "telegraph": "line",
+    "telegraphStyle": "lunge",
     "shape": "forward",
     "range": 112,
     "statusOnHit": { "id": "paralyze", "chance": 0.5 }
@@ -87,6 +90,7 @@
     "knockbackPx": 44,
     "hitbox": { "w": 104, "h": 104, "reach": 0 },
     "telegraph": "line",
+    "telegraphStyle": "nova",
     "shape": "ring",
     "range": 72,
     "statusOnHit": { "id": "paralyze" }
@@ -100,6 +104,7 @@
     "knockbackPx": 36,
     "hitbox": { "w": 46, "h": 46, "reach": 0 },
     "telegraph": "line",
+    "telegraphStyle": "eruption",
     "shape": "targeted",
     "range": 150,
     "statusOnHit": { "id": "paralyze" }

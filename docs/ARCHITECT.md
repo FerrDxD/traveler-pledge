@@ -831,7 +831,8 @@ export interface AttackDef {
   power: number;                 // ditambahkan ke atk pemilik
   knockbackPx: number;
   hitbox: { w: number; h: number; reach: number }; // persegi di depan pemilik
-  telegraph: 'flash' | 'line';   // bentuk aba-aba visual
+  telegraph: 'flash' | 'line';   // bentuk aba-aba visual lama
+  telegraphStyle?: 'basic' | 'sweep' | 'slam' | 'lunge' | 'nova' | 'eruption'; // gaya gambar; basic = kotak merah generik
   shape?: 'forward' | 'ring' | 'targeted'; // forward (default), ring di sekitar pemilik, targeted di posisi target
   range?: number;                // jarak maksimum pemicu; fallback ke attackRange musuh
   statusOnHit?: {                // status yang diterapkan target saat serangan mengenai
@@ -853,6 +854,12 @@ export interface AttackInstance {
   alreadyHit: Set<EntityId>;     // satu serangan kena satu target satu kali
 }
 ```
+
+### 11.3a Telegraf Bos dan Jendela Aman
+
+Lima serangan bos memakai `telegraphStyle` berbeda: `sweep` (panah maju, oranye), `slam` (kotak ganda + silang, merah), `lunge` (jalur putus-putus + panah, biru), `nova` (lingkaran konsentris + sudut, ungu), dan `eruption` (diamond + bidikan mengecil, kuning). Pola bentuk berbeda, jadi tidak hanya bergantung pada warna. Musuh biasa tanpa `telegraphStyle` memakai gaya `basic` (kotak merah).
+
+Setiap telegraf punya tiga fase visual: windup (pola berdenyut), active (kotak putih terang), dan recovery (cincin hijau + label `AMAN!`). Jendela aman berakhir saat `attackCooldownUntilMs`, yaitu `recoveryMs + ENEMY_ATTACK_GAP_MS` (250 ms). Logika murni `enemySafeWindowMs` dan `isEnemySafeWindow` ada di `src/combat/EnemyAttack.ts`; gambar ada di `src/ui/TelegraphView.ts`.
 
 ### 11.4 Penilaian Jendela Dodge dan Parry
 

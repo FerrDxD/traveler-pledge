@@ -4,7 +4,7 @@ import { AssetLoadError } from '@/assets/AssetLoader';
 import { computeHitbox, facingVector, type AttackInstance, type EntityId, type Facing } from '@/combat/AttackInstance';
 import { evaluateAttackPress, evaluateDash, isEngaged, type EnemyAIState } from '@/combat/CombatActions';
 import { calcDamage, lifestealHeal, parryRiposte } from '@/combat/DamageCalc';
-import { attackTriggerRange, computeEnemyAttackHitbox } from '@/combat/EnemyAttack';
+import { ENEMY_ATTACK_GAP_MS, attackTriggerRange, computeEnemyAttackHitbox, isEnemySafeWindow } from '@/combat/EnemyAttack';
 import { StatusStore } from '@/combat/StatusEffects';
 import type { AttackDef, DialogDef, DialogEffect, EnemyDef, EquipmentDef } from '@/content/schema';
 import type { Scene } from '@/core/Scene';
@@ -37,6 +37,7 @@ import { HudView } from '@/ui/HudView';
 import { buildHudModel, promptFor, type InteractKind } from '@/ui/hudModel';
 import { GameOverPanel, PausePanel } from '@/ui/Panels';
 import { screenShakeOffset } from '@/ui/screenShake';
+import { drawEnemyAttackTelegraph, drawEnemySafeWindow } from '@/ui/TelegraphView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from '@/ui/tokens';
 import { makeText } from '@/ui/primitives';
 import { Rng, clamp, dist, intersects, type Rect } from '@/utils/math';
@@ -161,6 +162,7 @@ export class WorldScene implements Scene {
   private fadeG = new Graphics();
   private loadingText: Text;
   private telegraphG = new Graphics();
+  private safeLabel: Text;
 
   private camera = new Camera(INTERNAL_W, INTERNAL_H);
   private areaView: AreaView | null = null;
@@ -241,10 +243,13 @@ export class WorldScene implements Scene {
     this.loadingText = makeText('Memuat...', 'display', COLORS.fg);
     this.loadingText.anchor.set(0.5);
     this.loadingText.position.set(INTERNAL_W / 2, INTERNAL_H / 2);
+    this.safeLabel = makeText('AMAN!', 'micro', COLORS.ok);
+    this.safeLabel.anchor.set(0.5, 1);
+    this.safeLabel.visible = false;
 
     this.entityLayer.sortableChildren = true;
     this.worldLayer.addChild(this.groundLayer, this.entityLayer, this.aboveLayer, this.fxLayer);
-    this.fxLayer.addChild(this.telegraphG);
+    this.fxLayer.addChild(this.telegraphG, this.safeLabel);
     this.view.addChild(this.worldLayer, this.lighting, this.hud, this.fadeG, this.loadingText);
     this.loadingText.visible = false;
 
@@ -469,6 +474,7 @@ export class WorldScene implements Scene {
     this.gateSolidTiles = [];
     this.gatesUnlocked.clear();
     this.telegraphG.clear();
+    this.safeLabel.visible = false;
   }
 
   private async loadArea(areaId: string, spawnId: string | null, savedPos: { x: number; y: number } | null): Promise<void> {
@@ -1293,7 +1299,7 @@ export class WorldScene implements Scene {
         enemy.state = 'stagger';
         enemy.stateSinceMs = this.simMs;
         enemy.stateUntilMs = this.simMs + cfg.parry.enemyStaggerMs;
-        enemy.attackCooldownUntilMs = Math.max(enemy.attackCooldownUntilMs, enemy.stateUntilMs + 250);
+        enemy.attackCooldownUntilMs = Math.max(enemy.attackCooldownUntilMs, enemy.stateUntilMs + ENEMY_ATTACK_GAP_MS);
         const dx = enemy.x - this.player.x;
         const dy = enemy.y - this.player.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -1746,7 +1752,7 @@ export class WorldScene implements Scene {
     e.stateUntilMs = inst.hitAtMs;
     e.attackActiveUntilMs = inst.activeUntilMs;
     e.attackRecoverUntilMs = inst.recoveryUntilMs;
-    e.attackCooldownUntilMs = inst.recoveryUntilMs + 250;
+    e.attackCooldownUntilMs = inst.recoveryUntilMs + ENEMY_ATTACK_GAP_MS;
   }
 
   // ================= Pickups & triggers =================
@@ -2425,21 +2431,32 @@ export class WorldScene implements Scene {
       d.text.position.set(Math.round(d.x), Math.round(d.y - t * 14));
       d.text.alpha = t > 0.6 ? Math.max(0, 1 - (t - 0.6) / 0.4) : 1;
     }
-    // telegraph serangan musuh (outline gelap + putih agar terbaca)
+    // telegraph serangan musuh: pola per gaya serangan, kotak aktif, lalu cincin jendela aman
     const g = this.telegraphG;
     g.clear();
     for (const a of this.transient.attacks) {
-      if (a.phase !== 'windup' || a.ownerTeam === 'player') continue;
-      const pulse = 0.5 + 0.5 * Math.sin(now * 0.025);
-      const alpha = 0.16 + 0.22 * pulse;
-      const hb = a.hitbox;
-      g.rect(hb.x - 1, hb.y - 1, hb.w + 2, hb.h + 2).fill({ color: 0x0b0f0d, alpha: 0.5 });
-      g.rect(hb.x, hb.y, hb.w, hb.h).fill({ color: 0xff5a3a, alpha });
-      g.rect(hb.x, hb.y, hb.w, hb.h).stroke({ width: 1, color: 0xffffff, alpha: 0.85 });
-      // garis arah dari pemilik ke kotak serangan
-      const ox = this.enemies.find((e) => e.id === a.ownerId)?.x ?? hb.x - a.dirX * 20;
-      const oy = (this.enemies.find((e) => e.id === a.ownerId)?.y ?? hb.y) - 8;
-      g.moveTo(ox, oy).lineTo(hb.x + hb.w / 2, hb.y + hb.h / 2).stroke({ width: 1, color: 0xffb0a0, alpha: 0.55 });
+      if (a.ownerTeam === 'player' || (a.phase !== 'windup' && a.phase !== 'active')) continue;
+      const def = this.game.content.attack(a.defId);
+      const owner = this.enemies.find((e) => e.id === a.ownerId);
+      drawEnemyAttackTelegraph(g, a, def, owner, now);
+    }
+    const safeEnemies = this.enemies.filter((e) => e.alive && isEnemySafeWindow(e, now));
+    for (const e of safeEnemies) {
+      drawEnemySafeWindow(g, e.x, e.y, e.isBoss ? 20 : 13, now);
+    }
+    const safeTarget = safeEnemies.find((e) => e.isBoss) ?? safeEnemies[0];
+    if (safeTarget) {
+      this.safeLabel.text = 'AMAN!';
+      this.safeLabel.position.set(
+        Math.round(safeTarget.x),
+        Math.round(safeTarget.y - (safeTarget.isBoss ? 42 : 28)),
+      );
+      this.safeLabel.visible = true;
+      const lw = Math.ceil(this.safeLabel.width);
+      const lh = Math.ceil(this.safeLabel.height);
+      g.rect(this.safeLabel.x - lw / 2 - 2, this.safeLabel.y - lh - 2, lw + 4, lh + 4).fill({ color: 0x0b0f0d, alpha: 0.75 });
+    } else {
+      this.safeLabel.visible = false;
     }
   }
 

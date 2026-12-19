@@ -41,6 +41,8 @@ export const AttackDefSchema = z.object({
   knockbackPx: z.number().min(0),
   hitbox: z.object({ w: z.number().positive(), h: z.number().positive(), reach: z.number().min(0) }),
   telegraph: z.enum(['flash', 'line']),
+  /** Gaya visual telegraf; basic = kotak merah generik untuk musuh biasa. */
+  telegraphStyle: z.enum(['basic', 'sweep', 'slam', 'lunge', 'nova', 'eruption']).optional(),
   /** forward: kotak di depan pemilik; ring: kotak di sekitar pemilik; targeted: kotak di posisi target saat windup. */
   shape: z.enum(['forward', 'ring', 'targeted']).optional(),
   /** Jarak maksimum pemicu serangan; default memakai attackRange musuh. */

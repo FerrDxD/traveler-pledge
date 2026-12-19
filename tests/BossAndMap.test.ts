@@ -2,7 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseTiledMap } from '@/world/TiledMap';
 import { loadContent } from '@/content/ContentRepository';
-import { computeEnemyAttackHitbox, attackTriggerRange } from '@/combat/EnemyAttack';
+import {
+  ENEMY_ATTACK_GAP_MS,
+  attackTriggerRange,
+  computeEnemyAttackHitbox,
+  enemySafeWindowMs,
+  enemyTelegraphSpec,
+  isEnemySafeWindow,
+} from '@/combat/EnemyAttack';
 import { lifestealHeal } from '@/combat/DamageCalc';
 
 function collisionAt(data: number[], width: number, tx: number, ty: number): number {
@@ -114,6 +121,44 @@ describe('boss lebih sulit: HP, damage, dan efek lumpuh', () => {
     expect(content.attack('attack_demon_slash').statusOnHit).toBeUndefined();
     expect(content.attack('attack_brute_smash').statusOnHit).toBeUndefined();
     expect(content.attack('attack_slime_bump').statusOnHit).toBeUndefined();
+  });
+});
+
+describe('telegraf 5 serangan bos dan jendela aman', () => {
+  const content = loadContent();
+  const boss = content.enemy('enemy_boss_warden');
+  const bossAttacks = boss.attacks.map((id) => content.attack(id));
+
+  it('setiap serangan bos punya gaya telegraf unik', () => {
+    expect(bossAttacks.map((a) => a.telegraphStyle)).toEqual(['sweep', 'slam', 'lunge', 'nova', 'eruption']);
+    const specs = bossAttacks.map((a) => enemyTelegraphSpec(a));
+    expect(new Set(specs.map((s) => s.pattern)).size).toBe(5);
+    expect(new Set(specs.map((s) => s.color)).size).toBe(5);
+    expect(new Set(specs.map((s) => s.label)).size).toBe(5);
+  });
+
+  it('musuh biasa tetap memakai telegraf basic', () => {
+    expect(enemyTelegraphSpec(content.attack('attack_slime_bump')).pattern).toBe('box');
+  });
+
+  it('setiap serangan bos punya windup dan recovery yang cukup', () => {
+    for (const a of bossAttacks) {
+      expect(a.windupMs, a.id).toBeGreaterThanOrEqual(500);
+      expect(a.recoveryMs, a.id).toBeGreaterThanOrEqual(500);
+      expect(enemySafeWindowMs(a), a.id).toBe(a.recoveryMs + ENEMY_ATTACK_GAP_MS);
+      expect(enemySafeWindowMs(a), a.id).toBeGreaterThanOrEqual(750);
+    }
+  });
+
+  it('jendela aman aktif saat recovery dan jeda cooldown, bukan saat windup/serangan', () => {
+    const base = { attackRecoverUntilMs: 1000, attackCooldownUntilMs: 1250 };
+    expect(isEnemySafeWindow({ ...base, state: 'windup' }, 900)).toBe(false);
+    expect(isEnemySafeWindow({ ...base, state: 'attack' }, 950)).toBe(false);
+    expect(isEnemySafeWindow({ ...base, state: 'recover' }, 900)).toBe(true);
+    expect(isEnemySafeWindow({ ...base, state: 'recover' }, 1000)).toBe(false);
+    expect(isEnemySafeWindow({ ...base, state: 'chase' }, 1100)).toBe(true);
+    expect(isEnemySafeWindow({ ...base, state: 'chase' }, 1250)).toBe(false);
+    expect(isEnemySafeWindow({ ...base, state: 'stagger' }, 1100)).toBe(false);
   });
 });
 
