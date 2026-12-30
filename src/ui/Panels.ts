@@ -1,7 +1,8 @@
 // Panel overlay: menu jeda, tas, quest log, jurnal, api unggun, dan layar game over.
 import { Container, Graphics, Text } from 'pixi.js';
 import type { WorldScene } from '@/scenes/WorldScene';
-import { Button, drawPanel, makeText } from './primitives';
+import { Button, drawPanel, makeText, measureTextWidth } from './primitives';
+import { paginateLines, wrapNoteText } from './noteLayout';
 import { SettingsView } from './SettingsView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
 
@@ -20,6 +21,8 @@ export class PausePanel extends Container {
   private message = '';
   private bagSel = 0;
   private journalSel = 0;
+  private journalPage = 0;
+  private journalPageCount = 1;
   private equipSelSlot: 'weapon' | 'armor' = 'weapon';
   private questSel = 0;
   private settingsView: SettingsView | null = null;
@@ -390,49 +393,86 @@ export class PausePanel extends Container {
 
     if (this.mode === 'journal') {
       this.titleText.text = 'Jurnal';
+      this.hintText.text = '←→ pilih · ↑↓ halaman · E/Enter · Esc';
       const notes = this.world.journal.collected;
       const initial = this.world.journalInitialNote;
       if (initial) {
         const idx = notes.indexOf(initial);
-        if (idx >= 0) this.journalSel = idx;
+        if (idx >= 0) {
+          this.journalSel = idx;
+          this.journalPage = 0;
+        }
         this.world.journalInitialNote = null;
       }
       const total = this.game.content.notes.length;
-      const counter = makeText(`${notes.length}/${total} catatan terkumpul`, 'micro', COLORS.meta);
-      counter.anchor.set(1, 0);
-      counter.position.set(432, 50);
-      this.content.addChild(counter);
+      // Grid konten jurnal: padding kiri/kanan 18px dari panel (36..444).
+      const colX = 54;
+      const colW = 372;
+      // Baris meta: posisi catatan (kiri) dan progres koleksi (kanan).
+      const progress = makeText(`${notes.length}/${total} terkumpul`, 'micro', COLORS.meta);
+      progress.anchor.set(1, 0);
+      progress.position.set(colX + colW, 48);
+      this.content.addChild(progress);
       if (notes.length === 0) {
-        const none = makeText('Belum ada catatan yang terkumpul.', 'meta', COLORS.meta);
+        this.journalPageCount = 1;
+        const none = makeText('Belum ada catatan yang terkumpul.', 'meta', COLORS.meta, colW, 'center');
         none.anchor.set(0.5, 0);
         none.position.set(INTERNAL_W / 2, 110);
         this.content.addChild(none);
       } else {
         this.journalSel = ((this.journalSel % notes.length) + notes.length) % notes.length;
+        const position = makeText(`Catatan ${this.journalSel + 1}/${notes.length}`, 'micro', COLORS.meta);
+        position.position.set(colX, 48);
+        this.content.addChild(position);
+
         const noteId = notes[this.journalSel]!;
         const note = this.game.content.note(noteId);
-        const title = makeText(note.title, 'meta', COLORS.accent);
-        title.position.set(54, 52);
+
+        // Judul catatan: aksen, boleh membungkus bila panjang, lalu garis pemisah tipis.
+        const titleLines = wrapNoteText(note.title, colW, (s) => measureTextWidth(s, 'meta'));
+        const titleY = 64;
+        const title = makeText(titleLines.join('\n'), 'meta', COLORS.accent);
+        title.position.set(colX, titleY);
         this.content.addChild(title);
-        const body = makeText(note.text, 'micro', COLORS.fg, 372);
-        body.position.set(54, 70);
+        const sepY = titleY + titleLines.length * 16 + 3;
+        this.g.rect(colX, sepY, colW, 1).fill({ color: COLORS.borderMuted, alpha: 0.8 });
+
+        // Isi catatan: baris dibungkus manual agar jumlah baris per halaman pasti, tidak overlap footer.
+        const bodyTop = sepY + 7;
+        const bodyBottom = 214;
+        const lineHeight = 14;
+        const linesPerPage = Math.max(1, Math.floor((bodyBottom - bodyTop) / lineHeight));
+        const bodyLines = wrapNoteText(note.text, colW, (s) => measureTextWidth(s, 'micro'));
+        const pages = paginateLines(bodyLines, linesPerPage);
+        this.journalPageCount = pages.length;
+        this.journalPage = Math.min(Math.max(0, this.journalPage), pages.length - 1);
+        const body = makeText(pages[this.journalPage]!.join('\n'), 'micro', COLORS.fg);
+        body.position.set(colX, bodyTop);
         this.content.addChild(body);
-        const missing = total - notes.length;
-        if (missing > 0) {
-          const miss = makeText(`Masih ada ${missing} catatan lain di dunia iblis.`, 'micro', COLORS.meta);
-          miss.position.set(54, 206);
-          this.content.addChild(miss);
+        if (pages.length > 1) {
+          const pageInfo = makeText(
+            `${this.journalPage + 1}/${pages.length}`,
+            'micro',
+            COLORS.meta,
+            undefined,
+            'center',
+          );
+          pageInfo.anchor.set(0.5, 0);
+          pageInfo.position.set(311, 225);
+          this.content.addChild(pageInfo);
         }
       }
       this.addButton('◀ Sebelumnya', () => {
         this.journalSel--;
+        this.journalPage = 0;
         this.rebuild();
-      }, 48, 224, 112, notes.length < 2, 18);
+      }, 54, 222, 112, notes.length < 2, 18);
       this.addButton('Berikutnya ▶', () => {
         this.journalSel++;
+        this.journalPage = 0;
         this.rebuild();
-      }, 168, 224, 118, notes.length < 2, 18);
-      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 18);
+      }, 174, 222, 118, notes.length < 2, 18);
+      this.addButton('Tutup', () => this.switchMode('menu'), 330, 222, 96, false, 18);
       this.resetFocus();
       this.messageText.visible = false;
       return;
@@ -528,6 +568,16 @@ export class PausePanel extends Container {
         else this.world.closeOverlay();
       } else {
         this.switchMode(mode);
+      }
+      return;
+    }
+    if (this.mode === 'journal' && (input.wasPressed('move_up') || input.wasPressed('move_down'))) {
+      const delta = input.wasPressed('move_up') ? -1 : 1;
+      const next = Math.min(this.journalPageCount - 1, Math.max(0, this.journalPage + delta));
+      if (next !== this.journalPage) {
+        this.journalPage = next;
+        this.game.audio.playSfx('sfx_ui');
+        this.rebuild();
       }
       return;
     }

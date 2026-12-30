@@ -96,6 +96,7 @@ Gunakan bentuk/ikon/label selain warna untuk membedakan status. Nilai tepat ukur
 
 - Dialog menampilkan nama pembicara, teks dengan efek mengetik, potret opsional, dan pilihan jawaban bila tersedia.
 - Monolog Regara, catatan, dan jurnal menggunakan pola teks yang konsisten agar tetap terasa bagian dari UI naratif.
+- Jurnal memakai hierarki bertingkat: judul panel `Jurnal` di tengah, baris meta (nomor catatan di kiri, progres `n/total terkumpul` di kanan), judul catatan beraksen yang membungkus bila panjang, garis pemisah, lalu isi catatan. Isi yang melebihi tinggi area dibagi ke halaman dengan indikator `x/y` di footer; `↑↓` berpindah halaman dan `←→` memindahkan fokus tombol. Tidak ada pesan tambahan yang menumpuk di atas isi atau tombol.
 - Panel inventori, quest log, menu jeda, dan pengaturan mengikuti grid, padding, tipografi, dan gaya bingkai yang sama.
 - Teks Bahasa Indonesia menjadi bahasa MVP. Struktur string harus mendukung lokalisasi di masa depan; hindari menanam teks dalam aset gambar bila teks dinamis.
 

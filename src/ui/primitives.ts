@@ -1,8 +1,20 @@
 // Primitif UI bersama: teks, panel, tombol, dan fokus keyboard.
-import { Container, Graphics, Text, type TextStyleOptions } from 'pixi.js';
+import { CanvasTextMetrics, Container, Graphics, Text, TextStyle, type TextStyleOptions } from 'pixi.js';
 import { COLORS, FONT, INTERNAL_H, INTERNAL_W } from './tokens';
 
 export type TextKind = keyof typeof FONT;
+
+const MEASURE_STYLES = new Map<TextKind, TextStyle>();
+
+/** Ukur lebar teks satu baris dengan font UI sebenarnya (untuk wrapping manual yang deterministik). */
+export function measureTextWidth(text: string, kind: TextKind = 'micro'): number {
+  let style = MEASURE_STYLES.get(kind);
+  if (!style) {
+    style = new TextStyle(FONT[kind]);
+    MEASURE_STYLES.set(kind, style);
+  }
+  return CanvasTextMetrics.measureText(text, style).width;
+}
 
 export function makeText(
   str: string,

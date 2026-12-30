@@ -1176,6 +1176,7 @@ Aturan teknis api unggun:
 - Entri **baru bisa dikumpulkan setelah gua ditemukan**: event `area:entered` untuk `cave` dengan `first: true` menyetel flag `cave_found`. Entri punya `requires: ["cave_found"]`.
 - Selama syarat belum terpenuhi, objek `note` di peta tidak bisa diinteraksi.
 - Catatan di gua adalah pemicu: saat dikumpulkan, jurnal terbuka dan menampilkan jumlah entri yang belum ditemukan.
+- Teks catatan (judul dan isi) dibungkus manual dan dipaginasi oleh modul murni `src/ui/noteLayout.ts` (`wrapNoteText`, `paginateLines`) dengan pengukuran lebar lewat `measureTextWidth` di `src/ui/primitives.ts`, sehingga isi tidak pernah melewati area panel atau menabrak footer; `↑↓` berpindah halaman di mode jurnal.
 - Teks lengkap ditulis di fase konten. Struktur data hanya menyimpan id dan teks (bisa kosong sementara).
 
 ## 13. Struktur Data (Pengganti Database)
