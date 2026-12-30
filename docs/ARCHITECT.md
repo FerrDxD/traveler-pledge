@@ -731,10 +731,13 @@ UI adalah lapisan presentasi murni: tidak ada logika game di dalamnya. Token, uk
 | `dash` | K (atau Space) | Sekaligus **dodge** bila waktunya tepat |
 | `interact` | E / Enter | NPC, catatan, api unggun, pintu; Enter agar menu bisa dinavigasi penuh dengan keyboard |
 | `use_item` | 1, 2, 3 | Pakai item di slot tas |
-| `bag` | I / Tab | Buka tas |
+| `bag` | B | Buka tas |
+| `equipment` | I | Buka menu perlengkapan |
 | `pause` | Esc | Menu jeda |
 
 Semua tombol bisa dipetakan ulang lewat pengaturan (disimpan di data pengaturan, bukan di save permainan). Gamepad opsional lewat Gamepad API dengan pemetaan aksi yang sama.
+
+Kompatibilitas pengaturan lama: data `bindings` yang tersimpan sebelum aksi `equipment` ada tidak memiliki kunci tersebut, sehingga `sanitizeSettings` menganggapnya tidak lengkap dan mengembalikan seluruh binding ke default baru (`bag` = B, `equipment` = I). Ini disengaja agar pengguna lama tidak terjebak dengan `bag` di I yang kini dipakai `equipment`; volume dan preferensi lain tetap dipertahankan.
 
 Remapping memakai capture mentah (`KeyboardInputAdapter.captureNextKey()`): tombol yang ditangkap tidak ikut memicu aksi game, dan setiap `KeyboardEvent.code` bisa dipetakan (termasuk tombol yang belum ter-binding). Bentrokan ditolak di lapisan pengaturan, bukan ditimpa diam-diam.
 
@@ -767,8 +770,8 @@ Kontrol sentuh adalah sumber input tambahan di lapisan presentasi; aksi game tet
 - **Alur per layar:** semua layar memakai aksi yang sama tanpa jalur khusus sentuh:
   - `MenuScene` dan `SettingsView`: joystick `move_up/down` memindah fokus, `move_left/right` mengubah nilai, `interact` mengonfirmasi, `pause` kembali dari submenu.
   - `DialogScene`: `interact` mempercepat/melanjutkan dialog dan memilih jawaban; `move_up/down` memindah pilihan. `pause`, `bag`, `attack`, dan `dash` diabaikan selama dialog.
-  - `UiScene` + `PausePanel`: `pause` menutup panel atau kembali dari submenu; `interact` menekan tombol fokus; `bag` membuka/menutup tas (diabaikan pada mode `campfire` dan diteruskan ke `SettingsView` pada mode `settings`).
-  - `WorldScene`: joystick memakai `down('move_*')`, `attack`/`dash` masuk `InputBuffer`, `interact` membuka interaksi, `use_item_1/2/3` memakai item tas slot 1–3 sambil tetap bisa bergerak, dan `bag`/`pause` membuka panel.
+  - `UiScene` + `PausePanel`: `pause` menutup panel atau kembali dari submenu; `interact` menekan tombol fokus; `bag` membuka/menutup tas dan `equipment` membuka/menutup perlengkapan (keduanya diabaikan pada mode `campfire` dan diteruskan ke `SettingsView` pada mode `settings`).
+  - `WorldScene`: joystick memakai `down('move_*')`, `attack`/`dash` masuk `InputBuffer`, `interact` membuka interaksi, `use_item_1/2/3` memakai item tas slot 1–3 sambil tetap bisa bergerak, dan `bag`/`equipment`/`pause` membuka panel.
 - **Pengaturan di perangkat sentuh:** `SettingsView` memakai `isMobileTouch()` untuk menyembunyikan baris "Petakan Ulang Tombol" dan menampilkan petunjuk sentuh. Data `bindings` tetap tersimpan; keyboard eksternal tetap memakai binding tersebut.
 
 ---

@@ -19,7 +19,7 @@ Skrip lain:
 | Perintah | Fungsi |
 | --- | --- |
 | `bun run typecheck` | `tsc --noEmit` (TypeScript strict) |
-| `bun run test` | Vitest untuk logika murni dan adapter sentuh (14 berkas, 157 tes) |
+| `bun run test` | Vitest untuk logika murni dan adapter sentuh (14 berkas, 159 tes) |
 | `bun run assets` | Bangkitkan ulang sprite, tileset, audio, dan SFX ke `public/assets/` |
 | `bun run maps` | Bangkitkan ulang peta `.tmj` ke `public/assets/maps/` |
 
@@ -32,7 +32,8 @@ Skrip lain:
 | Dash (tepat saat serangan hampir kena = perfect dodge, lambat 80% 2 dtk) | K / Spasi |
 | Interaksi / lanjut dialog | E / Enter |
 | Pakai item slot 1–3 | 1 / 2 / 3 |
-| Tas | I / Tab |
+| Tas | B |
+| Perlengkapan | I |
 | Jeda | Esc |
 
 Di desktop, semua tombol yang dapat dipetakan bisa diubah lewat **Jeda → Pengaturan → Petakan Ulang Tombol**

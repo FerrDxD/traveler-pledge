@@ -1188,6 +1188,10 @@ export class WorldScene implements Scene {
         this.openOverlay(PausePanel.open(this, 'bag'));
         if (this.game.scenes.top() instanceof UiScene) return;
       }
+      if (input.wasPressed('equipment') && this.fadeState === 'none') {
+        this.openOverlay(PausePanel.open(this, 'equipment'));
+        if (this.game.scenes.top() instanceof UiScene) return;
+      }
 
       // tombol cepat item tas (1/2/3)
       const hotkeys = [

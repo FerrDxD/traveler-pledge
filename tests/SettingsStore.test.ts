@@ -3,7 +3,7 @@ import { KeyValueStore } from '@/save/KeyValueStore';
 import { SETTINGS_KEY, SettingsStore, defaultSettings, sanitizeSettings, withBinding } from '@/save/SettingsStore';
 import { LocalSaveRepository } from '@/save/LocalSaveRepository';
 import { createNewSave } from '@/save/newSave';
-import { INPUT_ACTIONS } from '@/input/bindings';
+import { INPUT_ACTIONS, defaultBindings } from '@/input/bindings';
 
 describe('SettingsStore', () => {
   it('kunci atp:settings terpisah dari save', async () => {
@@ -95,5 +95,26 @@ describe('SettingsStore', () => {
 
   it('withBinding menolak kode kosong', () => {
     expect(withBinding(defaultSettings(), 'attack', '  ').ok).toBe(false);
+  });
+
+  it('default shortcut: Tas = B, Perlengkapan = I', () => {
+    const b = defaultBindings();
+    expect(b.bag).toEqual(['KeyB']);
+    expect(b.equipment).toEqual(['KeyI']);
+    const used = new Set<string>();
+    for (const action of INPUT_ACTIONS) {
+      for (const key of b[action]) {
+        expect(used.has(key)).toBe(false);
+        used.add(key);
+      }
+    }
+  });
+
+  it('settings lama tanpa binding equipment kembali ke default binding tanpa menghapus preferensi lain', () => {
+    const old = { ...defaultSettings(), musicVolume: 35, bindings: { ...defaultBindings() } as Record<string, string[]> };
+    delete old.bindings.equipment;
+    const clean = sanitizeSettings(old);
+    expect(clean.musicVolume).toBe(35);
+    expect(clean.bindings).toEqual(defaultBindings());
   });
 });

@@ -516,14 +516,18 @@ export class PausePanel extends Container {
     }
     if (this.busy) return;
     const input = this.game.input;
-    // tombol Tas saat panel jeda terbuka: buka/tutup tampilan tas
-    if (input.wasPressed('bag')) {
+    // tombol Tas/Perlengkapan saat panel jeda terbuka: buka/tutup tampilan masing-masing
+    for (const [action, mode] of [
+      ['bag', 'bag'],
+      ['equipment', 'equipment'],
+    ] as const) {
+      if (!input.wasPressed(action)) continue;
       if (this.mode === 'campfire') return;
-      if (this.mode === 'bag') {
+      if (this.mode === mode) {
         if (this.returnMode === 'menu') this.switchMode('menu');
         else this.world.closeOverlay();
       } else {
-        this.switchMode('bag');
+        this.switchMode(mode);
       }
       return;
     }
@@ -534,7 +538,7 @@ export class PausePanel extends Container {
     else if (input.wasPressed('interact')) this.buttons[this.focusIdx]?.click();
   }
 
-  /** Dibuka langsung lewat tombol tas atau interaksi api unggun: Tutup = keluar overlay. */
+  /** Dibuka langsung lewat tombol tas/perlengkapan atau interaksi api unggun: Tutup = keluar overlay. */
   static open(world: WorldScene, mode: Exclude<PauseMode, 'settings'>): PausePanel {
     return new PausePanel(world, mode, true);
   }
