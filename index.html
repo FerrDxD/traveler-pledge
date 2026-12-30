@@ -68,9 +68,24 @@
         position: absolute; right: max(20px, env(safe-area-inset-right));
         bottom: max(24px, env(safe-area-inset-bottom));
         display: grid; grid-template-columns: auto auto;
-        grid-template-areas: '. interact' 'dash attack';
+        grid-template-areas: '. skill' 'dash attack';
         gap: 10px; align-items: end; justify-items: center;
         pointer-events: none;
+      }
+      .touch-btn-skill {
+        grid-area: skill; width: 72px; height: 72px;
+        display: flex; align-items: center; justify-content: center;
+        position: relative;
+      }
+      .touch-btn-skill .touch-cd-overlay {
+        position: absolute; inset: -4px; border-radius: 50%;
+        background: conic-gradient(transparent 0deg,rgba(0,0,0,0.5) 0deg,rgba(0,0,0,0.5) 360deg);
+        display: none;
+      }
+      .touch-btn-skill .touch-cd-text {
+        position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%,-50%);
+        font: 12px/1 monospace; color: #e6f2ea;
       }
       .touch-quick {
         position: absolute; right: max(20px, env(safe-area-inset-right));
@@ -106,9 +121,9 @@
         opacity: 0.32; color: rgba(230, 242, 234, 0.55);
         border-color: rgba(230, 242, 234, 0.2);
       }
-      .touch-btn-interact { grid-area: interact; width: 66px; height: 66px; font-size: 10px; }
       .touch-btn-dash { grid-area: dash; width: 66px; height: 66px; }
       .touch-btn-attack { grid-area: attack; width: 86px; height: 86px; font-size: 13px; }
+      .touch-btn-attack svg { pointer-events: none; }
     </style>
   </head>
   <body>

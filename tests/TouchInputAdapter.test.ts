@@ -91,14 +91,18 @@ describe('TouchInputAdapter overlay', () => {
     expect(root.classList.contains('visible')).toBe(false);
   });
 
-  it('membangun joystick dan delapan tombol berlabel', () => {
+  it('membangun joystick dan tombol utama (attack menjadi kontekstual)', () => {
     const { doc } = setup(true);
     expect(doc.findByClass('touch-joystick')).not.toBeNull();
-    for (const label of ['Serang', 'Dash', 'Interaksi', 'Tas', 'Jeda']) {
-      const el = doc.findByText(label);
-      expect(el?.tagName).toBe('button');
-      expect(el?.getAttribute('aria-label')).toBe(label);
-    }
+    // Default: attack = 'Serang' (sword), skill hidden, no separate Interaksi button
+    const attackBtn = doc.findByText('Serang');
+    expect(attackBtn).not.toBeNull();
+    expect(attackBtn?.getAttribute('aria-label')).toBe('Serang');
+    expect(doc.findByText('Dash')).not.toBeNull();
+    expect(doc.findByText('Tas')).not.toBeNull();
+    expect(doc.findByText('Jeda')).not.toBeNull();
+    // skill button not in DOM by default
+    expect(doc.findByClass('touch-btn-skill')).toBeNull();
     for (let slot = 1; slot <= 3; slot++) {
       const el = doc.findByText(`Item ${slot}`);
       expect(el?.tagName).toBe('button');
@@ -165,10 +169,10 @@ describe('TouchInputAdapter jumlah item cepat', () => {
 describe('TouchInputAdapter tombol', () => {
   it('memetakan setiap tombol ke aksi InputManager dan melepas saat jari diangkat', () => {
     const { input, button } = setup(true);
-    const cases: [string, 'attack' | 'dash' | 'interact' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause'][] = [
+    // Default: attack button maps to 'attack'
+    const cases: [string, 'attack' | 'dash' | 'use_item_1' | 'use_item_2' | 'use_item_3' | 'bag' | 'pause'][] = [
       ['Serang', 'attack'],
       ['Dash', 'dash'],
-      ['Interaksi', 'interact'],
       ['Item 1', 'use_item_1'],
       ['Item 2', 'use_item_2'],
       ['Item 3', 'use_item_3'],
@@ -189,6 +193,19 @@ describe('TouchInputAdapter tombol', () => {
       expect(input.down(action)).toBe(false);
       expect(input.wasPressed(action)).toBe(false);
     }
+  });
+
+  it('attack button menginjeksikan interact saat interaksi tersedia', () => {
+    const { doc, input, adapter, button } = setup(true);
+    // Enable interaction
+    adapter.setInteraction(true);
+    // Button now shows 'Interaksi' and should inject 'interact'
+    const atk = button('Interaksi');
+    atk.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 1 }));
+    expect(input.down('interact')).toBe(true);
+    expect(input.down('attack')).toBe(false);
+    atk.dispatchEvent(makePointerEvent('pointerup', { pointerId: 1 }));
+    expect(input.down('interact')).toBe(false);
   });
 
   it('menahan aksi selama jari lain masih menekan tombol yang sama', () => {
@@ -215,8 +232,10 @@ describe('TouchInputAdapter tombol', () => {
   });
 
   it('melepas aksi pada pointercancel dan lostpointercapture', () => {
-    const { input, button } = setup(true);
+    const { input, button, adapter } = setup(true);
     for (const type of ['pointercancel', 'lostpointercapture']) {
+      // Enable interaction so attack button becomes Interaksi
+      adapter.setInteraction(true);
       const el = button('Interaksi');
       el.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 3 }));
       expect(input.down('interact')).toBe(true);
@@ -338,9 +357,115 @@ describe('TouchInputAdapter reset dan pembersihan', () => {
   });
 });
 
+import { iconSvg, type IconName } from '@/ui/skillIcons';
+
+describe('TouchInputAdapter skill button (T7)', () => {
+  it('skill button tersembunyi secara default', () => {
+    const { doc } = setup(true);
+    const skillBtn = doc.findByClass('touch-btn-skill');
+    expect(skillBtn).toBeNull();
+  });
+
+  it('setSkillState membuat tombol skill terliar dengan SVG dan aria-label', () => {
+    const { doc, adapter } = setup(true);
+    adapter.setSkillState({
+      visible: true,
+      icon: 'sword',
+      name: 'Serang',
+      cooldownRemainingMs: 0,
+      cooldownMs: 1000,
+      ready: true,
+    });
+    const skillBtn = doc.findByClass('touch-btn-skill');
+    expect(skillBtn).not.toBeNull();
+    expect(skillBtn?.getAttribute('aria-label')).toBe('Serang');
+    expect(skillBtn?.innerHTML).toContain('<svg');
+  });
+
+  it('setSkillState mengisi overlay cooldown dengan detik', () => {
+    const { doc, adapter } = setup(true);
+    adapter.setSkillState({
+      visible: true,
+      icon: 'sword',
+      name: 'Serang',
+      cooldownRemainingMs: 500,
+      cooldownMs: 1000,
+      ready: false,
+    });
+    const overlay = doc.findByClass('touch-cd-overlay');
+    expect(overlay).not.toBeNull();
+    expect(overlay?.getAttribute('style') ?? '').toContain('background');
+    const cdText = doc.findByClass('touch-cd-text');
+    expect(cdText?.textContent).toBe('1'); // 500ms/1000ms = 0.5s, rounded up
+  });
+
+  it('skill button menyuntik aksi skill saat ditap', () => {
+    const { doc, input, adapter } = setup(true);
+    adapter.setSkillState({
+      visible: true,
+      icon: 'sword',
+      name: 'Serang',
+      cooldownRemainingMs: 0,
+      cooldownMs: 1000,
+      ready: true,
+    });
+    const skillBtn = doc.findByClass('touch-btn-skill')!;
+    skillBtn.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 1 }));
+    expect(input.down('skill')).toBe(true);
+  });
+
+  it('setInteraction mengubah attack button ke ikon chat saat interaksi tersedia', () => {
+    const { doc, button, adapter } = setup(true);
+    const atk = button('Serang');
+    const defaultIcon = atk.innerHTML;
+    expect(defaultIcon).toContain('<svg');
+    const chatIcon = iconSvg('chat');
+    adapter.setInteraction(true);
+    expect(atk.innerHTML).toContain(chatIcon);
+    expect(atk.getAttribute('aria-label')).toBe('Interaksi');
+    adapter.setInteraction(false);
+    expect(atk.innerHTML).toContain(defaultIcon);
+    expect(atk.getAttribute('aria-label')).toBe('Serang');
+  });
+
+  it('setAttackEnabled false tidak mematikan button saat interaksi tersedia', () => {
+    const { doc, button, adapter } = setup(true);
+    adapter.setInteraction(true);
+    const atk = button('Interaksi');
+    adapter.setAttackEnabled(false);
+    expect(atk.classList.contains('is-disabled')).toBe(false);
+    expect(atk.getAttribute('disabled')).toBe(null);
+  });
+
+  it('setSkillState hanya memperbarui saat state berubah', () => {
+    const { doc, adapter } = setup(true);
+    adapter.setSkillState({
+      visible: true,
+      icon: 'sword',
+      name: 'Serang',
+      cooldownRemainingMs: 0,
+      cooldownMs: 1000,
+      ready: true,
+    });
+    const skill1 = doc.findByClass('touch-btn-skill');
+    // panggil lagi dengan nilai sama — tidak harus menulis ulang DOM
+    adapter.setSkillState({
+      visible: true,
+      icon: 'sword',
+      name: 'Serang',
+      cooldownRemainingMs: 0,
+      cooldownMs: 1000,
+      ready: true,
+    });
+    // button tetap sama (referensi DOM sama)
+    const skill2 = doc.findByClass('touch-btn-skill');
+    expect(skill1).toBe(skill2);
+  });
+});
+
 describe('alur sentuh dengan InputManager', () => {
-  it('alur menu: joystick memindah fokus satu langkah per tekan, Interaksi mengonfirmasi', () => {
-    const { input, button, joyDown, joyMove, joyEnd } = setup(true);
+  it('alur menu: joystick memindah fokus satu langkah per tekan, attack/Interaksi mengonfirmasi', () => {
+    const { input, button, adapter, joyDown, joyMove, joyEnd } = setup(true);
     let focus = 0;
     let confirmed = 0;
     const frame = (): void => {
@@ -359,6 +484,8 @@ describe('alur sentuh dengan InputManager', () => {
     frame();
     expect(focus).toBe(2);
     joyEnd('pointerup', 1);
+    // Enable interaction so attack button becomes Interaksi
+    adapter.setInteraction(true);
     const interact = button('Interaksi');
     interact.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 2 }));
     frame();

@@ -34,15 +34,38 @@ export class FakeElement {
   private attrs = new Map<string, string>();
   private classes = new Set<string>();
   private listeners = new Map<string, Set<Listener>>();
+  private innerHTMLValue = '';
 
   constructor(readonly tagName: string) {}
 
-  get className(): string {
-    return [...this.classes].join(' ');
+  get innerHTML(): string {
+    // Serialize children to HTML string
+    if (this.innerHTMLValue) return this.innerHTMLValue;
+    return this.children.map((c) => c.outerHTML).join('');
   }
 
-  set className(value: string) {
-    this.classes = new Set(value.split(/\s+/).filter(Boolean));
+  set innerHTML(value: string) {
+    this.innerHTMLValue = value;
+    // Parse simple SVG/HTML and create child elements for testing
+    this.children = [];
+    if (value.includes('<svg')) {
+      const svg = this.ownerDocument?.createElement('svg') ?? new FakeElement('svg');
+      svg.innerHTMLValue = value;
+      this.appendChild(svg);
+    }
+  }
+
+  get outerHTML(): string {
+    const attrs = [...this.attrs.entries()].map(([k, v]) => `${k}="${v}"`).join(' ');
+    const classAttr = this.classes.size ? ` class="${[...this.classes].join(' ')}"` : '';
+    const styleAttr = Object.keys(this.style).length ? ` style="${Object.entries(this.style).map(([k, v]) => `${k}:${v}`).join(';')}"` : '';
+    const allAttrs = [attrs, classAttr, styleAttr].filter(Boolean).join(' ');
+    const attrStr = allAttrs ? ` ${allAttrs}` : '';
+    if (this.children.length === 0 && !this.innerHTMLValue) {
+      return `<${this.tagName}${attrStr}>${this.textContent}</${this.tagName}>`;
+    }
+    const inner = this.innerHTMLValue || this.children.map((c) => c.outerHTML).join('');
+    return `<${this.tagName}${attrStr}>${inner}</${this.tagName}>`;
   }
 
   get classList() {
@@ -54,7 +77,72 @@ export class FakeElement {
         for (const name of names) this.classes.delete(name);
       },
       contains: (name: string): boolean => this.classes.has(name),
+      toggle: (name: string, force?: boolean): boolean => {
+        if (force === true) {
+          this.classes.add(name);
+          return true;
+        } else if (force === false) {
+          this.classes.delete(name);
+          return false;
+        } else {
+          if (this.classes.has(name)) {
+            this.classes.delete(name);
+            return false;
+          } else {
+            this.classes.add(name);
+            return true;
+          }
+        }
+      },
     };
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    // Simple selector support: .className, tagName
+    if (selector.startsWith('.')) {
+      const className = selector.slice(1);
+      for (const child of this.children) {
+        if (child.classList.contains(className)) return child;
+      }
+      return null;
+    }
+    // tag name
+    for (const child of this.children) {
+      if (child.tagName.toLowerCase() === selector.toLowerCase()) return child;
+    }
+    return null;
+  }
+
+  insertBefore(newNode: FakeElement, referenceNode: FakeElement | null): FakeElement {
+    if (referenceNode === null) {
+      this.appendChild(newNode);
+      return newNode;
+    }
+    const idx = this.children.indexOf(referenceNode);
+    if (idx >= 0) {
+      if (newNode.parent) newNode.parent.removeChild(newNode);
+      newNode.parent = this;
+      newNode.setOwnerDocument(this.ownerDocument);
+      this.children.splice(idx, 0, newNode);
+    }
+    return newNode;
+  }
+
+  prepend(...nodes: FakeElement[]): void {
+    for (const node of nodes.reverse()) {
+      if (node.parent) node.parent.removeChild(node);
+      node.parent = this;
+      node.setOwnerDocument(this.ownerDocument);
+      this.children.unshift(node);
+    }
+  }
+
+  get className(): string {
+    return [...this.classes].join(' ');
+  }
+
+  set className(value: string) {
+    this.classes = new Set(value.split(/\s+/).filter(Boolean));
   }
 
   setAttribute(name: string, value: string): void {
