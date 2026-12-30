@@ -1,7 +1,7 @@
 // Skema save berversi. JSON murni, siap diekspor/diimpor dan disinkronkan ke cloud nanti.
 import { z } from 'zod';
 
-export const CURRENT_SAVE_VERSION = 1;
+export const CURRENT_SAVE_VERSION = 2;
 
 export const BagSlotSchema = z
   .object({
@@ -40,6 +40,10 @@ export const SaveDataSchema = z.object({
     }),
   ),
   journal: z.object({ collected: z.array(z.string()) }),
+  skills: z.object({
+    counts: z.record(z.string(), z.number().int().min(0)),
+    equipped: z.string().nullable(),
+  }),
   world: z.object({
     openedChests: z.array(z.string()),
     defeatedBosses: z.array(z.string()),

@@ -8,6 +8,7 @@ import type { Equipment } from '@/game/Equipment';
 import type { FlagStore } from '@/game/FlagStore';
 import type { Journal } from '@/game/Journal';
 import type { PlayerState } from '@/game/PlayerState';
+import type { SkillProgression } from '@/game/skills/SkillProgression';
 import type { QuestLog } from '@/game/QuestLog';
 import type { SaveData } from './schema';
 
@@ -73,11 +74,12 @@ export interface SaveContext {
   journal: Journal;
   clock: GameClock;
   world: WorldProgress;
+  skills: SkillProgression;
   transient: RuntimeTransient;
 }
 
 export function applySave(data: SaveData, ctx: SaveContext): void {
-  const { player, equipment, bag, flags, questLog, journal, clock, world, transient } = ctx;
+  const { player, equipment, bag, flags, questLog, journal, clock, world, skills, transient } = ctx;
   player.areaId = data.player.areaId;
   player.x = data.player.x;
   player.y = data.player.y;
@@ -95,6 +97,7 @@ export function applySave(data: SaveData, ctx: SaveContext): void {
   world.defeatedBosses = [...data.world.defeatedBosses];
   world.takenPickups = [...data.world.takenPickups];
   world.litCampfires = [...data.world.litCampfires];
+  skills.load(data.skills);
   clock.load(data.time);
   resetTransient(transient);
 }

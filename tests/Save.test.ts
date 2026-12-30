@@ -12,6 +12,7 @@ import { Journal } from '@/game/Journal';
 import { QuestLog } from '@/game/QuestLog';
 import { GameClock } from '@/core/GameClock';
 import { loadContent } from '@/content/ContentRepository';
+import { SkillProgression } from '@/game/skills/SkillProgression';
 import { createEquipment } from '@/game/Equipment';
 
 function sample(): SaveData {
@@ -66,10 +67,32 @@ describe('Save validation & migrasi', () => {
     expect(() => validateSave(s)).toThrow(SaveValidationError);
   });
   it('rantai migrasi berurutan dipakai', () => {
-    // simulasi save versi lama dengan hop palsu tidak mungkin karena CURRENT=1;
     // migrateSave versi sama mengembalikan objek apa adanya.
     const s = sample();
     expect(migrateSave(s)).toBe(s);
+  });
+
+  it('save v1 (tanpa skills) dimigrasi ke v2 dengan skills default', () => {
+    const v1 = sample() as unknown as Record<string, unknown>;
+    v1.version = 1;
+    delete v1.skills;
+    const migrated = migrateSave(v1) as Record<string, unknown>;
+    expect(migrated.version).toBe(2);
+    expect(migrated.skills).toEqual({ counts: {}, equipped: null });
+    const validated = validateSave(v1);
+    expect(validated.skills).toEqual({ counts: {}, equipped: null });
+  });
+
+  it('skills: counts negatif/non-integer dan equipped bukan string ditolak', () => {
+    const negatif = sample();
+    negatif.skills = { counts: { skill_acid_gut: -1 }, equipped: null };
+    expect(() => validateSave(negatif)).toThrow(SaveValidationError);
+    const pecahan = sample();
+    pecahan.skills = { counts: { skill_acid_gut: 1.5 }, equipped: null };
+    expect(() => validateSave(pecahan)).toThrow(SaveValidationError);
+    const equippedSalah = sample();
+    equippedSalah.skills = { counts: {}, equipped: 42 as unknown as string | null };
+    expect(() => validateSave(equippedSalah)).toThrow(SaveValidationError);
   });
 });
 
@@ -109,7 +132,7 @@ describe('LocalSaveRepository', () => {
     const repo = new LocalSaveRepository(new KeyValueStore());
     await repo.write(0, sample());
     const json = await repo.exportJson(0);
-    expect(JSON.parse(json).version).toBe(1);
+    expect(JSON.parse(json).version).toBe(2);
     const imported = await repo.importJson(1, json);
     expect(imported.player.areaId).toBe('cave');
     expect((await repo.read(1))?.bag[0]).toEqual({ itemId: 'item_strange_meat', qty: 5 });
@@ -151,7 +174,7 @@ describe('applySave + resetTransient', () => {
     });
     transient.statuses.push({ id: 'slow', remainingMs: 500, tickTimerMs: 0 });
     transient.bufferedPresses.push({ action: 'attack', pressedAtMs: 100, consumed: false });
-    const ctx: SaveContext = { player, bag, equipment, flags, questLog, journal, clock, world, transient };
+    const ctx: SaveContext = { player, bag, equipment, flags, questLog, journal, clock, world, skills: new SkillProgression(loadContent().skills), transient };
     applySave(sample(), ctx);
 
     expect(player.areaId).toBe('cave');
@@ -181,6 +204,20 @@ describe('applySave + resetTransient', () => {
     expect(transient.lastPerfectDodgeAtMs).toBeLessThan(0);
   });
 
+  it('round-trip save v2 mempertahankan counts + equipped skill', () => {
+    const content = loadContent();
+    const s = sample();
+    s.skills = { counts: { skill_acid_gut: 60 }, equipped: 'skill_acid_gut' };
+    const progression = new SkillProgression(content.skills);
+    const player = createDefaultPlayer(content.combat.leveling);
+    applySave(s, {
+      player, bag: new Bag(() => 12), equipment: createEquipment(), flags: new FlagStore(),
+      questLog: QuestLog.fromContent(content.quests), journal: new Journal(), clock: new GameClock(),
+      world: createWorldProgress(), skills: progression, transient: createTransient(),
+    });
+    expect(progression.snapshot()).toEqual({ counts: { skill_acid_gut: 60 }, equipped: 'skill_acid_gut' });
+  });
+
   it('HP di atas maksimum dijepit saat load', () => {
     const content = loadContent();
     const s = sample();
@@ -190,7 +227,7 @@ describe('applySave + resetTransient', () => {
     applySave(s, {
       player, bag: new Bag(() => 12), equipment: createEquipment(), flags: new FlagStore(),
       questLog: QuestLog.fromContent(content.quests), journal: new Journal(), clock: new GameClock(),
-      world: createWorldProgress(), transient,
+      world: createWorldProgress(), skills: new SkillProgression(content.skills), transient,
     });
     expect(player.hp).toBe(player.maxHp());
   });

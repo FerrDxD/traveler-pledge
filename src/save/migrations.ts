@@ -20,7 +20,7 @@ export class SaveVersionError extends Error {
 
 /** Tabel hop migrasi: kunci = versi asal, nilai = fungsi ke versi berikutnya. */
 export const migrations: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {
-  // 1: (s) => ({ ...s, version: 2, ... })  <- contoh untuk versi 2 nanti
+  1: (s) => ({ ...s, version: 2, skills: { counts: {}, equipped: null } }),
 };
 
 export function migrateSave(raw: unknown): unknown {

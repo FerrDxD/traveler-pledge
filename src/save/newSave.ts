@@ -14,6 +14,7 @@ export function createNewSave(areaId = 'guild', x = 0, y = 0): SaveData {
     flags: {},
     quests: {},
     journal: { collected: [] },
+    skills: { counts: {}, equipped: null },
     world: { openedChests: [], defeatedBosses: [], takenPickups: [], litCampfires: [] },
     time,
   };

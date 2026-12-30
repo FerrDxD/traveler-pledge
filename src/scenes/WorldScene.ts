@@ -35,6 +35,7 @@ import { FlagStore } from '@/game/FlagStore';
 import { Journal } from '@/game/Journal';
 import { createDefaultPlayer, PlayerState } from '@/game/PlayerState';
 import { QuestLog } from '@/game/QuestLog';
+import { SkillProgression } from '@/game/skills/SkillProgression';
 import { InputBuffer } from '@/input/InputBuffer';
 import { keyLabel } from '@/input/bindings';
 import { AutosaveService } from '@/save/AutosaveService';
@@ -187,6 +188,7 @@ export class WorldScene implements Scene {
   readonly questLog: QuestLog;
   readonly journal = new Journal();
   readonly worldProgress: WorldProgress = createWorldProgress();
+  readonly skills: SkillProgression;
   journalInitialNote: string | null = null;
 
   private transient: RuntimeTransient;
@@ -290,6 +292,7 @@ export class WorldScene implements Scene {
     });
     this.flags = game.flags;
     this.questLog = QuestLog.fromContent(game.content.quests);
+    this.skills = new SkillProgression(game.content.skills);
     this.transient = createTransient();
     this.statusStore = new StatusStore((id) => {
       try {
@@ -400,6 +403,7 @@ export class WorldScene implements Scene {
       journal: this.journal,
       clock: this.game.clock,
       world: this.worldProgress,
+      skills: this.skills,
       transient: this.transient,
     };
   }
@@ -426,6 +430,7 @@ export class WorldScene implements Scene {
       flags: this.flags.all(),
       quests: this.questLog.toJSON(),
       journal: { collected: [...this.journal.collected] },
+      skills: this.skills.snapshot(),
       world: {
         openedChests: [...this.worldProgress.openedChests],
         defeatedBosses: [...this.worldProgress.defeatedBosses],
