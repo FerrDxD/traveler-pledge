@@ -4,6 +4,7 @@ import equipmentJson from '@/data/equipment.json';
 import enemiesJson from '@/data/enemies.json';
 import attacksJson from '@/data/attacks.json';
 import statusEffectsJson from '@/data/status-effects.json';
+import skillsJson from '@/data/skills.json';
 import recipesJson from '@/data/recipes.json';
 import questsJson from '@/data/quests.json';
 import notesJson from '@/data/notes.json';
@@ -22,6 +23,7 @@ import {
   NoteDefSchema,
   QuestDefSchema,
   RecipeDefSchema,
+  SkillDefSchema,
   StatusEffectDefSchema,
   type AreaDef,
   type AttackDef,
@@ -33,6 +35,7 @@ import {
   type NoteDef,
   type QuestDef,
   type RecipeDef,
+  type SkillDef,
   type StatusEffectDef,
 } from './schema';
 import { z } from 'zod';
@@ -61,6 +64,7 @@ export class ContentRepository {
   readonly enemies: readonly EnemyDef[];
   readonly attacks: readonly AttackDef[];
   readonly statuses: readonly StatusEffectDef[];
+  readonly skills: readonly SkillDef[];
   readonly recipes: readonly RecipeDef[];
   readonly quests: readonly QuestDef[];
   readonly notes: readonly NoteDef[];
@@ -73,6 +77,7 @@ export class ContentRepository {
   private enemyMap = new Map<string, EnemyDef>();
   private attackMap = new Map<string, AttackDef>();
   private statusMap = new Map<string, StatusEffectDef>();
+  private skillMap = new Map<string, SkillDef>();
   private recipeMap = new Map<string, RecipeDef>();
   private questMap = new Map<string, QuestDef>();
   private noteMap = new Map<string, NoteDef>();
@@ -85,6 +90,7 @@ export class ContentRepository {
     enemies: unknown;
     attacks: unknown;
     statuses: unknown;
+    skills: unknown;
     recipes: unknown;
     quests: unknown;
     notes: unknown;
@@ -97,6 +103,7 @@ export class ContentRepository {
     this.enemies = Object.freeze(parseAll('enemies', EnemyDefSchema, raw.enemies));
     this.attacks = Object.freeze(parseAll('attacks', AttackDefSchema, raw.attacks));
     this.statuses = Object.freeze(parseAll('status-effects', StatusEffectDefSchema, raw.statuses));
+    this.skills = Object.freeze(parseAll('skills', SkillDefSchema, raw.skills));
     this.recipes = Object.freeze(parseAll('recipes', RecipeDefSchema, raw.recipes));
     this.quests = Object.freeze(parseAll('quests', QuestDefSchema, raw.quests));
     this.notes = Object.freeze(parseAll('notes', NoteDefSchema, raw.notes));
@@ -126,6 +133,7 @@ export class ContentRepository {
     fill(this.enemyMap, this.enemies, 'enemies');
     fill(this.attackMap, this.attacks, 'attacks');
     fill(this.statusMap, this.statuses, 'status-effects');
+    fill(this.skillMap, this.skills, 'skills');
     fill(this.recipeMap, this.recipes, 'recipes');
     fill(this.questMap, this.quests, 'quests');
     fill(this.noteMap, this.notes, 'notes');
@@ -144,6 +152,13 @@ export class ContentRepository {
       for (const use of item.use ?? []) {
         if (use.type === 'status') need(this.statusMap.has(use.id), `item ${item.id} merujuk status hilang ${use.id}`);
       }
+    }
+    need(this.skills.length === 5, `jumlah skill harus 5, ditemukan ${this.skills.length}`);
+    const seenTriggers = new Set<string>();
+    for (const s of this.skills) {
+      need(!seenTriggers.has(s.trigger), `trigger duplikat di skill ${s.id}: ${s.trigger}`);
+      seenTriggers.add(s.trigger);
+      need(this.skillMap.has(s.icon), `skill ${s.id} icon tidak dikenal: ${s.icon}`);
     }
     for (const eq of this.equipmentList) {
       if (eq.slot === 'weapon') need(!!eq.attackId && this.attackMap.has(eq.attackId), `equipment ${eq.id} merujuk serangan hilang ${eq.attackId}`);
@@ -211,6 +226,9 @@ export class ContentRepository {
   status(id: string): StatusEffectDef {
     return this.get(this.statusMap, id, 'Status');
   }
+  skill(id: string): SkillDef {
+    return this.get(this.skillMap, id, 'Skill');
+  }
   recipe(id: string): RecipeDef {
     return this.get(this.recipeMap, id, 'Resep');
   }
@@ -252,6 +270,7 @@ export function loadContent(): ContentRepository {
     statuses: statusEffectsJson,
     recipes: recipesJson,
     quests: questsJson,
+    skills: skillsJson,
     notes: notesJson,
     areas: areasJson,
     combat: combatJson,

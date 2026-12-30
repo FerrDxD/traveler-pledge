@@ -1,0 +1,212 @@
+[
+  {
+    "id": "skill_acid_gut",
+    "name": "Perut Iblis",
+    "shortName": "Asam",
+    "icon": "skill_acid_gut",
+    "colorToken": "ok",
+    "trigger": "raw_meat",
+    "thresholds": [50, 100, 150],
+    "levels": [
+      {
+        "cooldownMs": 8000,
+        "staminaCost": 15,
+        "damageMul": 1.2,
+        "rangePx": 56,
+        "halfAngleDeg": 35,
+        "poisonDps": 2,
+        "poisonDurationMs": 6000
+      },
+      {
+        "cooldownMs": 7000,
+        "staminaCost": 15,
+        "damageMul": 1.2,
+        "rangePx": 68,
+        "halfAngleDeg": 35,
+        "poisonDps": 3,
+        "poisonDurationMs": 6000
+      },
+      {
+        "cooldownMs": 6500,
+        "staminaCost": 15,
+        "damageMul": 1.4,
+        "rangePx": 76,
+        "halfAngleDeg": 35,
+        "poisonDps": 3,
+        "poisonDurationMs": 6000,
+        "puddleDurationMs": 3000
+      }
+    ],
+    "active": { "kind": "acid_spray" }
+  },
+  {
+    "id": "skill_iron_stand",
+    "name": "Tahan Banting",
+    "shortName": "Badan",
+    "icon": "skill_iron_stand",
+    "colorToken": "accent",
+    "trigger": "damage_taken",
+    "thresholds": [50, 100, 150],
+    "levels": [
+      {
+        "cooldownMs": 10000,
+        "staminaCost": 15,
+        "holdMs": 1000,
+        "damageTakenMul": 0.5,
+        "burstBase": 8,
+        "storedDamageMul": 1.0,
+        "radiusPx": 56,
+        "staggerMs": 500,
+        "knockbackPx": 24
+      },
+      {
+        "cooldownMs": 9000,
+        "staminaCost": 15,
+        "holdMs": 1000,
+        "damageTakenMul": 0.35,
+        "burstBase": 12,
+        "storedDamageMul": 1.2,
+        "radiusPx": 56,
+        "staggerMs": 500,
+        "knockbackPx": 24
+      },
+      {
+        "cooldownMs": 8000,
+        "staminaCost": 15,
+        "holdMs": 1000,
+        "damageTakenMul": 0.35,
+        "burstBase": 16,
+        "storedDamageMul": 1.4,
+        "radiusPx": 56,
+        "staggerMs": 500,
+        "knockbackPx": 24,
+        "healStoredMul": 0.25
+      }
+    ],
+    "active": { "kind": "iron_stand" }
+  },
+  {
+    "id": "skill_echo_slash",
+    "name": "Tebas Gema",
+    "shortName": "Gema",
+    "icon": "skill_echo_slash",
+    "colorToken": "stamina",
+    "trigger": "parry",
+    "thresholds": [50, 100, 150],
+    "levels": [
+      {
+        "cooldownMs": 9000,
+        "staminaCost": 15,
+        "damageMul": 1.5,
+        "rangePx": 96,
+        "widthPx": 40,
+        "staggerMs": 400,
+        "perfectWindowMs": 2500,
+        "perfectDamageMul": 1.5,
+        "perfectWidthPx": 56
+      },
+      {
+        "cooldownMs": 7500,
+        "staminaCost": 15,
+        "damageMul": 1.8,
+        "rangePx": 104,
+        "widthPx": 40,
+        "staggerMs": 400,
+        "perfectWindowMs": 2500,
+        "perfectDamageMul": 1.8,
+        "perfectWidthPx": 56
+      },
+      {
+        "cooldownMs": 6000,
+        "staminaCost": 0,
+        "damageMul": 2.0,
+        "rangePx": 104,
+        "widthPx": 56,
+        "staggerMs": 400,
+        "perfectWindowMs": 2500,
+        "perfectDamageMul": 2.1,
+        "perfectWidthPx": 56,
+        "perfectStaminaCost": 0
+      }
+    ],
+    "active": { "kind": "echo_slash" }
+  },
+  {
+    "id": "skill_shadow_step",
+    "name": "Langkah Bayang",
+    "shortName": "Bayang",
+    "icon": "skill_shadow_step",
+    "colorToken": "fg",
+    "trigger": "perfect_dodge",
+    "thresholds": [50, 100, 150],
+    "levels": [
+      {
+        "cooldownMs": 6000,
+        "staminaCost": 15,
+        "distancePx": 64,
+        "iframesMs": 250,
+        "nextDamageMul": 1.3,
+        "buffDurationMs": 5000
+      },
+      {
+        "cooldownMs": 5000,
+        "staminaCost": 15,
+        "distancePx": 76,
+        "iframesMs": 250,
+        "nextDamageMul": 1.3,
+        "buffDurationMs": 5000,
+        "afterimageBlastPx": 24,
+        "afterimageBlastMs": 1000
+      },
+      {
+        "cooldownMs": 3000,
+        "staminaCost": 0,
+        "distancePx": 88,
+        "iframesMs": 250,
+        "nextDamageMul": 1.3,
+        "buffDurationMs": 5000,
+        "perfectWindowMs": 1000,
+        "perfectCooldownMs": 3000
+      }
+    ],
+    "active": { "kind": "shadow_step" }
+  },
+  {
+    "id": "skill_war_cry",
+    "name": "Pekik Penakluk",
+    "shortName": "Pengek",
+    "icon": "skill_war_cry",
+    "colorToken": "danger",
+    "trigger": "kill",
+    "thresholds": [50, 100, 150],
+    "levels": [
+      {
+        "cooldownMs": 12000,
+        "staminaCost": 20,
+        "radiusPx": 72,
+        "staggerMs": 600,
+        "atkBuffMul": 1.25,
+        "buffDurationMs": 5000
+      },
+      {
+        "cooldownMs": 11000,
+        "staminaCost": 20,
+        "radiusPx": 88,
+        "staggerMs": 600,
+        "atkBuffMul": 1.3,
+        "buffDurationMs": 6000
+      },
+      {
+        "cooldownMs": 10000,
+        "staminaCost": 20,
+        "radiusPx": 100,
+        "staggerMs": 600,
+        "atkBuffMul": 1.25,
+        "buffDurationMs": 5000,
+        "vulnMul": 1.25,
+        "vulnDurationMs": 3000
+      }
+    ],
+    "active": { "kind": "war_cry" }
+  }
+]

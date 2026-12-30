@@ -229,3 +229,139 @@ export const CombatConfigSchema = z.object({
   }),
 });
 export type CombatConfig = z.infer<typeof CombatConfigSchema>;
+
+export const SkillTriggerSchema = z.enum(['raw_meat', 'damage_taken', 'parry', 'perfect_dodge', 'kill']);
+export type SkillTrigger = z.infer<typeof SkillTriggerSchema>;
+
+const SkillCommonFields = {
+  id: z.string().startsWith('skill_'),
+  name: z.string().min(1),
+  shortName: z.string().min(1),
+  icon: z.string().min(1),
+  colorToken: z.enum(['ok', 'accent', 'stamina', 'fg', 'danger']),
+  trigger: SkillTriggerSchema,
+};
+
+const thresholdsSchema = z
+  .array(z.number().int())
+  .min(3)
+  .max(3)
+  .refine((v) => v.every((x, i) => i === 0 || x > (v[i - 1] as number)), 'thresholds harus naik');
+
+const SkillLevelBase = z.object({
+  cooldownMs: z.number().int().positive(),
+  staminaCost: z.number().int().min(0),
+});
+
+const AcidLevelSchema = SkillLevelBase.extend({
+  damageMul: z.number().positive(),
+  rangePx: z.number().positive(),
+  halfAngleDeg: z.number().min(0).max(360),
+  poisonDps: z.number().int().min(1),
+  poisonDurationMs: z.number().positive(),
+  puddleDurationMs: z.number().positive().optional(),
+});
+
+const IronStandLevelSchema = SkillLevelBase.extend({
+  holdMs: z.number().positive(),
+  damageTakenMul: z.number().min(0).max(1),
+  burstBase: z.number().int().min(0),
+  storedDamageMul: z.number().positive(),
+  radiusPx: z.number().positive(),
+  staggerMs: z.number().min(0),
+  knockbackPx: z.number().min(0),
+  healStoredMul: z.number().min(0).max(1).optional(),
+});
+
+const EchoSlashLevelSchema = SkillLevelBase.extend({
+  damageMul: z.number().positive(),
+  rangePx: z.number().positive(),
+  widthPx: z.number().positive(),
+  staggerMs: z.number().min(0),
+  perfectWindowMs: z.number().positive(),
+  perfectDamageMul: z.number().positive(),
+  perfectWidthPx: z.number().positive(),
+  perfectStaminaCost: z.number().int().min(0).optional(),
+});
+
+const ShadowStepLevelSchema = SkillLevelBase.extend({
+  distancePx: z.number().positive(),
+  iframesMs: z.number().min(0),
+  nextDamageMul: z.number().min(1),
+  buffDurationMs: z.number().positive(),
+  afterimageBlastPx: z.number().min(0).optional(),
+  afterimageBlastMs: z.number().positive().optional(),
+  perfectWindowMs: z.number().positive().optional(),
+  perfectCooldownMs: z.number().positive().optional(),
+});
+
+const WarCryLevelSchema = SkillLevelBase.extend({
+  radiusPx: z.number().positive(),
+  staggerMs: z.number().min(0),
+  atkBuffMul: z.number().min(1),
+  buffDurationMs: z.number().positive(),
+  vulnMul: z.number().min(1).optional(),
+  vulnDurationMs: z.number().positive().optional(),
+});
+
+const AcidSkillDefSchema = z.object({
+  ...SkillCommonFields,
+  kind: z.literal('acid_spray'),
+  thresholds: thresholdsSchema,
+  levels: z.array(AcidLevelSchema).min(3).max(3),
+  active: z.object({ kind: z.literal('acid_spray') }),
+});
+
+const IronStandSkillDefSchema = z.object({
+  ...SkillCommonFields,
+  kind: z.literal('iron_stand'),
+  thresholds: thresholdsSchema,
+  levels: z.array(IronStandLevelSchema).min(3).max(3),
+  active: z.object({ kind: z.literal('iron_stand') }),
+});
+
+const EchoSlashSkillDefSchema = z.object({
+  ...SkillCommonFields,
+  kind: z.literal('echo_slash'),
+  thresholds: thresholdsSchema,
+  levels: z.array(EchoSlashLevelSchema).min(3).max(3),
+  active: z.object({ kind: z.literal('echo_slash') }),
+});
+
+const ShadowStepSkillDefSchema = z.object({
+  ...SkillCommonFields,
+  kind: z.literal('shadow_step'),
+  thresholds: thresholdsSchema,
+  levels: z.array(ShadowStepLevelSchema).min(3).max(3),
+  active: z.object({ kind: z.literal('shadow_step') }),
+});
+
+const WarCrySkillDefSchema = z.object({
+  ...SkillCommonFields,
+  kind: z.literal('war_cry'),
+  thresholds: thresholdsSchema,
+  levels: z.array(WarCryLevelSchema).min(3).max(3),
+  active: z.object({ kind: z.literal('war_cry') }),
+});
+
+const SkillDefUnion = z.discriminatedUnion('kind', [
+  AcidSkillDefSchema,
+  IronStandSkillDefSchema,
+  EchoSlashSkillDefSchema,
+  ShadowStepSkillDefSchema,
+  WarCrySkillDefSchema,
+]);
+
+// Data JSON menyimpan kind di `active.kind`; dihoist ke top-level agar
+// discriminatedUnion (zod versi ini tidak mendukung path discriminator).
+export const SkillDefSchema = z.preprocess((v) => {
+  if (v && typeof v === 'object' && 'active' in v) {
+    const rec = v as Record<string, unknown>;
+    const active = rec.active;
+    if (active && typeof active === 'object' && 'kind' in active) {
+      return { ...rec, kind: (active as { kind: string }).kind };
+    }
+  }
+  return v;
+}, SkillDefUnion);
+export type SkillDef = z.infer<typeof SkillDefSchema>;

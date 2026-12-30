@@ -5,6 +5,7 @@ import equipment from '@/data/equipment.json';
 import enemies from '@/data/enemies.json';
 import attacks from '@/data/attacks.json';
 import statuses from '@/data/status-effects.json';
+import skills from '@/data/skills.json';
 import recipes from '@/data/recipes.json';
 import quests from '@/data/quests.json';
 import notes from '@/data/notes.json';
@@ -20,6 +21,7 @@ function raw() {
     enemies: JSON.parse(JSON.stringify(enemies)),
     attacks: JSON.parse(JSON.stringify(attacks)),
     statuses: JSON.parse(JSON.stringify(statuses)),
+    skills: JSON.parse(JSON.stringify(skills)),
     recipes: JSON.parse(JSON.stringify(recipes)),
     quests: JSON.parse(JSON.stringify(quests)),
     notes: JSON.parse(JSON.stringify(notes)),
