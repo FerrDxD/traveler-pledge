@@ -356,6 +356,10 @@ a-traveler-pledge/
 │  │  ├─ Equipment.ts      # slot khusus senjata, armor
 │  │  ├─ QuestLog.ts
 │  │  ├─ Journal.ts        # catatan dan jurnal
+│  │  ├─ skills/
+│  │  │  ├─ SkillProgression.ts
+│  │  │  ├─ skillRules.ts
+│  │  │  └─ SkillRuntime.ts
 │  │  └─ FlagStore.ts
 │  ├─ content/
 │  │  ├─ schema.ts         # skema zod untuk semua JSON konten
@@ -366,6 +370,7 @@ a-traveler-pledge/
 │  │  ├─ enemies.json
 │  │  ├─ attacks.json
 │  │  ├─ status-effects.json
+│  │  ├─ skills.json
 │  │  ├─ recipes.json
 │  │  ├─ quests.json
 │  │  ├─ notes.json
@@ -379,6 +384,7 @@ a-traveler-pledge/
 │  │  └─ migrations.ts
 │  ├─ ui/
 │  │  ├─ Hud.ts
+│  │  ├─ skillIcons.ts
 │  │  ├─ DialogBox.ts
 │  │  ├─ BagPanel.ts
 │  │  ├─ QuestLogPanel.ts
@@ -545,6 +551,8 @@ export interface GameEvents {
   'note:collected':   { noteId: string };
   'player:perfectDodge': { enemiesSlowed: number };
   'player:parry':     { attackerId: string };
+  'player:damaged':  { amount: number; source: 'enemy' };
+  'skill:unlocked':  { skillId: string; level: number };
   'player:died':      {};
   'campfire:lit':     { areaId: string };
   'food:cooked':      { itemId: string };
@@ -719,6 +727,7 @@ UI adalah lapisan presentasi murni: tidak ada logika game di dalamnya. Token, uk
 - **Prompt interaksi** memetakan jenis interactable ke label Indonesia (`Bicara`, `Pintu`, `Periksa`, `Baca catatan`, `Buka peti`, `Api Unggun`, `Ambil`) dan kasus terkunci memakai `⊘ Pintu terkunci — butuh kunci`.
 - **Boss HP bar** tersedia sebagai komponen HUD (`bossHudModel`) tetapi belum dipasang karena konten boss MVP belum ada; pasang `HudModel.boss` saat boss mini masuk (M8.2).
 - **Simpan/Muat** sengaja tidak ditampilkan sebagai aksi aktif di M6: baris pause/inventory diberi label eksplisit (`⊘ Simpan — M7`) hingga M7 selesai.
+- **Skill aktif (lima jurus):** domain murni di `src/game/skills/` (`SkillProgression`, `skillRules`, `SkillRuntime`) berbasis `src/data/skills.json`; satu slot aktif dipasang lewat panel Kemampuan; aksi input `skill` melancarkan aktivasi; ikon skill SVG duotone (`src/ui/skillIcons.ts`) dipakai HUD/panel/tombol sentuh; batas Pixi: domain skill tanpa import Pixi, ikon SVG hanya di lapisan UI.
 
 ## 10. Input
 
@@ -733,11 +742,12 @@ UI adalah lapisan presentasi murni: tidak ada logika game di dalamnya. Token, uk
 | `use_item` | 1, 2, 3 | Pakai item di slot tas |
 | `bag` | B | Buka tas |
 | `equipment` | I | Buka menu perlengkapan |
+| `skill` | Q | Skill aktif terpasang (satu slot) |
 | `pause` | Esc | Menu jeda |
 
 Semua tombol bisa dipetakan ulang lewat pengaturan (disimpan di data pengaturan, bukan di save permainan). Gamepad opsional lewat Gamepad API dengan pemetaan aksi yang sama.
 
-Kompatibilitas pengaturan lama: data `bindings` yang tersimpan sebelum aksi `equipment` ada tidak memiliki kunci tersebut, sehingga `sanitizeSettings` menganggapnya tidak lengkap dan mengembalikan seluruh binding ke default baru (`bag` = B, `equipment` = I). Ini disengaja agar pengguna lama tidak terjebak dengan `bag` di I yang kini dipakai `equipment`; volume dan preferensi lain tetap dipertahankan.
+Kompatibilitas pengaturan lama: data `bindings` yang tersimpan sebelum aksi `equipment` ada tidak memiliki kunci tersebut, sehingga `sanitizeSettings` menganggapnya tidak lengkap dan mengembalikan seluruh binding ke default baru (`bag` = B, `equipment` = I). Ini disengaja agar pengguna lama tidak terjebak dengan `bag` di I yang kini dipakai `equipment`; volume dan preferensi lain tetap dipertahankan. Perubahan berikutnya: ketika aksi baru (`skill`) hilang dari data yang tersimpan, `sanitizeSettings` mengisi default untuk aksi baru itu saja dan mempertahankan binding kustom untuk aksi yang sudah ada.
 
 Remapping memakai capture mentah (`KeyboardInputAdapter.captureNextKey()`): tombol yang ditangkap tidak ikut memicu aksi game, dan setiap `KeyboardEvent.code` bisa dipetakan (termasuk tombol yang belum ter-binding). Bentrokan ditolak di lapisan pengaturan, bukan ditimpa diam-diam.
 
@@ -1403,7 +1413,7 @@ Save adalah **JSON murni** (tanpa fungsi, `Map`, atau `Set`; gunakan array dan o
 
 ```ts
 // src/save/schema.ts
-export const CURRENT_SAVE_VERSION = 1;
+export const CURRENT_SAVE_VERSION = 2;
 
 export interface SaveData {
   version: number;
@@ -1424,6 +1434,7 @@ export interface SaveData {
     litCampfires: string[];                          // areaId
   };
   time: { day: number; minute: number };
+  skills: { counts: Record<string, number>; equipped: string | null };
 }
 ```
 
@@ -1431,7 +1442,7 @@ Contoh:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "meta": { "savedAt": "2026-12-08T10:00:00.000Z", "playTimeSec": 1320, "build": "0.1.0" },
   "player": { "areaId": "cave", "x": 160, "y": 96, "hp": 70, "stamina": 100, "level": 3, "xp": 40 },
   "equipment": { "weapon": "equip_iron_sword", "armor": null },
@@ -1440,11 +1451,12 @@ Contoh:
   "quests": { "quest_find_safe_place": { "state": "done", "progress": [1] } },
   "journal": { "collected": ["note_cave_01"] },
   "world": { "openedChests": [], "defeatedBosses": [], "takenPickups": [], "litCampfires": ["cave"] },
-  "time": { "day": 1, "minute": 780 }
+  "time": { "day": 1, "minute": 780 },
+  "skills": { "counts": {}, "equipped": null }
 }
 ```
 
-**Tidak disimpan:** cooldown (dash dan dodge sempurna), status aktif, serangan yang sedang berjalan, dan state AI musuh. Saat dimuat, semuanya direset. Musuh non-boss muncul ulang saat area dimasuki.
+**Tidak disimpan:** cooldown (dash dan dodge sempurna), status aktif, serangan yang sedang berjalan, dan state AI musuh. Saat dimuat, semuanya direset. Musuh non-boss muncul ulang saat area dimasuki. Skill aktif memakai bagian `skills` (counts dan equipped) di save.
 
 ### 14.2 `SaveRepository`
 

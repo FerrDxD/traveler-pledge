@@ -23,7 +23,7 @@ Game berjalan langsung di browser (desktop dan mobile dengan kontrol sentuh virt
 Draf ini memuat keputusan pemilik proyek (tema, protagonis, combat, platform, rilis, TypeScript, online). Poin berikut berlaku dan masih bisa diubah:
 
 - Single-player dan online: game dimuat dari web dan butuh koneksi internet. Demo MVP menyimpan progres di browser; akun dan cloud save (backend di VPS milik sendiri) menyusul di rilis berikutnya.
-- Combat real-time ala Zelda dengan dash, dodge, dan parry (bukan turn-based); tanpa skill atau sihir di MVP.
+- Combat real-time ala Zelda dengan dash, dodge, dan parry (bukan turn-based); tanpa skill tree atau sihir di MVP. *(Scope baru: skill aktif Regara — lima jurus yang tumbuh dari kebiasaan seperti memakan daging mentah — adalah fitur MVP lanjutan, dengan satu slot aktif; angka awal tercatat di rencana implementasi di `C:\Users\Hype GLK\.opencode\plan\traveler-pledge-skill-aktif-regara.md`.)*
 - Unsur Stardew hanya suasana di MVP (siklus siang-malam). Farming dan crafting masuk fase pasca-MVP.
 - Pengembang tunggal (solo) dengan waktu paruh waktu.
 - Aset visual dan audio dibuat sendiri bersama seorang kolaborator; aset gratis hanya dipakai sebagai placeholder prototipe.
@@ -71,16 +71,30 @@ Menciptakan dunia piksel kecil yang terasa hidup dan menyenangkan dijelajahi, di
 | Combat | 1 senjata jarak dekat, dash, dodge, parry, 3 jenis musuh, 1 boss mini |
 | Quest | Misi pertama dari guild (prolog): berburu slime, sekaligus tutorial combat. Di dunia iblis: 1 quest utama (bertahan hidup dan menemukan tempat aman, 3-4 tahap) + 2-3 tujuan sampingan dari penemuan dan jurnal, bukan dari NPC |
 | Item | Equipment (senjata, armor sederhana; slot khusus); item tas: bahan makanan (daging aneh), makanan matang, item quest |
-| Progres | Level, HP, stamina (untuk dash dan dodge), equipment |
+| Progres | Level, HP, stamina (untuk dash dan dodge), equipment, skill aktif (lima jurus, satu slot) |
 | Waktu | Siklus siang-malam visual + jam dalam game (memengaruhi spawn monster) |
 | Sistem | Dialog, inventori (3 slot), membakar daging menjadi makanan (di api unggun di gua), quest log, menu jeda, save/load, pengaturan audio |
 | Audio | 3-4 musik latar, efek suara inti |
+
+### 4.1.1 Skill aktif (lima jurus)
+
+Skill aktif adalah lima jurus yang tumbuh dari kebiasaan (pemicu); satu slot aktif, skill yang tidak dipasang tetap terkumpul progresnya.
+
+| ID | Nama | Pemicu | Angka awal |
+| --- | --- | --- | --- |
+| `skill_acid_gut` | Perut Iblis (Semburan Asam) | `raw_meat` (makan daging mentah) | 50 / 100 / 150 |
+| `skill_iron_stand` | Tahan Banting (Tegakkan Badan) | `damage_taken` (menerima serangan) | 50 / 100 / 150 |
+| `skill_echo_slash` | Gelombang Gema | `parry` (parry berhasil) | 50 / 100 / 150 |
+| `skill_shadow_step` | Langkah Bayang (Blink) | `perfect_dodge` (dodge sempurna) | 50 / 100 / 150 |
+| `skill_war_cry` | Pekik Penakluk | `kill` (mengalahkan musuh) | 50 / 100 / 150 |
+
+Angka (ambang 50 / 100 / 150, cooldown, stamina, rumus level) tercatat sebagai nilai awal dan dapat disetel lewat data (`src/data/skills.json`); tidak ada klaim balance final tanpa playtest.
 
 ### 4.2 Pasca-MVP (Backlog)
 
 - Farming, resep memasak lanjutan, dan crafting.
 - Cuaca dan musim.
-- Skill tree, sihir, senjata jarak jauh.
+- Skill tree, sihir, senjata jarak jauh. *(Skill aktif lima jurus per kebiasaan tetap termasuk MVP; skill tree dan sihir tetap non-goal.)*
 - Lebih banyak area, dungeon, boss.
 - Hubungan/afinitas NPC.
 - Penyempurnaan UI mobile lanjutan (mis. kustomisasi tata letak tombol sentuh).
