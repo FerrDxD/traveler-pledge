@@ -27,7 +27,7 @@ export function defaultSettings(): Settings {
   };
 }
 
-/** Sanitasi: clamp volume, normalisasi kode tombol; binding bentrok/tidak lengkap -> default semua. */
+/** Sanitasi: clamp volume; binding tersimpan yang valid dipertahankan per aksi (merge), aksi hilang/bentrok kembali ke default miliknya. */
 export function sanitizeSettings(raw: unknown): Settings {
   const def = defaultSettings();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
@@ -39,43 +39,47 @@ export function sanitizeSettings(raw: unknown): Settings {
   let bindings: Bindings = defaultBindings();
   const rb = r.bindings;
   if (rb && typeof rb === 'object' && !Array.isArray(rb)) {
+    // Merge per aksi: binding tersimpan yang valid dipertahankan; aksi yang
+    // hilang/bentrok hanya kembali ke default miliknya (binding pemain lama
+    // tidak hilang hanya karena ada aksi baru).
     const candidate = {} as Bindings;
-    let valid = true;
     const used = new Map<string, InputAction>();
     for (const action of INPUT_ACTIONS) {
-      const rawKeys = (rb as Record<string, unknown>)[action];
-      if (!Array.isArray(rawKeys)) {
-        valid = false;
-        break;
-      }
-      const keys: string[] = [];
-      for (const k of rawKeys) {
-        if (typeof k !== 'string') {
-          valid = false;
-          break;
-        }
-        const code = k.trim();
-        if (!code || code.length > 40) continue;
-        if (keys.includes(code)) continue;
-        const owner = used.get(code);
-        if (owner && owner !== action) {
-          valid = false;
-          break;
-        }
-        used.set(code, action);
-        keys.push(code);
-      }
-      if (!valid || keys.length === 0) {
-        valid = false;
-        break;
-      }
-      candidate[action] = keys;
+      const saved = sanitizeSavedBinding((rb as Record<string, unknown>)[action], action, used);
+      candidate[action] = saved ?? defaultForAction(action, used);
     }
-    if (valid) bindings = candidate;
+    bindings = candidate;
   } else if (rb !== undefined) {
     bindings = defaultBindings();
   }
   return { version: 1, musicVolume, sfxVolume, reduceScreenShake, bindings };
+}
+
+/** Validasi satu binding tersimpan; kembalikan keys bersih atau null bila tidak layak dipakai. */
+function sanitizeSavedBinding(rawKeys: unknown, action: InputAction, used: Map<string, InputAction>): string[] | null {
+  if (!Array.isArray(rawKeys)) return null;
+  const keys: string[] = [];
+  for (const k of rawKeys) {
+    if (typeof k !== 'string') return null;
+    const code = k.trim();
+    if (!code || code.length > 40) continue;
+    if (keys.includes(code)) continue;
+    const owner = used.get(code);
+    if (owner && owner !== action) return null; // bentrok dengan aksi lain yang sudah dipertahankan
+    used.set(code, action);
+    keys.push(code);
+  }
+  return keys.length > 0 ? keys : null;
+}
+
+/** Binding default untuk satu aksi, dengan kode yang sudah dipakai aksi lain dibuang. */
+function defaultForAction(action: InputAction, used: Map<string, InputAction>): string[] {
+  const def = defaultBindings()[action];
+  const free = def.filter((k) => {
+    const owner = used.get(k);
+    return !owner || owner === action;
+  });
+  return free.length > 0 ? free : def;
 }
 
 /** Pasang satu tombol ke aksi. Bentrok dengan aksi lain ditolak (tidak ditimpa diam-diam). */

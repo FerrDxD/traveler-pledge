@@ -40,17 +40,19 @@ describe('SettingsStore', () => {
     expect(await s.load()).toEqual(defaultSettings());
   });
 
-  it('binding bentrok mengembalikan seluruh binding ke default', () => {
-    const b = { ...defaultSettings().bindings, attack: ['KeyW'] }; // KeyW juga move_up
+  it('binding bentrok di aksi itu saja jatuh ke default; aksi lain dipertahankan', () => {
+    const b = { ...defaultBindings(), attack: ['KeyW'], dash: ['KeyL'] }; // KeyW juga move_up
     const clean = sanitizeSettings({ ...defaultSettings(), bindings: b });
-    expect(clean.bindings).toEqual(defaultSettings().bindings);
+    expect(clean.bindings.attack).toEqual(defaultBindings().attack);
+    expect(clean.bindings.dash).toEqual(['KeyL']);
   });
 
-  it('binding tidak lengkap jatuh ke default', () => {
-    const b = { ...defaultSettings().bindings } as Record<string, string[]>;
+  it('binding tidak lengkap diisi default untuk aksi itu saja', () => {
+    const b = { ...defaultBindings(), dash: ['KeyL'] } as Record<string, string[]>;
     delete b.attack;
     const clean = sanitizeSettings({ ...defaultSettings(), bindings: b });
-    expect(clean.bindings).toEqual(defaultSettings().bindings);
+    expect(clean.bindings.attack).toEqual(defaultBindings().attack);
+    expect(clean.bindings.dash).toEqual(['KeyL']);
   });
 
   it('remap bentrok ditolak tanpa mengubah setting', async () => {
@@ -97,10 +99,11 @@ describe('SettingsStore', () => {
     expect(withBinding(defaultSettings(), 'attack', '  ').ok).toBe(false);
   });
 
-  it('default shortcut: Tas = B, Perlengkapan = I', () => {
+  it('default shortcut: Tas = B, Perlengkapan = I, Skill = Q', () => {
     const b = defaultBindings();
     expect(b.bag).toEqual(['KeyB']);
     expect(b.equipment).toEqual(['KeyI']);
+    expect(b.skill).toEqual(['KeyQ']);
     const used = new Set<string>();
     for (const action of INPUT_ACTIONS) {
       for (const key of b[action]) {
@@ -110,11 +113,35 @@ describe('SettingsStore', () => {
     }
   });
 
-  it('settings lama tanpa binding equipment kembali ke default binding tanpa menghapus preferensi lain', () => {
-    const old = { ...defaultSettings(), musicVolume: 35, bindings: { ...defaultBindings() } as Record<string, string[]> };
+  it('settings lama tanpa binding equipment kembali ke default untuk equipment saja', () => {
+    const old = { ...defaultSettings(), musicVolume: 35, bindings: { ...defaultBindings(), attack: ['KeyP'] } as Record<string, string[]> };
     delete old.bindings.equipment;
     const clean = sanitizeSettings(old);
     expect(clean.musicVolume).toBe(35);
-    expect(clean.bindings).toEqual(defaultBindings());
+    expect(clean.bindings.equipment).toEqual(defaultBindings().equipment);
+    expect(clean.bindings.attack).toEqual(['KeyP']);
+  });
+
+  it('aksi skill baru: binding lama tanpa skill tetap menyimpan remap lain dan mendapat skill default', () => {
+    const old = { ...defaultSettings(), bindings: { ...defaultBindings(), attack: ['KeyP'], dash: ['KeyL'] } as Record<string, string[]> };
+    delete old.bindings.skill;
+    const clean = sanitizeSettings(old);
+    expect(clean.bindings.skill).toEqual(['KeyQ']);
+    expect(clean.bindings.attack).toEqual(['KeyP']);
+    expect(clean.bindings.dash).toEqual(['KeyL']);
+  });
+
+  it('binding skill kustom tersimpan tetap dipakai', () => {
+    const withCustom = defaultSettings();
+    withCustom.bindings.skill = ['KeyR'];
+    const clean = sanitizeSettings(withCustom);
+    expect(clean.bindings.skill).toEqual(['KeyR']);
+  });
+
+  it('konflik ke tombol skill ditolak', () => {
+    const s = defaultSettings();
+    const res = withBinding(s, 'attack', 'KeyQ');
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.conflictAction).toBe('skill');
   });
 });
