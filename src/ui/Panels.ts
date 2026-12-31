@@ -38,6 +38,7 @@ export class PausePanel extends Container {
   private skillSel = 0;
   private skillScroll = 0;
   private settingsView: SettingsView | null = null;
+  private equipFocusFrame: Graphics | null = null;
   private busy = false;
 
   constructor(
@@ -68,6 +69,7 @@ export class PausePanel extends Container {
 
   private clearButtons(): void {
     this.buttons = [];
+    this.equipFocusFrame = null;
     this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
     if (this.settingsView) {
       if (this.settingsView.parent === this) this.removeChild(this.settingsView);
@@ -100,6 +102,17 @@ export class PausePanel extends Container {
   private setFocus(i: number): void {
     this.focusIdx = i;
     this.buttons.forEach((b, k) => b.setFocused(k === i));
+    this.drawEquipFocusFrame();
+  }
+
+  private drawEquipFocusFrame(): void {
+    if (!this.equipFocusFrame) return;
+    this.equipFocusFrame.clear();
+    const b = this.buttons[this.focusIdx];
+    if (!b || b.alpha >= 1) return;
+    this.equipFocusFrame
+      .rect(b.x - 1, b.y - 1, b.buttonWidth + 2, b.buttonHeight + 2)
+      .stroke({ width: 1, color: COLORS.accent, alpha: 1 });
   }
 
   private resetFocus(): void {
@@ -235,51 +248,125 @@ export class PausePanel extends Container {
 
     if (this.mode === 'bag') {
       this.titleText.text = 'Tas Regara';
+      this.messageText.visible = false;
       const bag = this.world.bag;
       if (bag.slots[this.bagSel] === null) {
         const alt = bag.slots.findIndex((s) => s !== null);
         this.bagSel = alt >= 0 ? alt : 0;
       }
       const slot = bag.slots[this.bagSel];
+      const filledCount = bag.slots.filter((s) => s !== null).length;
+
+      // Grid 4px simetris di dalam panel (36..444, y=16..254)
+      const leftX = 52;
+      const leftW = 172;
+      const rightX = 236;
+      const rightW = 192;
+
+      // Garis pemisah tipis di bawah judul panel
+      this.g.rect(leftX, 46, rightX + rightW - leftX, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
+      // ===== Kolom kiri: 3 slot tas =====
+      const slotHeader = makeText('ISI TAS', 'micro', COLORS.meta);
+      slotHeader.position.set(leftX, 54);
+      this.content.addChild(slotHeader);
+
+      const countLbl = makeText(`${filledCount}/3`, 'micro', COLORS.meta);
+      countLbl.anchor.set(1, 0);
+      countLbl.position.set(leftX + leftW, 54);
+      this.content.addChild(countLbl);
+
+      this.g.rect(leftX, 66, leftW, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
+
       for (let i = 0; i < 3; i++) {
         const s = bag.slots[i];
-        const label = s ? `Slot ${i + 1}: ${this.game.content.item(s.itemId).name} x${s.qty}` : `Slot ${i + 1}: kosong`;
+        const sy = 72 + i * 40;
+        const sh = 34;
+        const selected = i === this.bagSel && s !== null;
+        const item = s ? this.game.content.item(s.itemId) : null;
+
         const b = this.addButton(
-          label,
+          '',
           () => {
             this.bagSel = i;
             this.message = '';
             this.rebuild();
           },
-          48,
-          62 + i * 34,
-          200,
+          leftX,
+          sy,
+          leftW,
           !s,
-          30,
+          sh,
         );
-        if (i === this.bagSel) b.setFocused(true);
+        b.alpha = 0.001;
+
+        const card = new Graphics();
+        card.rect(leftX, sy, leftW, sh).fill({
+          color: selected ? COLORS.accent : COLORS.surfaceAlt,
+          alpha: selected ? 0.95 : s ? 0.78 : 0.42,
+        });
+        card.rect(leftX, sy, leftW, sh).stroke({
+          width: 1,
+          color: selected ? COLORS.accent : s ? COLORS.borderMuted : COLORS.borderMuted,
+          alpha: selected ? 1 : s ? 0.85 : 0.45,
+        });
+        if (selected) {
+          card.rect(leftX + 2, sy + 5, 2, sh - 10).fill({ color: COLORS.onAccent, alpha: 0.6 });
+        }
+        this.content.addChild(card);
+
+        const sLbl = makeText(`SLOT ${i + 1}`, 'micro', selected ? COLORS.onAccent : COLORS.meta);
+        sLbl.position.set(leftX + 8, sy + 4);
+        this.content.addChild(sLbl);
+
+        const qtyTxt = item && s ? `${s.qty}/${item.stackMax}` : '—';
+        const sQty = makeText(qtyTxt, 'micro', selected ? COLORS.onAccent : item ? COLORS.accent : COLORS.meta);
+        sQty.anchor.set(1, 0);
+        sQty.position.set(leftX + leftW - 8, sy + 4);
+        this.content.addChild(sQty);
+
+        const itemName = item ? this.fitText(item.name, 'meta', leftW - 16) : 'Kosong';
+        const sName = makeText(itemName, 'meta', selected ? COLORS.onAccent : item ? COLORS.fg : COLORS.meta);
+        sName.position.set(leftX + 8, sy + 17);
+        this.content.addChild(sName);
       }
-      // detail item terpilih (Graphics tersendiri: drawPanel selalu clear kanvasnya)
-      const dx = 260;
+
+      // ===== Kolom kanan: detail item terpilih (tinggi sejajar 3 slot kiri: 114px) =====
+      const detailHeader = makeText('DETAIL ITEM', 'micro', COLORS.meta);
+      detailHeader.position.set(rightX, 54);
+      this.content.addChild(detailHeader);
+      this.g.rect(rightX, 66, rightW, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
+
+      const detailY = 72;
+      const detailH = 114;
       const detailBox = new Graphics();
-      drawPanel(detailBox, dx, 62, 168, 104, { fill: COLORS.surfaceAlt, border: COLORS.borderMuted, alpha: 0.9 });
+      detailBox.rect(rightX, detailY, rightW, detailH).fill({ color: COLORS.surfaceAlt, alpha: 0.68 });
+      detailBox.rect(rightX, detailY, rightW, detailH).stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.8 });
       this.content.addChild(detailBox);
+
       if (slot) {
         const item = this.game.content.item(slot.itemId);
-        const name = makeText(item.name, 'meta', COLORS.accent, 156);
-        name.position.set(dx + 8, 70);
+        const name = makeText(this.fitText(item.name, 'meta', rightW - 16), 'meta', COLORS.accent);
+        name.position.set(rightX + 8, detailY + 8);
         this.content.addChild(name);
+
         const qty = makeText(`Jumlah ${slot.qty}/${item.stackMax}`, 'micro', COLORS.meta);
-        qty.position.set(dx + 8, 88);
+        qty.position.set(rightX + 8, detailY + 26);
         this.content.addChild(qty);
-        const desc = makeText(item.description, 'micro', COLORS.fg, 156);
-        desc.position.set(dx + 8, 104);
+
+        detailBox.rect(rightX + 8, detailY + 42, rightW - 16, 1).fill({ color: COLORS.borderMuted, alpha: 0.55 });
+
+        const desc = makeText(item.description, 'micro', COLORS.fg, rightW - 16);
+        desc.position.set(rightX + 8, detailY + 49);
         this.content.addChild(desc);
       } else {
-        const empty = makeText('Pilih slot untuk melihat detail.', 'micro', COLORS.meta, 156);
-        empty.position.set(dx + 8, 70);
+        const empty = makeText('Tidak ada item di slot ini.', 'micro', COLORS.meta, rightW - 16, 'center');
+        empty.anchor.set(0.5, 0.5);
+        empty.position.set(rightX + rightW / 2, detailY + detailH / 2);
         this.content.addChild(empty);
       }
+
+      // ===== Baris tombol aksi (selaras grid kiri & kanan) =====
       const itemDef = slot ? this.game.content.item(slot.itemId) : null;
       const canUse = !!itemDef?.use && itemDef.use.length > 0;
       this.addButton(
@@ -289,11 +376,11 @@ export class PausePanel extends Container {
           this.message = msg;
           this.rebuild();
         },
-        48,
-        186,
-        120,
+        leftX,
+        198,
+        116,
         !canUse,
-        22,
+        20,
       );
       this.addButton(
         'Buang 1',
@@ -302,81 +389,229 @@ export class PausePanel extends Container {
           this.message = msg;
           this.rebuild();
         },
-        176,
-        186,
-        120,
+        leftX + 124,
+        198,
+        116,
         !slot,
-        22,
+        20,
       );
-      this.addButton('Kembali', () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)), 304, 186, 120, false, 22);
+      this.addButton(
+        'Kembali',
+        () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)),
+        332,
+        198,
+        96,
+        false,
+        20,
+      );
+
+      // Pesan status di footer dalam panel
+      if (this.message) {
+        const msg = makeText(this.fitText(this.message, 'micro', rightX + rightW - leftX), 'micro', COLORS.accent, undefined, 'center');
+        msg.anchor.set(0.5, 0);
+        msg.position.set(INTERNAL_W / 2, 228);
+        this.content.addChild(msg);
+      }
+
+      this.equipFocusFrame = new Graphics();
+      this.content.addChild(this.equipFocusFrame);
       this.setFocus(this.buttons.findIndex((b) => !b.disabled));
       return;
     }
 
     if (this.mode === 'equipment') {
       this.titleText.text = 'Peralatan';
+      this.messageText.visible = false;
       const owned = this.world.ownedEquipmentIds();
       const slotDefs = [
         { slot: 'weapon', label: 'Senjata' },
         { slot: 'armor', label: 'Zirah' },
       ] as const;
-      // kolom kiri: slot yang sedang dipakai (klik untuk memilih slot)
+
+      // Grid 4px simetris di dalam panel (36..444, y=16..254)
+      const leftX = 52;
+      const leftW = 172;
+      const rightX = 236;
+      const rightW = 192;
+
+      // Garis pemisah tipis di bawah judul panel
+      this.g.rect(leftX, 46, rightX + rightW - leftX, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
+      // ===== Kolom kiri: slot yang sedang dipakai =====
+      const slotHeader = makeText('SLOT DIPAKAI', 'micro', COLORS.meta);
+      slotHeader.position.set(leftX, 54);
+      this.content.addChild(slotHeader);
+      this.g.rect(leftX, 66, leftW, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
+
       for (let i = 0; i < slotDefs.length; i++) {
         const s = slotDefs[i]!;
+        const sy = 72 + i * 38;
+        const sh = 32;
+        const selected = this.equipSelSlot === s.slot;
         const equippedId = s.slot === 'weapon' ? this.world.equipment.weapon : this.world.equipment.armor;
         const eqDef = equippedId ? this.game.content.equipmentList.find((d) => d.id === equippedId) : undefined;
+        const bonus = eqDef ? (s.slot === 'weapon' ? eqDef.atk ?? 0 : eqDef.def ?? 0) : 0;
+        const statText = eqDef ? (s.slot === 'weapon' ? `ATK +${bonus}` : `DEF +${bonus}`) : '—';
+
         const b = this.addButton(
-          `${s.label}: ${eqDef?.name ?? '—'}`,
+          '',
           () => {
             this.equipSelSlot = s.slot;
             this.message = '';
             this.rebuild();
           },
-          48,
-          62 + i * 36,
-          200,
+          leftX,
+          sy,
+          leftW,
           false,
-          30,
+          sh,
         );
-        if (this.equipSelSlot === s.slot) b.setFocused(true);
+        b.alpha = 0.001;
+
+        const card = new Graphics();
+        card.rect(leftX, sy, leftW, sh).fill({
+          color: selected ? COLORS.accent : COLORS.surfaceAlt,
+          alpha: selected ? 0.95 : 0.78,
+        });
+        card.rect(leftX, sy, leftW, sh).stroke({
+          width: 1,
+          color: selected ? COLORS.accent : COLORS.borderMuted,
+          alpha: selected ? 1 : 0.85,
+        });
+        if (selected) {
+          card.rect(leftX + 2, sy + 5, 2, sh - 10).fill({ color: COLORS.onAccent, alpha: 0.6 });
+        }
+        this.content.addChild(card);
+
+        const sLbl = makeText(s.label.toUpperCase(), 'micro', selected ? COLORS.onAccent : COLORS.meta);
+        sLbl.position.set(leftX + 8, sy + 4);
+        this.content.addChild(sLbl);
+
+        const sStat = makeText(statText, 'micro', selected ? COLORS.onAccent : COLORS.accent);
+        sStat.anchor.set(1, 0);
+        sStat.position.set(leftX + leftW - 8, sy + 4);
+        this.content.addChild(sStat);
+
+        const eqName = this.fitText(eqDef?.name ?? 'Kosong', 'meta', leftW - 16);
+        const sName = makeText(eqName, 'meta', selected ? COLORS.onAccent : COLORS.fg);
+        sName.position.set(leftX + 8, sy + 16);
+        this.content.addChild(sName);
       }
-      // kolom kanan: daftar equipment yang tersedia untuk slot terpilih
-      const dx = 260;
+
+      // Kotak detail item yang sedang dipakai pada slot terpilih
       const sel = slotDefs.find((s) => s.slot === this.equipSelSlot)!;
-      const head = makeText(`${sel.label} tersedia`, 'micro', COLORS.meta);
-      head.position.set(dx, 62);
-      this.content.addChild(head);
       const equippedId = sel.slot === 'weapon' ? this.world.equipment.weapon : this.world.equipment.armor;
+      const activeDef = equippedId ? this.game.content.equipmentList.find((d) => d.id === equippedId) : undefined;
+
+      const detailY = 152;
+      const detailH = 62;
+      const detailBox = new Graphics();
+      detailBox.rect(leftX, detailY, leftW, detailH).fill({ color: COLORS.surfaceAlt, alpha: 0.6 });
+      detailBox.rect(leftX, detailY, leftW, detailH).stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.75 });
+      this.content.addChild(detailBox);
+
+      if (activeDef) {
+        const dName = makeText(this.fitText(activeDef.name, 'micro', leftW - 16), 'micro', COLORS.accent);
+        dName.position.set(leftX + 8, detailY + 6);
+        this.content.addChild(dName);
+
+        const dDesc = makeText(activeDef.description, 'micro', COLORS.fg, leftW - 16);
+        dDesc.position.set(leftX + 8, detailY + 20);
+        this.content.addChild(dDesc);
+      } else {
+        const empty = makeText('Belum ada item terpasang.', 'micro', COLORS.meta, leftW - 16);
+        empty.position.set(leftX + 8, detailY + 8);
+        this.content.addChild(empty);
+      }
+
+      // ===== Kolom kanan: daftar equipment tersedia =====
       const avail = this.game.content.equipmentList.filter((d) => d.slot === sel.slot && owned.has(d.id));
+      const head = makeText(`${sel.label.toUpperCase()} TERSEDIA`, 'micro', COLORS.meta);
+      head.position.set(rightX, 54);
+      this.content.addChild(head);
+
+      const countLbl = makeText(`${avail.length}`, 'micro', COLORS.meta);
+      countLbl.anchor.set(1, 0);
+      countLbl.position.set(rightX + rightW, 54);
+      this.content.addChild(countLbl);
+
+      this.g.rect(rightX, 66, rightW, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
+
       if (avail.length === 0) {
-        const none = makeText('Belum ada yang dimiliki.', 'micro', COLORS.meta, 160);
-        none.position.set(dx, 84);
+        const none = makeText('Belum ada yang dimiliki.', 'micro', COLORS.meta, rightW);
+        none.position.set(rightX, 78);
         this.content.addChild(none);
+      } else {
+        avail.forEach((d, i) => {
+          const ry = 72 + i * 30;
+          const rh = 26;
+          const equipped = equippedId === d.id;
+          const bonus = d.slot === 'weapon' ? d.atk ?? 0 : d.def ?? 0;
+          const statLabel = d.slot === 'weapon' ? `+${bonus} ATK` : `+${bonus} DEF`;
+
+          const btn = this.addButton(
+            '',
+            () => {
+              this.message = this.world.equipEquipment(sel.slot, d.id);
+              this.rebuild();
+            },
+            rightX,
+            ry,
+            rightW,
+            equipped,
+            rh,
+          );
+          btn.alpha = 0.001;
+
+          const rowBg = new Graphics();
+          rowBg.rect(rightX, ry, rightW, rh).fill({
+            color: equipped ? COLORS.surface : COLORS.surfaceAlt,
+            alpha: equipped ? 0.9 : 0.85,
+          });
+          rowBg.rect(rightX, ry, rightW, rh).stroke({
+            width: 1,
+            color: equipped ? COLORS.accent : COLORS.borderMuted,
+            alpha: equipped ? 0.9 : 0.85,
+          });
+          this.content.addChild(rowBg);
+
+          const prefix = equipped ? '◆ ' : '○ ';
+          const maxNameW = rightW - 62;
+          const nameTxt = makeText(
+            this.fitText(`${prefix}${d.name}`, 'meta', maxNameW),
+            'meta',
+            equipped ? COLORS.accent : COLORS.fg,
+          );
+          nameTxt.anchor.set(0, 0.5);
+          nameTxt.position.set(rightX + 8, ry + rh / 2);
+          this.content.addChild(nameTxt);
+
+          const statTxt = makeText(statLabel, 'micro', equipped ? COLORS.accent : COLORS.meta);
+          statTxt.anchor.set(1, 0.5);
+          statTxt.position.set(rightX + rightW - 8, ry + rh / 2);
+          this.content.addChild(statTxt);
+        });
       }
-      avail.forEach((d, i) => {
-        const equipped = equippedId === d.id;
-        const bonus = d.slot === 'weapon' ? d.atk ?? 0 : d.def ?? 0;
-        const statLabel = d.slot === 'weapon' ? `ATK +${bonus}` : `DEF +${bonus}`;
-        this.addButton(
-          `${equipped ? '◆ ' : '○ '}${d.name} (${statLabel})`,
-          () => {
-            this.message = this.world.equipEquipment(sel.slot, d.id);
-            this.rebuild();
-          },
-          dx,
-          78 + i * 34,
-          168,
-          equipped,
-          30,
-        );
-      });
-      const selDef = avail.find((d) => d.id === equippedId);
-      if (selDef) {
-        const desc = makeText(selDef.description, 'micro', COLORS.meta, 160);
-        desc.position.set(dx, 84 + avail.length * 34);
-        this.content.addChild(desc);
+
+      // Footer: pesan status di kiri, tombol Kembali di kanan
+      if (this.message) {
+        const msg = makeText(this.fitText(this.message, 'micro', 260), 'micro', COLORS.accent);
+        msg.anchor.set(0, 0.5);
+        msg.position.set(leftX, 232);
+        this.content.addChild(msg);
       }
-      this.addButton('Kembali', () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)), 304, 186, 120, false, 22);
+
+      this.addButton(
+        'Kembali',
+        () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)),
+        332,
+        222,
+        96,
+        false,
+        20,
+      );
+      this.equipFocusFrame = new Graphics();
+      this.content.addChild(this.equipFocusFrame);
       this.setFocus(this.equipSelSlot === 'weapon' ? 0 : 1);
       return;
     }
@@ -528,33 +763,58 @@ export class PausePanel extends Container {
       this.titleText.text = 'Api Unggun';
       const meat = this.world.bag.count('item_strange_meat');
       const cooked = this.world.bag.count('item_strange_meat_cooked');
-      const info = makeText(`Daging Aneh: ${meat}  ·  Daging Bakar: ${cooked}`, 'micro', COLORS.meta);
-      info.anchor.set(0.5, 0);
-      info.position.set(INTERNAL_W / 2, 50);
-      this.content.addChild(info);
+
+      // Grid 4px simetris di dalam panel (36..444, y=16..254)
+      const colX = 100;
+      const colW = 280;
+
+      // Garis pemisah tipis di bawah judul panel
+      this.g.rect(52, 46, 376, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
+      // Strip ringkasan stok daging
+      const infoBar = new Graphics();
+      infoBar.rect(colX, 54, colW, 24).fill({ color: COLORS.surfaceAlt, alpha: 0.72 });
+      infoBar.rect(colX, 54, colW, 24).stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.75 });
+      infoBar.rect(INTERNAL_W / 2, 59, 1, 14).fill({ color: COLORS.borderMuted, alpha: 0.6 });
+      this.content.addChild(infoBar);
+
+      const rawLbl = makeText(`Daging Aneh: ${meat}`, 'micro', meat > 0 ? COLORS.accent : COLORS.meta);
+      rawLbl.anchor.set(0.5, 0.5);
+      rawLbl.position.set(colX + colW * 0.25, 66);
+      this.content.addChild(rawLbl);
+
+      const cookedLbl = makeText(`Daging Bakar: ${cooked}`, 'micro', cooked > 0 ? COLORS.ok : COLORS.meta);
+      cookedLbl.anchor.set(0.5, 0.5);
+      cookedLbl.position.set(colX + colW * 0.75, 66);
+      this.content.addChild(cookedLbl);
+
+      // Kolom tombol aksi (w=280 agar semua label lega dan tidak meluber)
       this.addButton(
         `Masak Daging Aneh (${meat})`,
         () => {
           this.message = this.world.cookAtCampfire();
           this.rebuild();
         },
-        130,
-        74,
-        220,
+        colX,
+        90,
+        colW,
         meat <= 0,
+        24,
       );
       this.addButton(
-        'Istirahat (pulihkan HP & stamina)',
+        'Istirahat (Pulihkan HP & Stamina)',
         () => {
           this.message = this.world.restAtCampfire();
           this.rebuild();
         },
-        130,
-        102,
-        220,
+        colX,
+        120,
+        colW,
+        false,
+        24,
       );
       this.addButton(
-        'Simpan',
+        'Simpan Permainan',
         () => {
           if (this.busy) return;
           this.busy = true;
@@ -569,12 +829,14 @@ export class PausePanel extends Container {
               this.busy = false;
             });
         },
-        130,
-        130,
-        220,
+        colX,
+        150,
+        colW,
+        false,
+        24,
       );
-      this.addButton('Tutup', () => this.world.closeOverlay(), 130, 158, 220);
-      this.messageText.position.set(INTERNAL_W / 2, 202);
+      this.addButton('Tutup', () => this.world.closeOverlay(), colX, 180, colW, false, 24);
+      this.messageText.position.set(INTERNAL_W / 2, 220);
       this.resetFocus();
       return;
     }
@@ -625,8 +887,10 @@ export class PausePanel extends Container {
     if (this.mode === 'skills') {
       const defs = this.game.content.skills;
       if (defs.length === 0) return;
-      if (input.wasPressed('move_up') || input.wasPressed('move_down')) {
-        const delta = input.wasPressed('move_up') ? -1 : 1;
+      const up = input.wasPressed('move_up');
+      const down = !up && input.wasPressed('move_down');
+      if (up || down) {
+        const delta = up ? -1 : 1;
         const next = (this.skillSel + delta + defs.length) % defs.length;
         if (next !== this.skillSel) {
           this.skillSel = next;
@@ -646,15 +910,19 @@ export class PausePanel extends Container {
       }
       return;
     }
-    if (this.mode === 'journal' && (input.wasPressed('move_up') || input.wasPressed('move_down'))) {
-      const delta = input.wasPressed('move_up') ? -1 : 1;
-      const next = Math.min(this.journalPageCount - 1, Math.max(0, this.journalPage + delta));
-      if (next !== this.journalPage) {
-        this.journalPage = next;
-        this.game.audio.playSfx('sfx_ui');
-        this.rebuild();
+    if (this.mode === 'journal') {
+      const up = input.wasPressed('move_up');
+      const down = !up && input.wasPressed('move_down');
+      if (up || down) {
+        const delta = up ? -1 : 1;
+        const next = Math.min(this.journalPageCount - 1, Math.max(0, this.journalPage + delta));
+        if (next !== this.journalPage) {
+          this.journalPage = next;
+          this.game.audio.playSfx('sfx_ui');
+          this.rebuild();
+        }
+        return;
       }
-      return;
     }
     if (input.wasPressed('move_up')) this.moveFocus(-1);
     else if (input.wasPressed('move_down')) this.moveFocus(1);

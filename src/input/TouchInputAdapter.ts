@@ -258,13 +258,19 @@ export class TouchInputAdapter {
 
     if (available) {
       this.currentIcon = 'chat';
-      if (this.attackIconWrapper) this.attackIconWrapper.innerHTML = chatIcon;
       this.attackBtn.textContent = 'Interaksi';
+      if (this.attackIconWrapper) {
+        this.attackIconWrapper.innerHTML = chatIcon;
+        this.attackBtn.appendChild(this.attackIconWrapper);
+      }
       this.attackBtn.setAttribute('aria-label', 'Interaksi');
     } else {
       this.currentIcon = 'sword';
-      if (this.attackIconWrapper) this.attackIconWrapper.innerHTML = swordIcon;
       this.attackBtn.textContent = this.attackEnabled ? 'Serang' : 'Serang (butuh pedang)';
+      if (this.attackIconWrapper) {
+        this.attackIconWrapper.innerHTML = swordIcon;
+        this.attackBtn.appendChild(this.attackIconWrapper);
+      }
       this.attackBtn.setAttribute('aria-label', this.attackEnabled ? 'Serang' : 'Serang (butuh pedang)');
     }
 

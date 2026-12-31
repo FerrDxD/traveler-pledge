@@ -1,33 +1,44 @@
 // Tampilan pengaturan: volume musik/SFX, kurangi guncangan layar, remap tombol, reset, simpan.
-// Scrollable layout dengan section headers.
-import { Container, Graphics } from 'pixi.js';
+// Layout 480x270 dengan spacing system 4px, hierarki visual jelas, dan area scroll rapi.
+import { Container, Graphics, type FederatedPointerEvent, type FederatedWheelEvent } from 'pixi.js';
 import type { Services } from '@/core/Services';
 import { INPUT_ACTIONS, actionLabel, keyLabel, type InputAction } from '@/input/bindings';
 import { isMobileTouch } from '@/input/TouchInputAdapter';
 import { defaultSettings, type Settings } from '@/save/SettingsStore';
-import { Button, drawPanel, makeText } from './primitives';
-import { COLORS, LAYOUT, INTERNAL_H, INTERNAL_W } from './tokens';
+import { drawPanel, makeText } from './primitives';
+import { COLORS, INTERNAL_W } from './tokens';
 
 interface Row {
   label: string;
-  value: string;
+  value?: string;
+  percent?: number;
   left?: () => void;
   right?: () => void;
   activate?: () => void;
   section?: string;
   action?: string;
+  tone?: 'default' | 'accent' | 'danger';
+}
+
+interface RowBounds {
+  y: number;
+  h: number;
 }
 
 export class SettingsView extends Container {
   private panel = new Graphics();
+  private headerRule = new Graphics();
+  private scrollbar = new Graphics();
   private content = new Container();
   private maskGfx = new Graphics();
   private titleText = makeText('Pengaturan', 'display', COLORS.fg);
+  private messageText = makeText('', 'micro', COLORS.accent, 376, 'center');
   private hintText = makeText('', 'micro', COLORS.meta);
   private message = '';
   private page: 'main' | 'keys' = 'main';
   private focus = 0;
   private rows: Row[] = [];
+  private rowBounds: RowBounds[] = [];
   private capturing = false;
   private readonly touch = isMobileTouch();
 
@@ -36,19 +47,21 @@ export class SettingsView extends Container {
   private maxScrollY = 0;
   private contentHeight = 0;
 
-  // Layout constants
+  // Layout constants (grid 4px, simetris di dalam panel 408x238)
   static readonly PANEL_X = 36;
   static readonly PANEL_Y = 16;
   static readonly PANEL_W = 408;
   static readonly PANEL_H = 238;
-  static readonly INNER_X = 44;
-  static readonly INNER_Y = 52;
-  static readonly INNER_W = 360;
-  static readonly INNER_H = 170;
-  static readonly ROW_H = 28;
-  static readonly SECTION_GAP = 12;
-  static readonly SECTION_HEADER_H = 20;
-  static readonly PAD = LAYOUT.pad; // 8px
+  static readonly PAD_X = 16;
+  static readonly CONTENT_X = SettingsView.PANEL_X + SettingsView.PAD_X; // 52
+  static readonly CONTENT_W = SettingsView.PANEL_W - SettingsView.PAD_X * 2; // 376
+  static readonly VIEW_Y = 54;
+  static readonly VIEW_H = 176; // 54..230; 234..248 untuk message, 255 untuk hint
+  static readonly ROW_H = 22;
+  static readonly ROW_GAP = 4;
+  static readonly SECTION_HEADER_H = 14;
+  static readonly SECTION_GAP = 6;
+  static readonly HEADER_GAP = 3;
 
   constructor(
     private game: Services,
@@ -56,20 +69,53 @@ export class SettingsView extends Container {
     private onSave?: () => void | Promise<string | void>,
   ) {
     super();
-    // Mask for scrolling content
-    this.maskGfx.rect(
-      SettingsView.PANEL_X + 8,
-      SettingsView.PANEL_Y + 36,
-      SettingsView.PANEL_W - 16,
-      SettingsView.PANEL_H - 52,
-    ).fill({ color: 0xffffff });
+
+    // Mask mencakup penuh border baris (left/right ±1px agar stroke tidak terpotong)
+    this.maskGfx
+      .rect(
+        SettingsView.CONTENT_X - 2,
+        SettingsView.VIEW_Y,
+        SettingsView.CONTENT_W + 4,
+        SettingsView.VIEW_H,
+      )
+      .fill({ color: 0xffffff });
     this.content.mask = this.maskGfx;
 
-    this.addChild(this.panel, this.titleText, this.content, this.hintText, this.maskGfx);
+    // Scroll dengan mouse wheel
+    this.eventMode = 'static';
+    this.on('wheel', (e: FederatedWheelEvent) => {
+      e.stopPropagation();
+      if (this.destroyed || this.capturing || this.maxScrollY <= 0) return;
+      const step = SettingsView.ROW_H + SettingsView.ROW_GAP;
+      const delta = e.deltaY > 0 ? step : -step;
+      const next = Math.max(0, Math.min(this.maxScrollY, this.scrollY + delta));
+      if (next !== this.scrollY) {
+        this.scrollY = next;
+        this.updateScrollPosition();
+      }
+    });
+
     this.titleText.anchor.set(0.5, 0);
-    this.titleText.position.set(INTERNAL_W / 2, 27);
+    this.titleText.position.set(INTERNAL_W / 2, SettingsView.PANEL_Y + 9);
+
+    this.messageText.anchor.set(0.5, 0);
+    this.messageText.position.set(INTERNAL_W / 2, 234);
+
+    // Hint di bawah bingkai panel (konsisten dengan PausePanel)
     this.hintText.anchor.set(0.5, 0);
-    this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 24);
+    this.hintText.position.set(INTERNAL_W / 2, 255);
+
+    this.addChild(
+      this.panel,
+      this.headerRule,
+      this.titleText,
+      this.content,
+      this.maskGfx,
+      this.scrollbar,
+      this.messageText,
+      this.hintText,
+    );
+
     this.rebuild();
   }
 
@@ -77,59 +123,44 @@ export class SettingsView extends Container {
     return this.game.settings.value;
   }
 
-  private async applySettings(next: Settings): Promise<void> {
-    await this.game.settings.save(next);
-    if (this.destroyed) return;
-    const cur = this.game.settings.value;
-    this.game.audio.setMusicVolume(cur.musicVolume);
-    this.game.audio.setSfxVolume(cur.sfxVolume);
-    this.game.input.setBindings(cur.bindings);
-    this.rebuild();
-  }
-
-  private rebuild(): void {
-    if (this.destroyed) return;
-    this.focus = Math.min(this.focus, Math.max(0, this.rows.length - 1));
-    this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
-
-    drawPanel(this.panel, SettingsView.PANEL_X, SettingsView.PANEL_Y, SettingsView.PANEL_W, SettingsView.PANEL_H, { accent: true });
-
-    this.titleText.text = this.page === 'main' ? 'Pengaturan' : 'Petakan Ulang Tombol';
-    this.hintText.text =
-      this.page === 'main'
-        ? this.touch
-          ? 'Joystick pilih · kiri/kanan ubah · Interaksi konfirmasi · Jeda kembali'
-          : '↑↓ pilih · ←→ ubah · Enter/klik konfirmasi · Esc kembali'
-        : '↑↓ pilih aksi · Enter/klik untuk merekam tombol · Esc batal';
-
+  private buildRows(): Row[] {
     if (this.page === 'main') {
       const s = this.s;
-      const rows: Row[] = [
-        { label: 'AUDIO', value: '', section: 'audio' },
+      return [
+        { label: 'AUDIO', section: 'audio' },
         {
           label: 'Volume Musik',
-          value: `${s.musicVolume}`,
-          left: () => void this.applySettings({ ...this.s, musicVolume: Math.max(0, this.s.musicVolume - 5) }),
-          right: () => void this.applySettings({ ...this.s, musicVolume: Math.min(100, this.s.musicVolume + 5) }),
+          value: `${s.musicVolume}%`,
+          percent: s.musicVolume,
+          left: () =>
+            void this.applySettings({ ...this.s, musicVolume: Math.max(0, this.s.musicVolume - 5) }),
+          right: () =>
+            void this.applySettings({ ...this.s, musicVolume: Math.min(100, this.s.musicVolume + 5) }),
           action: 'musicVolume',
         },
         {
           label: 'Volume SFX',
-          value: `${s.sfxVolume}`,
-          left: () => void this.applySettings({ ...this.s, sfxVolume: Math.max(0, this.s.sfxVolume - 5) }),
-          right: () => void this.applySettings({ ...this.s, sfxVolume: Math.min(100, this.s.sfxVolume + 5) }),
+          value: `${s.sfxVolume}%`,
+          percent: s.sfxVolume,
+          left: () =>
+            void this.applySettings({ ...this.s, sfxVolume: Math.max(0, this.s.sfxVolume - 5) }),
+          right: () =>
+            void this.applySettings({ ...this.s, sfxVolume: Math.min(100, this.s.sfxVolume + 5) }),
           action: 'sfxVolume',
         },
-        { label: 'TAMPILAN', value: '', section: 'display' },
+        { label: 'TAMPILAN', section: 'display' },
         {
           label: 'Guncangan Layar',
           value: s.reduceScreenShake ? 'Dikurangi' : 'Normal',
-          left: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
-          right: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
-          activate: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
+          left: () =>
+            void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
+          right: () =>
+            void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
+          activate: () =>
+            void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
           action: 'screenShake',
         },
-        { label: 'KONTROL', value: '', section: 'controls' },
+        { label: 'KONTROL', section: 'controls' },
         ...(!this.touch
           ? [
               {
@@ -146,20 +177,22 @@ export class SettingsView extends Container {
               },
             ]
           : []),
-        { label: 'TINDAKAN', value: '', section: 'actions' },
+        { label: 'TINDAKAN', section: 'actions' },
         {
-          label: 'Simpan',
-          value: '',
+          label: 'Simpan Pengaturan',
+          tone: 'accent',
           activate: () => {
-            this.onSave?.();
-            this.message = 'Pengaturan disimpan.';
-            this.rebuild();
+            void Promise.resolve(this.onSave?.()).then((res) => {
+              if (this.destroyed) return;
+              this.message = typeof res === 'string' && res ? res : 'Pengaturan disimpan.';
+              this.rebuild();
+            });
           },
           action: 'save',
         },
         {
           label: 'Kembali ke Default',
-          value: '',
+          tone: 'danger',
           activate: () => {
             this.message = 'Pengaturan dikembalikan ke default.';
             void this.applySettings(defaultSettings());
@@ -168,127 +201,255 @@ export class SettingsView extends Container {
         },
         {
           label: 'Kembali',
-          value: '',
           activate: () => this.onBack(),
           action: 'back',
         },
       ];
-      this.rows = rows;
-    } else {
-      this.rows = [
-        { label: 'PETAKAN ULANG TOMBOL', value: '', section: 'keys' },
-        ...INPUT_ACTIONS.map((action) => ({
-          label: actionLabel(action),
-          value: this.s.bindings[action].map(keyLabel).join(' / '),
-          activate: () => void this.beginCapture(action),
-          action: `bind_${action}`,
-        })),
-        {
-          label: 'Kembali',
-          value: '',
-          activate: () => {
-            this.page = 'main';
-            this.focus = 0;
-            this.scrollY = 0;
-            this.message = '';
-            this.rebuild();
-          },
-          action: 'back_keys',
-        },
-      ];
     }
+
+    return [
+      { label: 'PEMETAAN TOMBOL', section: 'keys' },
+      ...INPUT_ACTIONS.map((action) => ({
+        label: actionLabel(action),
+        value: this.s.bindings[action].map(keyLabel).join(' / '),
+        activate: () => void this.beginCapture(action),
+        action: `bind_${action}`,
+      })),
+      { label: 'NAVIGASI', section: 'nav' },
+      {
+        label: 'Kembali',
+        activate: () => {
+          this.page = 'main';
+          this.focus = 0;
+          this.scrollY = 0;
+          this.message = '';
+          this.rebuild();
+        },
+        action: 'back_keys',
+      },
+    ];
+  }
+
+  private ensureValidFocus(): void {
+    if (this.rows.length === 0) {
+      this.focus = 0;
+      return;
+    }
+    this.focus = Math.max(0, Math.min(this.focus, this.rows.length - 1));
+    if (this.rows[this.focus]?.section) {
+      const first = this.rows.findIndex((r) => !r.section);
+      if (first >= 0) this.focus = first;
+    }
+  }
+
+  private moveFocus(delta: 1 | -1): void {
+    const len = this.rows.length;
+    if (len === 0) return;
+    let next = this.focus;
+    for (let i = 0; i < len; i++) {
+      next = (next + delta + len) % len;
+      if (!this.rows[next]?.section) break;
+    }
+    if (next === this.focus) return;
+    this.focus = next;
+    this.game.audio.playSfx('sfx_ui');
+    this.ensureFocusVisible();
+    this.rebuild();
+  }
+
+  private async applySettings(next: Settings): Promise<void> {
+    await this.game.settings.save(next);
+    if (this.destroyed) return;
+    const cur = this.game.settings.value;
+    this.game.audio.setMusicVolume(cur.musicVolume);
+    this.game.audio.setSfxVolume(cur.sfxVolume);
+    this.game.input.setBindings(cur.bindings);
+    this.rebuild();
+  }
+
+  private rebuild(): void {
+    if (this.destroyed) return;
+    this.rows = this.buildRows();
+    this.ensureValidFocus();
+    this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    drawPanel(
+      this.panel,
+      SettingsView.PANEL_X,
+      SettingsView.PANEL_Y,
+      SettingsView.PANEL_W,
+      SettingsView.PANEL_H,
+      { accent: true },
+    );
+
+    // Garis pemisah tipis di bawah judul panel
+    this.headerRule.clear();
+    this.headerRule
+      .rect(SettingsView.CONTENT_X, 46, SettingsView.CONTENT_W, 1)
+      .fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
+    this.titleText.text = this.page === 'main' ? 'Pengaturan' : 'Petakan Ulang Tombol';
+    this.hintText.text =
+      this.page === 'main'
+        ? this.touch
+          ? 'Joystick pilih · kiri/kanan ubah · Interaksi konfirmasi · Jeda kembali'
+          : '↑↓ pilih · ←→ ubah · Enter/klik konfirmasi · Esc kembali'
+        : '↑↓ pilih aksi · Enter/klik rekam tombol · Esc batal';
+
+    this.messageText.text = this.message;
+    this.messageText.visible = !!this.message;
 
     this.renderRows();
   }
 
   private renderRows(): void {
-    const startX = SettingsView.INNER_X;
-    const startY = SettingsView.INNER_Y;
+    const x = SettingsView.CONTENT_X;
+    const w = SettingsView.CONTENT_W;
     let y = 0;
+    let sawSection = false;
+    this.rowBounds = [];
 
     this.rows.forEach((row, i) => {
-      const focused = i === this.focus;
-
       if (row.section) {
-        // Section header
-        const headerBg = new Graphics();
-        headerBg
-          .rect(startX - 4, y, SettingsView.INNER_W + 8, SettingsView.SECTION_HEADER_H)
-          .fill({ color: COLORS.surface, alpha: 0.95 });
-        this.content.addChild(headerBg);
+        if (sawSection) y += SettingsView.SECTION_GAP;
+        sawSection = true;
 
-        const headerText = makeText(row.label.toUpperCase(), 'micro', COLORS.meta);
-        headerText.position.set(startX + 4, y + 3);
+        const bounds = { y, h: SettingsView.SECTION_HEADER_H };
+        this.rowBounds.push(bounds);
+
+        // Label seksi dengan garis tipis bawah agar pemisah grup tegas
+        const headerText = makeText(row.label, 'micro', COLORS.meta);
+        headerText.position.set(x, y + 1);
         this.content.addChild(headerText);
 
-        y += SettingsView.SECTION_HEADER_H + 4;
-        if (row.section !== 'actions') {
-          y += 4; // Extra gap after section header
-        }
-      } else {
-        // Row background
-        const bg = new Graphics();
-        const bgColor = focused ? COLORS.accent : COLORS.surfaceAlt;
-        const bgAlpha = focused ? 0.95 : 0.6;
-        const borderColor = focused ? COLORS.accent : COLORS.borderMuted;
-        const borderWidth = focused ? 2 : 1;
+        const rule = new Graphics();
+        rule
+          .rect(x, y + SettingsView.SECTION_HEADER_H - 1, w, 1)
+          .fill({ color: COLORS.borderMuted, alpha: 0.45 });
+        this.content.addChild(rule);
 
-        bg
-          .rect(startX - 8, y - 2, SettingsView.INNER_W + 16, SettingsView.ROW_H + 4)
-          .fill({ color: bgColor, alpha: bgAlpha });
-        bg
-          .rect(startX - 8, y - 2, SettingsView.INNER_W + 16, SettingsView.ROW_H + 4)
-          .stroke({ width: borderWidth, color: borderColor, alpha: focused ? 1 : 0.8 });
-        this.content.addChild(bg);
-
-        // Label
-        const label = makeText(row.label, 'body', focused ? COLORS.onAccent : COLORS.fg);
-        label.position.set(startX + 4, y + 5);
-        this.content.addChild(label);
-
-        // Value
-        if (row.value) {
-          const val = makeText(row.value, 'meta', focused ? COLORS.onAccent : COLORS.accent);
-          val.anchor.set(1, 0);
-          val.position.set(startX + SettingsView.INNER_W - 4, y + 5);
-          this.content.addChild(val);
-        }
-
-        // Arrow hint for adjustable values (no activate, has left/right)
-        if (row.left && row.right && !row.activate) {
-          const hint = makeText('◀ ▶', 'micro', focused ? COLORS.onAccent : COLORS.meta);
-          hint.anchor.set(1, 0);
-          hint.position.set(startX + SettingsView.INNER_W - 4, y + 5);
-          this.content.addChild(hint);
-        }
-
-        // Clickable area
-        const hit = new Button('', () => {
-          this.focus = i;
-          row.activate?.();
-        }, { w: SettingsView.INNER_W + 16, h: SettingsView.ROW_H + 4 });
-        hit.position.set(startX - 8, y - 2);
-        hit.alpha = 0.001;
-        this.content.addChild(hit);
-
-        y += SettingsView.ROW_H;
+        y += SettingsView.SECTION_HEADER_H + SettingsView.HEADER_GAP;
+        return;
       }
+
+      const focused = i === this.focus;
+      const h = SettingsView.ROW_H;
+      this.rowBounds.push({ y, h });
+
+      const bg = new Graphics();
+      const bgColor = focused ? COLORS.accent : COLORS.surfaceAlt;
+      const bgAlpha = focused ? 1 : 0.72;
+      const borderColor = focused ? COLORS.accent : COLORS.borderMuted;
+
+      bg.rect(x, y, w, h).fill({ color: bgColor, alpha: bgAlpha });
+      bg.rect(x, y, w, h).stroke({ width: 1, color: borderColor, alpha: focused ? 1 : 0.8 });
+
+      // Indikator fokus kecil di sisi kiri untuk keterbacaan instan
+      if (focused) {
+        bg.rect(x + 2, y + 4, 2, h - 8).fill({ color: COLORS.onAccent, alpha: 0.55 });
+      }
+      this.content.addChild(bg);
+
+      // Label baris
+      const labelColor = focused
+        ? COLORS.onAccent
+        : row.tone === 'danger'
+          ? COLORS.danger
+          : row.tone === 'accent'
+            ? COLORS.accent
+            : COLORS.fg;
+      const label = makeText(row.label, 'meta', labelColor);
+      label.anchor.set(0, 0.5);
+      label.position.set(x + 10, y + h / 2);
+      this.content.addChild(label);
+
+      const rightX = x + w - 10;
+
+      if (typeof row.percent === 'number') {
+        // Kontrol volume: bar tipis + kontrol "◀ 50% ▶" rapi tanpa tumpang tindih
+        const barW = 52;
+        const barH = 4;
+        const valText = makeText(`◀ ${row.percent}% ▶`, 'meta', focused ? COLORS.onAccent : COLORS.accent);
+        valText.anchor.set(1, 0.5);
+        valText.position.set(rightX, y + h / 2);
+        this.content.addChild(valText);
+
+        const barX = rightX - 78 - barW;
+        const barY = y + Math.round((h - barH) / 2);
+        const barGfx = new Graphics();
+        barGfx.rect(barX, barY, barW, barH).fill({
+          color: focused ? COLORS.onAccent : COLORS.canvas,
+          alpha: focused ? 0.25 : 0.85,
+        });
+        const fillW = Math.round((barW * Math.max(0, Math.min(100, row.percent))) / 100);
+        if (fillW > 0) {
+          barGfx.rect(barX, barY, fillW, barH).fill({
+            color: focused ? COLORS.onAccent : COLORS.accent,
+          });
+        }
+        this.content.addChild(barGfx);
+      } else if (row.value) {
+        const displayValue = row.left && row.right ? `◀ ${row.value} ▶` : row.value;
+        const val = makeText(displayValue, 'meta', focused ? COLORS.onAccent : COLORS.accent);
+        val.anchor.set(1, 0.5);
+        val.position.set(rightX, y + h / 2);
+        this.content.addChild(val);
+      }
+
+      // Interaksi klik/hover pada baris
+      const hit = new Graphics();
+      hit.rect(x, y, w, h).fill({ color: 0xffffff, alpha: 0.001 });
+      hit.eventMode = 'static';
+      hit.cursor = 'pointer';
+      hit.on('pointerover', () => {
+        if (this.focus !== i && !this.capturing) {
+          this.focus = i;
+          this.rebuild();
+        }
+      });
+      hit.on('pointertap', (e: FederatedPointerEvent) => {
+        if (this.capturing) return;
+        this.focus = i;
+        if (row.left && row.right && !row.activate) {
+          const local = e.getLocalPosition(this.content);
+          if (local.x < rightX - 36) row.left();
+          else row.right();
+        } else {
+          row.activate?.();
+        }
+      });
+      this.content.addChild(hit);
+
+      y += h + SettingsView.ROW_GAP;
     });
 
-    this.contentHeight = y + 20;
-    this.maxScrollY = Math.max(0, this.contentHeight - SettingsView.INNER_H);
-    this.scrollY = Math.min(this.scrollY, this.maxScrollY);
+    this.contentHeight = Math.max(0, y - SettingsView.ROW_GAP);
+    this.maxScrollY = Math.max(0, this.contentHeight - SettingsView.VIEW_H);
+    this.scrollY = Math.max(0, Math.min(this.maxScrollY, this.scrollY));
+    this.updateScrollPosition();
+  }
 
-    // Position content with scroll offset
-    this.content.position.set(0, startY - this.scrollY);
+  private updateScrollPosition(): void {
+    this.content.position.set(0, SettingsView.VIEW_Y - this.scrollY);
+    this.drawScrollbar();
+  }
 
-    // Message (below scroll area, inside panel)
-    if (this.message) {
-      const msg = makeText(this.message, 'micro', COLORS.accent, SettingsView.INNER_W, 'center');
-      msg.anchor.set(0.5, 0);
-      msg.position.set(INTERNAL_W / 2, SettingsView.INNER_Y + SettingsView.INNER_H + 14);
-      this.content.addChild(msg);
-    }
+  private drawScrollbar(): void {
+    this.scrollbar.clear();
+    if (this.maxScrollY <= 0) return;
+
+    const trackX = SettingsView.PANEL_X + SettingsView.PANEL_W - 7;
+    const trackY = SettingsView.VIEW_Y;
+    const trackH = SettingsView.VIEW_H;
+    const trackW = 2;
+
+    this.scrollbar.rect(trackX, trackY, trackW, trackH).fill({ color: COLORS.borderMuted, alpha: 0.5 });
+
+    const thumbH = Math.max(20, Math.round((SettingsView.VIEW_H / this.contentHeight) * trackH));
+    const ratio = this.maxScrollY > 0 ? this.scrollY / this.maxScrollY : 0;
+    const thumbY = trackY + Math.round(ratio * (trackH - thumbH));
+
+    this.scrollbar.rect(trackX, thumbY, trackW, thumbH).fill({ color: COLORS.border, alpha: 0.95 });
   }
 
   private async beginCapture(action: InputAction): Promise<void> {
@@ -335,70 +496,29 @@ export class SettingsView extends Container {
     const input = this.game.input;
     if (this.rows.length === 0) return;
 
-    let changed = false;
     if (input.wasPressed('move_up')) {
-      this.focus = (this.focus - 1 + this.rows.length) % this.rows.length;
-      this.game.audio.playSfx('sfx_ui');
-      this.scrollY = this.clampScrollY();
-      changed = true;
+      this.moveFocus(-1);
     } else if (input.wasPressed('move_down')) {
-      this.focus = (this.focus + 1) % this.rows.length;
-      this.game.audio.playSfx('sfx_ui');
-      this.scrollY = this.clampScrollY();
-      changed = true;
+      this.moveFocus(1);
     } else if (input.wasPressed('move_left')) {
       this.rows[this.focus]?.left?.();
-      changed = true;
     } else if (input.wasPressed('move_right')) {
       this.rows[this.focus]?.right?.();
-      changed = true;
     } else if (input.wasPressed('interact')) {
       this.rows[this.focus]?.activate?.();
-      changed = true;
     }
-
-    if (changed) {
-      this.ensureFocusVisible();
-      this.rebuild();
-    }
-  }
-
-  private clampScrollY(): number {
-    return Math.min(this.maxScrollY, Math.max(0, this.scrollY));
   }
 
   private ensureFocusVisible(): void {
-    const startX = SettingsView.INNER_X;
-    const startY = SettingsView.INNER_Y;
-    const focusScreenY = startY + 32 + this.focus * (SettingsView.ROW_H + 4); // 32 offset for potential header
-
-    if (focusScreenY < startY + 32) {
-      // Focus is above visible area
-      // Find the actual row Y by counting rows before focus
-      let rowY = 0;
-      for (let i = 0; i < this.focus; i++) {
-        const r = this.rows[i];
-        if (r?.section) {
-          rowY += SettingsView.SECTION_HEADER_H + 8;
-        } else {
-          rowY += SettingsView.ROW_H;
-        }
-      }
-      this.scrollY = Math.max(0, rowY + startY - 32 - 8);
-    } else if (focusScreenY > startY + SettingsView.INNER_H) {
-      // Focus is below visible area
-      let rowY = 0;
-      for (let i = 0; i <= this.focus; i++) {
-        const r = this.rows[i];
-        if (r?.section) {
-          rowY += SettingsView.SECTION_HEADER_H + 8;
-        } else {
-          rowY += SettingsView.ROW_H;
-        }
-      }
-      this.scrollY = Math.max(0, rowY + this.scrollY - (startY + SettingsView.INNER_H));
+    const b = this.rowBounds[this.focus];
+    if (!b) return;
+    const top = b.y;
+    const bottom = b.y + b.h;
+    if (top < this.scrollY) {
+      this.scrollY = top;
+    } else if (bottom > this.scrollY + SettingsView.VIEW_H) {
+      this.scrollY = bottom - SettingsView.VIEW_H;
     }
-
-    this.scrollY = this.clampScrollY();
+    this.scrollY = Math.max(0, Math.min(this.maxScrollY, this.scrollY));
   }
 }

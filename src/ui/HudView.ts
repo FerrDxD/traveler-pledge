@@ -3,7 +3,7 @@ import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { AssetLoader } from '@/assets/AssetLoader';
 import type { HudModel } from './hudModel';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
-import { drawPanel, makeText } from './primitives';
+import { drawPanel, makeText, type PanelOpts } from './primitives';
 
 export class HudView extends Container {
   private bg = new Graphics();
@@ -52,10 +52,12 @@ export class HudView extends Container {
     this.bossName = makeText('', 'micro', COLORS.fg);
     this.bossHp = makeText('', 'micro', COLORS.meta);
     this.bossHp.anchor.set(1, 0);
-    this.hpLabel.position.set(14, 12);
-    this.hpText.position.set(132, 12);
-    this.stLabel.position.set(14, 24);
-    this.stText.position.set(132, 24);
+    this.hpLabel.position.set(16, 13);
+    this.hpText.anchor.set(1, 0);
+    this.hpText.position.set(188, 13);
+    this.stLabel.position.set(16, 26);
+    this.stText.anchor.set(1, 0);
+    this.stText.position.set(188, 26);
     // Skill indicator (T10) - di kanan atas, di bawah jam
     this.skillBg = new Graphics();
     this.addChild(this.skillBg);
@@ -105,21 +107,28 @@ export class HudView extends Container {
     this.promptKey = key;
   }
 
+  /** Gambar kotak panel tanpa memanggil g.clear() agar elemen HUD lain tidak terhapus. */
+  private drawBox(g: Graphics, x: number, y: number, w: number, h: number, opts: PanelOpts = {}): void {
+    g.rect(x, y, w, h).fill({ color: opts.fill ?? COLORS.surface, alpha: opts.alpha ?? 0.94 });
+    g.rect(x, y, w, h).stroke({ width: 1, color: opts.border ?? COLORS.border, alpha: 0.9 });
+    if (opts.accent) g.rect(x, y, w, 1).fill({ color: COLORS.accent });
+  }
+
   updateHud(model: HudModel): void {
     const g = this.bg;
     g.clear();
 
     // --- vital (kiri atas) ---
-    drawPanel(g, 8, 8, 196, 38);
-    this.drawBar(g, 34, 13, 92, 8, model.hp.ratio, COLORS.hp);
-    this.drawBar(g, 34, 26, 92, 8, model.stamina.ratio, COLORS.stamina);
+    this.drawBox(g, 8, 8, 188, 38);
+    this.drawBar(g, 36, 14, 92, 8, model.hp.ratio, COLORS.hp);
+    this.drawBar(g, 36, 27, 92, 8, model.stamina.ratio, COLORS.stamina);
     this.hpText.text = `${model.hp.value}/${model.hp.max}${model.hp.label ? ' ' + model.hp.label : ''}`;
     this.hpText.style.fill = model.hp.label === 'KRITIS' || model.hp.label === 'HABIS' ? COLORS.danger : COLORS.fg;
     this.stText.text = `${model.stamina.value}/${model.stamina.max}${model.stamina.label ? ' ' + model.stamina.label : ''}`;
     this.stText.style.fill = model.stamina.label === 'HABIS' ? COLORS.danger : COLORS.fg;
 
     // --- chip jam (kanan atas) ---
-    drawPanel(g, 308, 8, 164, 20);
+    this.drawBox(g, 308, 8, 164, 20);
     this.clockText.text = model.clock.chip;
     this.clockText.position.set(390, 18);
 
@@ -134,8 +143,12 @@ export class HudView extends Container {
     for (let i = 0; i < 3; i++) {
       const s = model.bag[i]!;
       const x = 8 + i * 40;
-      drawPanel(g, x, baseY, 36, 36, { fill: COLORS.surface, border: s.empty ? COLORS.borderMuted : COLORS.border, alpha: 0.94 });
-      // nomor slot kecil di kiri atas
+      this.drawBox(g, x, baseY, 36, 36, {
+        fill: COLORS.surface,
+        border: s.empty ? COLORS.borderMuted : COLORS.border,
+        alpha: 0.94,
+      });
+      // ikon item
       const icon = this.slotIcons[i]!;
       if (s.icon) {
         try {
@@ -171,8 +184,8 @@ export class HudView extends Container {
       this.lifestealText.text = ls.text;
       const w = Math.ceil(this.lifestealText.width) + 14;
       const x = 472 - w;
-      const y = 216;
-      drawPanel(g, x, y, w, 18, {
+      const y = 218;
+      this.drawBox(g, x, y, w, 18, {
         fill: ls.justHealed ? COLORS.surfaceAlt : COLORS.surface,
         border: ls.justHealed ? COLORS.ok : COLORS.border,
         alpha: 0.94,
@@ -186,7 +199,7 @@ export class HudView extends Container {
 
     // --- indikator dodge (kanan bawah) ---
     const dodgeColor = !model.dodge.ready ? COLORS.meta : COLORS.accent;
-    drawPanel(g, 354, 242, 118, 20, { border: model.dodge.ready ? COLORS.accent : COLORS.border });
+    this.drawBox(g, 354, 242, 118, 20, { border: model.dodge.ready ? COLORS.accent : COLORS.border });
     this.dodgeText.text = model.dodge.ready ? `◇ ${model.dodge.text}` : `◆ ${model.dodge.text}`;
     this.dodgeText.style.fill = dodgeColor;
     this.dodgeText.position.set(413, 252);
@@ -197,33 +210,33 @@ export class HudView extends Container {
       this.promptText.style.fill = COLORS.fg;
       const w = Math.ceil(this.promptText.width) + 18;
       const x = Math.round(INTERNAL_W / 2 - w / 2);
-      drawPanel(g, x, 238, w, 18, { accent: false, border: COLORS.accent });
-      this.promptText.position.set(INTERNAL_W / 2, 247);
+      this.drawBox(g, x, 242, w, 20, { accent: false, border: COLORS.accent });
+      this.promptText.position.set(INTERNAL_W / 2, 252);
       this.promptText.visible = true;
     } else {
       this.promptText.visible = false;
     }
 
-    // --- toast (tengah atas) ---
+    // --- toast (tengah atas, 6px di bawah panel vital y=8..46) ---
     if (model.toast) {
       this.toastText.text = model.toast;
       const w = Math.ceil(this.toastText.width) + 18;
       const x = Math.round(INTERNAL_W / 2 - w / 2);
-      drawPanel(g, x, 40, w, 18, { accent: true, alpha: 0.95 });
-      this.toastText.position.set(INTERNAL_W / 2, 49);
+      this.drawBox(g, x, 52, w, 18, { accent: true, alpha: 0.95 });
+      this.toastText.position.set(INTERNAL_W / 2, 61);
       this.toastText.visible = true;
     } else {
       this.toastText.visible = false;
     }
 
-    // --- bar boss (tengah atas) ---
+    // --- bar boss (tengah atas, di bawah toast) ---
     if (model.boss) {
-      drawPanel(g, 140, 62, 200, 30);
+      this.drawBox(g, 140, 76, 200, 30);
       this.bossName.text = model.boss.name;
-      this.bossName.position.set(146, 66);
+      this.bossName.position.set(146, 80);
       this.bossHp.text = model.boss.text;
-      this.bossHp.position.set(334, 66);
-      this.drawBar(g, 146, 81, 188, 7, model.boss.ratio, COLORS.danger);
+      this.bossHp.position.set(334, 80);
+      this.drawBar(g, 146, 95, 188, 7, model.boss.ratio, COLORS.danger);
       this.bossName.visible = true;
       this.bossHp.visible = true;
     } else {
@@ -246,8 +259,8 @@ export class HudView extends Container {
 
   /** Render skill indicator: icon + cooldown sweep + Q label + ready state. */
   private renderSkill(g: Graphics, skill: HudModel['skill']): void {
-    const x = 442; // kanan atas, di bawah jam (308+164/2 ≈ 390, +52 = 442)
-    const y = 40;
+    const x = 456; // kanan atas, tepi kanan sejajar chip jam (472)
+    const y = 50; // top edge 34, jarak 6px di bawah chip jam (8..28)
     const size = 28;
     const pad = 2;
     this.skillBg.clear();

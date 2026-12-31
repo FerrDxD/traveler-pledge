@@ -16,8 +16,9 @@ export class MenuScene implements Scene {
   readonly blocksRender = true;
 
   private bg = new Graphics();
+  private panel = new Graphics();
   private title = makeText('A TRAVELER PLEDGE', 'display', COLORS.accent);
-  private subtitle = makeText('Demo MVP · 0.1.0', 'meta', COLORS.meta);
+  private subtitle = makeText('Demo MVP · 0.1.0', 'micro', COLORS.meta);
   private content = new Container();
   private hint = makeText('↑↓ pilih · E/Enter/klik konfirmasi', 'micro', COLORS.meta);
   private message = makeText('', 'micro', COLORS.danger, 440, 'center');
@@ -27,17 +28,18 @@ export class MenuScene implements Scene {
   private summaries: SaveSummary[] = [];
   private busy = false;
   private settingsView: SettingsView | null = null;
+  private slotFocusFrame: Graphics | null = null;
   private dead = false;
 
   constructor(private game: Services) {
-    this.view.addChild(this.bg, this.title, this.subtitle, this.content, this.hint, this.message);
-    this.title.anchor.set(0.5);
-    this.title.position.set(INTERNAL_W / 2, 46);
-    this.subtitle.anchor.set(0.5);
-    this.subtitle.position.set(INTERNAL_W / 2, 66);
-    this.hint.anchor.set(0.5);
+    this.view.addChild(this.bg, this.panel, this.title, this.subtitle, this.content, this.hint, this.message);
+    this.title.anchor.set(0.5, 0);
+    this.title.position.set(INTERNAL_W / 2, 36);
+    this.subtitle.anchor.set(0.5, 0);
+    this.subtitle.position.set(INTERNAL_W / 2, 60);
+    this.hint.anchor.set(0.5, 0);
     this.hint.position.set(INTERNAL_W / 2, INTERNAL_H - 14);
-    this.message.anchor.set(0.5);
+    this.message.anchor.set(0.5, 0);
     this.message.position.set(INTERNAL_W / 2, INTERNAL_H - 30);
   }
 
@@ -113,12 +115,12 @@ export class MenuScene implements Scene {
       g.rect(x - 10, 206 - h, 20, 14).fill({ color: COLORS.world });
       g.rect(x - 6, 198 - h, 12, 10).fill({ color: COLORS.worldAlt });
     }
-    // pijakan panel tengah
-    g.rect(130, 84, 220, 124).fill({ color: COLORS.canvas, alpha: 0.35 });
   }
 
   private clearContent(): void {
     this.buttons = [];
+    this.slotFocusFrame = null;
+    this.panel.clear();
     this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
     if (this.settingsView) {
       if (this.settingsView.parent === this.view) this.view.removeChild(this.settingsView);
@@ -127,8 +129,8 @@ export class MenuScene implements Scene {
     }
   }
 
-  private addButton(label: string, onClick: () => void, x: number, y: number, w: number, disabled = false, kind: 'body' | 'meta' | 'micro' = 'body'): Button {
-    const b = new Button(label, onClick, { w, kind });
+  private addButton(label: string, onClick: () => void, x: number, y: number, w: number, disabled = false, kind: 'body' | 'meta' | 'micro' = 'body', h?: number): Button {
+    const b = new Button(label, onClick, { w, kind, h });
     b.position.set(x, y);
     b.setDisabled(disabled);
     b.on('pointerover', () => {
@@ -143,6 +145,17 @@ export class MenuScene implements Scene {
   private setFocus(i: number): void {
     this.focusIdx = i;
     this.buttons.forEach((b, k) => b.setFocused(k === i));
+    this.drawSlotFocusFrame();
+  }
+
+  private drawSlotFocusFrame(): void {
+    if (!this.slotFocusFrame) return;
+    this.slotFocusFrame.clear();
+    const b = this.buttons[this.focusIdx];
+    if (!b || b.alpha >= 1) return;
+    this.slotFocusFrame
+      .rect(b.x - 1, b.y - 1, b.buttonWidth + 2, b.buttonHeight + 2)
+      .stroke({ width: 1, color: COLORS.accent, alpha: 1 });
   }
 
   private resetFocus(): void {
@@ -186,80 +199,173 @@ export class MenuScene implements Scene {
 
     if (this.mode === 'main') {
       this.title.text = 'A TRAVELER PLEDGE';
+      this.title.style.fill = COLORS.accent;
+      this.title.position.set(INTERNAL_W / 2, 34);
       this.subtitle.text = 'Demo MVP · 0.1.0';
+      this.subtitle.position.set(INTERNAL_W / 2, 60);
       this.hint.text = '↑↓ pilih · E/Enter/klik konfirmasi';
+      this.hint.position.set(INTERNAL_W / 2, INTERNAL_H - 14);
+      this.message.position.set(INTERNAL_W / 2, 224);
+
+      // Garis aksen tipis di bawah judul
+      this.panel.rect(160, 54, 160, 1).fill({ color: COLORS.borderMuted, alpha: 0.7 });
+
+      // Kartu menu utama berbingkai tegas
+      const cardG = new Graphics();
+      drawPanel(cardG, 140, 80, 200, 136, { accent: true, alpha: 0.94 });
+      this.content.addChild(cardG);
+
       const anySave = this.summaries.length > 0;
-      this.addButton('Game Baru', () => this.openSlots('slots-new'), 150, 96, 180);
-      this.addButton('Lanjutkan', () => this.openSlots('slots-load'), 150, 122, 180, !anySave);
+      this.addButton('Game Baru', () => this.openSlots('slots-new'), 156, 94, 168, false, 'body', 22);
+      this.addButton('Lanjutkan', () => this.openSlots('slots-load'), 156, 124, 168, !anySave, 'body', 22);
       this.addButton('Pengaturan', () => {
         this.mode = 'settings';
         this.rebuild();
-      }, 150, 148, 180);
+      }, 156, 154, 168, false, 'body', 22);
       this.addButton('Kredit', () => {
         this.mode = 'credits';
         this.rebuild();
-      }, 150, 174, 180);
+      }, 156, 184, 168, false, 'body', 22);
       this.resetFocus();
       return;
     }
 
     if (this.mode === 'credits') {
+      drawPanel(this.panel, 36, 16, 408, 238, { accent: true });
       this.title.text = 'Kredit';
+      this.title.style.fill = COLORS.fg;
+      this.title.position.set(INTERNAL_W / 2, 25);
       this.subtitle.text = '';
+      this.subtitle.visible = false;
       this.hint.text = 'Esc / Enter pada Kembali';
-      const lines = [
-        'A Traveler Pledge — Demo MVP 0.1.0',
-        'Dibuat dengan PixiJS v8, TypeScript, Vite, Howler.js.',
-        '',
-        'Sprite, tileset, peta, musik, dan efek suara dibuat sendiri',
-        'melalui generator aset di folder scripts/ (tanpa aset berlisensi pihak ketiga).',
-        '',
-        'Font yang dipakai saat ini adalah fallback monospace sistem.',
-        'Nama font piksel (Press Start 2P / VT323) belum dibundel (A-02).',
+      this.hint.position.set(INTERNAL_W / 2, 256);
+
+      const x = 52;
+      const w = 376;
+      this.panel.rect(x, 46, w, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
+      const appTitle = makeText('A Traveler Pledge — Demo MVP 0.1.0', 'meta', COLORS.accent, w, 'center');
+      appTitle.anchor.set(0.5, 0);
+      appTitle.position.set(INTERNAL_W / 2, 52);
+      this.content.addChild(appTitle);
+
+      const cards: { title: string; body: string }[] = [
+        {
+          title: 'TEKNOLOGI',
+          body: 'PixiJS v8 · TypeScript · Vite · Howler.js',
+        },
+        {
+          title: 'ASET & AUDIO',
+          body: 'Sprite, tileset, peta, musik & SFX dibuat via scripts/ (tanpa aset pihak ketiga).',
+        },
+        {
+          title: 'TIPOGRAFI',
+          body: 'Monospace sistem. Font piksel belum dibundel (A-02).',
+        },
       ];
-      lines.forEach((ln, i) => {
-        const t = makeText(ln, i === 0 ? 'meta' : 'micro', i === 0 ? COLORS.accent : COLORS.fg, 400, 'center');
-        t.anchor.set(0.5, 0);
-        t.position.set(INTERNAL_W / 2, 86 + i * 15);
-        this.content.addChild(t);
-      });
+
+      let cy = 72;
+      for (const c of cards) {
+        const lbl = makeText(c.title, 'micro', COLORS.meta);
+        lbl.position.set(x + 12, cy + 5);
+
+        const body = makeText(c.body, 'micro', COLORS.fg, w - 22);
+        body.position.set(x + 12, cy + 17);
+
+        const ch = Math.max(34, Math.ceil(17 + body.height + 6));
+
+        const box = new Graphics();
+        box.rect(x, cy, w, ch).fill({ color: COLORS.surfaceAlt, alpha: 0.72 });
+        box.rect(x, cy, w, ch).stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.8 });
+        box.rect(x + 2, cy + 5, 2, ch - 10).fill({ color: COLORS.accent, alpha: 0.7 });
+        this.content.addChild(box, lbl, body);
+
+        cy += ch + 6;
+      }
+
       this.addButton('Kembali', () => {
         this.mode = 'main';
         this.rebuild();
-      }, 190, 226, 100, false, 'meta');
+      }, 332, 222, 96, false, 'meta', 20);
       this.resetFocus();
       return;
     }
 
     // slots-new / slots-load
     const isNew = this.mode === 'slots-new';
+    drawPanel(this.panel, 36, 16, 408, 238, { accent: true });
     this.title.text = isNew ? 'Game Baru' : 'Lanjutkan';
+    this.title.style.fill = COLORS.fg;
+    this.title.position.set(INTERNAL_W / 2, 24);
     this.subtitle.text = 'Pilih slot simpanan';
-    this.hint.text = '↑↓ pilih slot · E/Enter/klik konfirmasi · Impor/Ekspor dengan mouse';
+    this.subtitle.position.set(INTERNAL_W / 2, 43);
+    this.hint.text = '↑↓ pilih slot · Enter konfirmasi · Impor/Ekspor dengan mouse';
+    this.hint.position.set(INTERNAL_W / 2, 256);
+    this.message.position.set(INTERNAL_W / 2, 198);
+
+    const x = 52;
+    const w = 376;
+    const slotW = 272;
+    const slotH = 34;
+    this.panel.rect(x, 58, w, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
+
     for (let slot = 0; slot < SAVE_SLOT_COUNT; slot++) {
       const has = !!this.summaryOf(slot);
-      const label = `Slot ${slot + 1} — ${this.describe(slot)}`;
-      const y = 92 + slot * 30;
-      this.addButton(
-        label,
+      const y = 70 + slot * 42;
+      const disabled = !isNew && !has;
+
+      const b = this.addButton(
+        '',
         () => void this.chooseSlot(slot, isNew),
-        36,
+        x,
         y,
-        300,
-        !isNew && !has,
+        slotW,
+        disabled,
         'meta',
+        slotH,
       );
-      const imp = this.addButton('Impor', () => this.pickImportFile(slot), 342, y, 52, false, 'micro');
+      b.alpha = 0.001;
+
+      const card = new Graphics();
+      card.rect(x, y, slotW, slotH).fill({
+        color: COLORS.surfaceAlt,
+        alpha: disabled ? 0.42 : 0.82,
+      });
+      card.rect(x, y, slotW, slotH).stroke({
+        width: 1,
+        color: has ? COLORS.border : COLORS.borderMuted,
+        alpha: disabled ? 0.45 : 0.9,
+      });
+      this.content.addChild(card);
+
+      const sLbl = makeText(`SLOT ${slot + 1}`, 'micro', has ? COLORS.accent : COLORS.meta);
+      sLbl.position.set(x + 10, y + 5);
+      this.content.addChild(sLbl);
+
+      const status = makeText(has ? 'TERISI' : 'KOSONG', 'micro', has ? COLORS.ok : COLORS.meta);
+      status.anchor.set(1, 0);
+      status.position.set(x + slotW - 10, y + 5);
+      this.content.addChild(status);
+
+      const desc = makeText(this.describe(slot), 'meta', disabled ? COLORS.meta : COLORS.fg);
+      desc.position.set(x + 10, y + 17);
+      this.content.addChild(desc);
+
+      const imp = this.addButton('Impor', () => this.pickImportFile(slot), x + slotW + 6, y, 46, false, 'micro', slotH);
       imp.labelText.anchor.set(0.5);
-      const exp = this.addButton('Ekspor', () => void this.exportSlot(slot), 398, y, 48, !has, 'micro');
+      const exp = this.addButton('Ekspor', () => void this.exportSlot(slot), x + slotW + 58, y, 46, !has, 'micro', slotH);
       exp.labelText.anchor.set(0.5);
     }
+
     this.addButton('Kembali', () => {
       this.mode = 'main';
       void this.refreshSummaries().then(() => this.rebuild());
-    }, 190, 190, 100, false, 'meta');
+    }, 332, 222, 96, false, 'meta', 20);
+
     // fokus keyboard hanya pada tombol slot dan Kembali
-    this.buttons = this.buttons.filter((b) => b.buttonWidth >= 100);
+    this.buttons = this.buttons.filter((b) => b.buttonWidth >= 96);
+    this.slotFocusFrame = new Graphics();
+    this.content.addChild(this.slotFocusFrame);
     this.resetFocus();
   }
 
