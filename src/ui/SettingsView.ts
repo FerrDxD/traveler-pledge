@@ -1,4 +1,4 @@
-// Tampilan pengaturan: volume musik/SFX, kurangi guncangan layar, remap tombol, reset.
+// Tampilan pengaturan: volume musik/SFX, kurangi guncangan layar, remap tombol, reset, simpan.
 import { Container, Graphics } from 'pixi.js';
 import type { Services } from '@/core/Services';
 import { INPUT_ACTIONS, actionLabel, keyLabel, type InputAction } from '@/input/bindings';
@@ -13,6 +13,7 @@ interface Row {
   left?: () => void;
   right?: () => void;
   activate?: () => void;
+  section?: string;
 }
 
 export class SettingsView extends Container {
@@ -59,7 +60,13 @@ export class SettingsView extends Container {
     if (this.destroyed) return;
     this.focus = Math.min(this.focus, Math.max(0, this.rows.length - 1));
     this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
-    drawPanel(this.panel, 40, 36, 400, 206, { accent: true });
+
+    const panelX = 60;
+    const panelY = 36;
+    const panelW = INTERNAL_W - 120;
+    const panelH = INTERNAL_H - 72;
+    drawPanel(this.panel, panelX, panelY, panelW, panelH, { accent: true });
+
     this.titleText.text = this.page === 'main' ? 'Pengaturan' : 'Petakan Ulang Tombol';
     this.hintText.text =
       this.page === 'main'
@@ -71,6 +78,8 @@ export class SettingsView extends Container {
     if (this.page === 'main') {
       const s = this.s;
       const rows: Row[] = [
+        // Section: Audio
+        { label: 'Audio', value: '', section: 'audio' },
         {
           label: 'Volume Musik',
           value: `${s.musicVolume}`,
@@ -83,6 +92,8 @@ export class SettingsView extends Container {
           left: () => void this.applySettings({ ...this.s, sfxVolume: Math.max(0, this.s.sfxVolume - 5) }),
           right: () => void this.applySettings({ ...this.s, sfxVolume: Math.min(100, this.s.sfxVolume + 5) }),
         },
+        // Section: Display
+        { label: 'Tampilan', value: '', section: 'display' },
         {
           label: 'Guncangan Layar',
           value: s.reduceScreenShake ? 'Dikurangi' : 'Normal',
@@ -90,21 +101,24 @@ export class SettingsView extends Container {
           right: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
           activate: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
         },
-      ];
-      // remap butuh tombol keyboard, jadi dilewati di perangkat sentuh
-      if (!this.touch) {
-        rows.push({
-          label: 'Petakan Ulang Tombol',
-          value: 'Ubah ›',
-          activate: () => {
-            this.page = 'keys';
-            this.focus = 0;
-            this.message = '';
-            this.rebuild();
-          },
-        });
-      }
-      rows.push(
+        // Section: Controls
+        { label: 'Kontrol', value: '', section: 'controls' },
+        ...(!this.touch
+          ? [
+              {
+                label: 'Petakan Ulang Tombol',
+                value: 'Ubah ›',
+                activate: () => {
+                  this.page = 'keys';
+                  this.focus = 0;
+                  this.message = '';
+                  this.rebuild();
+                },
+              },
+            ]
+          : []),
+        // Section: Actions
+        { label: 'Tindakan', value: '', section: 'actions' },
         {
           label: 'Simpan',
           value: '',
@@ -132,61 +146,92 @@ export class SettingsView extends Container {
           value: '',
           activate: () => this.onBack(),
         },
-      );
+      ];
       this.rows = rows;
-      this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 16);
     } else {
-      this.rows = INPUT_ACTIONS.map((action) => ({
-        label: actionLabel(action),
-        value: this.s.bindings[action].map(keyLabel).join(' / '),
-        activate: () => void this.beginCapture(action),
-      }));
-      this.rows.push({
-        label: 'Kembali',
-        value: '',
-        activate: () => {
-          this.page = 'main';
-          this.focus = 0;
-          this.message = '';
-          this.rebuild();
+      this.rows = [
+        { label: 'Petakan Ulang Tombol', value: '', section: 'keys' },
+        ...INPUT_ACTIONS.map((action) => ({
+          label: actionLabel(action),
+          value: this.s.bindings[action].map(keyLabel).join(' / '),
+          activate: () => void this.beginCapture(action),
+        })),
+        {
+          label: 'Kembali',
+          value: '',
+          activate: () => {
+            this.page = 'main';
+            this.focus = 0;
+            this.message = '';
+            this.rebuild();
+          },
         },
-      });
+      ];
     }
 
-    const startY = 58;
-    const rowH = this.page === 'main' ? 24 : 13.5;
+    const startY = 60;
+    const rowH = 28;
+    const sectionGap = 18;
+    const labelX = panelX + 24;
+    const valueX = panelX + panelW - 24;
+    const rowBgW = panelW - 48;
+    const hitH = 26;
+
+    let y = startY;
     this.rows.forEach((row, i) => {
       const focused = i === this.focus;
-      const y = startY + i * rowH;
-      const g = new Graphics();
-      g.rect(54, y, 372, Math.min(rowH - 2, 20)).fill({ color: focused ? COLORS.accent : COLORS.surfaceAlt, alpha: focused ? 0.95 : 0.75 });
-      g.rect(54, y, 372, Math.min(rowH - 2, 20)).stroke({ width: 1, color: focused ? COLORS.accent : COLORS.borderMuted, alpha: 0.9 });
-      this.content.addChild(g);
-      const label = makeText(row.label, this.page === 'main' ? 'body' : 'meta', focused ? COLORS.onAccent : COLORS.fg);
-      label.position.set(62, y + (this.page === 'main' ? 4 : 1));
-      if (this.page === 'keys') label.scale.set(0.8);
-      this.content.addChild(label);
-      if (row.value) {
-        const val = makeText(row.value, this.page === 'main' ? 'meta' : 'micro', focused ? COLORS.onAccent : COLORS.accent);
-        val.anchor.set(1, 0);
-        val.position.set(418, y + (this.page === 'main' ? 5 : 2));
-        this.content.addChild(val);
+
+      // Draw section header
+      if (row.section) {
+        if (y > startY) y += sectionGap / 2;
+        const sectionText = makeText(row.label.toUpperCase(), 'micro', COLORS.meta);
+        sectionText.position.set(labelX, y);
+        this.content.addChild(sectionText);
+        y += 16;
       }
-      // area klik per baris
-      const hit = new Button('', () => {
-        this.focus = i;
-        row.activate?.();
-      }, { w: 372, h: Math.min(rowH - 2, 20) });
-      hit.position.set(54, y);
-      hit.alpha = 0.001;
-      this.content.addChild(hit);
+
+      if (!row.section) {
+        const bg = new Graphics();
+        const bgColor = focused ? COLORS.accent : COLORS.surfaceAlt;
+        const bgAlpha = focused ? 0.95 : 0.6;
+        const borderColor = focused ? COLORS.accent : COLORS.borderMuted;
+        bg.rect(labelX - 12, y - 2, rowBgW + 24, hitH + 4).fill({ color: bgColor, alpha: bgAlpha });
+        bg.rect(labelX - 12, y - 2, rowBgW + 24, hitH + 4).stroke({ width: focused ? 2 : 1, color: borderColor, alpha: focused ? 1 : 0.8 });
+        this.content.addChild(bg);
+
+        const label = makeText(row.label, 'body', focused ? COLORS.onAccent : COLORS.fg);
+        label.position.set(labelX, y + 5);
+        this.content.addChild(label);
+
+        if (row.value) {
+          const val = makeText(row.value, 'meta', focused ? COLORS.onAccent : COLORS.accent);
+          val.anchor.set(1, 0);
+          val.position.set(valueX, y + 5);
+          this.content.addChild(val);
+        }
+
+        // clickable area
+        const hit = new Button('', () => {
+          this.focus = i;
+          row.activate?.();
+        }, { w: rowBgW + 24, h: hitH + 4 });
+        hit.position.set(labelX - 12, y - 2);
+        hit.alpha = 0.001;
+        this.content.addChild(hit);
+
+        y += rowH;
+      }
     });
+
+    // message
     if (this.message) {
-      const msg = makeText(this.message, 'micro', COLORS.accent, 380, 'center');
+      y += 12;
+      const msg = makeText(this.message, 'micro', COLORS.accent, panelW - 48, 'center');
       msg.anchor.set(0.5, 0);
-      msg.position.set(INTERNAL_W / 2, this.page === 'keys' ? 240 : 224);
+      msg.position.set(INTERNAL_W / 2, y);
       this.content.addChild(msg);
     }
+
     this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 16);
   }
 
