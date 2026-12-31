@@ -33,9 +33,43 @@ const HILT = h('#b07a3a');
 const DARK = h('#241a2c');
 const SLASH = h('#f5f7e8');
 
-function drawRegaraSide(anim: string, i: number): Canvas {
+type ArmorVariant = 'none' | 'leather' | 'demon';
+type WeaponVariant = 'rusty' | 'iron' | 'warden';
+
+interface RegaraPalette {
+  body: RGBA;
+  bodyD: RGBA;
+  belt: RGBA;
+  trim?: RGBA;
+  pauldron?: RGBA;
+  sword: RGBA;
+  swordD: RGBA;
+  hilt: RGBA;
+  slash: RGBA;
+}
+
+function getRegaraPalette(armor: ArmorVariant, weapon: WeaponVariant): RegaraPalette {
+  const baseArmor =
+    armor === 'leather'
+      ? { body: h('#8a5a34'), bodyD: h('#643e21'), belt: h('#3d2514'), trim: h('#b58453') }
+      : armor === 'demon'
+        ? { body: h('#3c2d4d'), bodyD: h('#281c36'), belt: h('#1b1224'), trim: h('#c24858'), pauldron: h('#523a63') }
+        : { body: TUNIC, bodyD: TUNIC_D, belt: h('#6b4a2a') };
+
+  const baseWeapon =
+    weapon === 'iron'
+      ? { sword: h('#eef4fb'), swordD: h('#b4c4d8'), hilt: h('#7b8fa8'), slash: h('#eef4fb') }
+      : weapon === 'warden'
+        ? { sword: h('#8cffb8'), swordD: h('#3fa66b'), hilt: h('#f2c14e'), slash: h('#b8ffd4') }
+        : { sword: SWORD, swordD: SWORD_D, hilt: HILT, slash: SLASH };
+
+  return { ...baseArmor, ...baseWeapon };
+}
+
+function drawRegaraSide(anim: string, i: number, armor: ArmorVariant = 'none', weapon: WeaponVariant = 'rusty'): Canvas {
   // menghadap kanan
   const c = new Canvas(16, 24);
+  const pal = getRegaraPalette(armor, weapon);
   let bob = 0;
   let l1 = 0;
   let l2 = 0;
@@ -55,15 +89,23 @@ function drawRegaraSide(anim: string, i: number): Canvas {
   c.box(6, 22 + bob + l2, 4, 2, shade(BOOTS, 0.8));
   c.box(8, 17 + bob + l1, 3, 5, PANTS);
   c.box(8, 22 + bob + l1, 4, 2, BOOTS);
-  // badan
-  c.box(5, 12 + bob, 6, 5, TUNIC);
-  c.rect(5, 16 + bob, 6, 1, h('#6b4a2a'));
-  c.rect(6, 12 + bob, 1, 4, TUNIC_D);
+  // badan (tunik / rompi kulit / zirah iblis)
+  c.box(5, 12 + bob, 6, 5, pal.body);
+  c.rect(5, 16 + bob, 6, 1, pal.belt);
+  c.rect(6, 12 + bob, 1, 4, pal.bodyD);
+  if (armor === 'leather' && pal.trim) {
+    c.rect(7, 12 + bob, 1, 4, pal.trim);
+    c.set(8, 16 + bob, SCARF);
+  }
+  if (armor === 'demon' && pal.trim) {
+    c.rect(5, 13 + bob, 6, 1, pal.trim);
+    if (pal.pauldron) c.box(8, 11 + bob, 3, 2, pal.pauldron);
+  }
   // syal
-  c.rect(5, 10 + bob, 6, 2, SCARF);
-  c.rect(4, 10 + bob, 1, 2, shade(SCARF, 0.85));
+  c.rect(5, 10 + bob, 6, 2, armor === 'demon' ? pal.trim ?? SCARF : SCARF);
+  c.rect(4, 10 + bob, 1, 2, shade(armor === 'demon' ? pal.trim ?? SCARF : SCARF, 0.85));
   // tangan depan
-  c.box(9, 12 + bob, 2, 4, SKIN);
+  c.box(9, 12 + bob, 2, 4, armor === 'demon' ? pal.bodyD : SKIN);
   // kepala
   c.box(5, 3 + bob, 7, 7, SKIN, OUTLINE);
   c.rect(4, 2 + bob, 7, 3, HAIR);
@@ -72,36 +114,44 @@ function drawRegaraSide(anim: string, i: number): Canvas {
   c.set(9, 7 + bob, DARK);
   // pedang tersarung
   if (anim !== 'attack' && anim !== 'parry') {
-    c.rect(12, 13 + bob, 1, 4, SWORD_D);
-    c.rect(11, 12 + bob, 3, 1, HILT);
+    const bladeLen = weapon === 'rusty' ? 4 : weapon === 'iron' ? 5 : 6;
+    c.rect(12, 13 + bob, 1, bladeLen, pal.swordD);
+    c.rect(11, 12 + bob, 3, 1, pal.hilt);
   }
   if (anim === 'attack') {
     if (i === 0) {
-      c.line(11, 11, 13, 6, SWORD);
-      c.set(11, 12, HILT);
+      c.line(11, 11, 13, weapon === 'rusty' ? 6 : 5, pal.sword);
+      c.set(11, 12, pal.hilt);
     } else if (i === 1) {
-      c.line(11, 14, 15, 14, SWORD);
-      c.line(12, 13, 15, 13, SLASH);
-      c.line(12, 15, 15, 15, SLASH);
+      c.line(11, 14, 15, 14, pal.sword);
+      c.line(12, 13, 15, 13, pal.slash);
+      c.line(12, 15, 15, 15, pal.slash);
       c.rect(10, 13, 2, 3, SKIN);
     } else {
-      c.line(11, 15, 14, 19, SWORD_D);
-      c.set(12, 20, SLASH);
+      c.line(11, 15, 14, 19, pal.swordD);
+      c.set(12, 20, pal.slash);
     }
   }
   if (anim === 'parry') {
-    c.line(11, 9, 14, 9, SCARF);
-    c.line(14, 9, 15, 12, SCARF);
-    c.line(15, 12, 14, 15, SCARF);
-    c.line(12, 10, 13, 14, SLASH);
+    c.line(11, 9, 14, 9, pal.hilt);
+    c.line(14, 9, 15, 12, pal.sword);
+    c.line(15, 12, 14, 15, pal.sword);
+    c.line(12, 10, 13, 14, pal.slash);
   }
   return c;
 }
 
-function drawRegara(anim: string, dir: 'down' | 'up' | 'left' | 'right', i: number): Canvas {
-  if (dir === 'left') return drawRegaraSide(anim, i).flippedH();
-  if (dir === 'right') return drawRegaraSide(anim, i);
+function drawRegara(
+  anim: string,
+  dir: 'down' | 'up' | 'left' | 'right',
+  i: number,
+  armor: ArmorVariant = 'none',
+  weapon: WeaponVariant = 'rusty',
+): Canvas {
+  if (dir === 'left') return drawRegaraSide(anim, i, armor, weapon).flippedH();
+  if (dir === 'right') return drawRegaraSide(anim, i, armor, weapon);
   const c = new Canvas(16, 24);
+  const pal = getRegaraPalette(armor, weapon);
   let bob = 0;
   let l1 = 0;
   let l2 = 0;
@@ -121,17 +171,33 @@ function drawRegara(anim: string, dir: 'down' | 'up' | 'left' | 'right', i: numb
   c.box(5, 22 + bob + l1, 3, 2, BOOTS);
   c.box(9, 17 + bob + l2, 2, 5, PANTS);
   c.box(9, 22 + bob + l2, 3, 2, BOOTS);
-  // badan
-  c.box(4, 12 + bob, 8, 5, TUNIC);
-  c.rect(4, 16 + bob, 8, 1, h('#6b4a2a'));
-  c.rect(4, 12 + bob, 1, 4, TUNIC_D);
-  c.rect(11, 12 + bob, 1, 4, TUNIC_D);
+  // badan (tunik / rompi kulit / zirah iblis)
+  c.box(4, 12 + bob, 8, 5, pal.body);
+  c.rect(4, 16 + bob, 8, 1, pal.belt);
+  c.rect(4, 12 + bob, 1, 4, pal.bodyD);
+  c.rect(11, 12 + bob, 1, 4, pal.bodyD);
+  if (armor === 'leather' && pal.trim) {
+    c.rect(6, 12 + bob, 1, 4, pal.trim);
+    c.rect(9, 12 + bob, 1, 4, pal.trim);
+    c.set(7, 16 + bob, SCARF);
+    c.set(8, 16 + bob, SCARF);
+  }
+  if (armor === 'demon' && pal.trim) {
+    c.rect(5, 13 + bob, 6, 1, pal.trim);
+    c.set(7, 14 + bob, pal.trim);
+    c.set(8, 14 + bob, pal.trim);
+    if (pal.pauldron) {
+      c.box(2, 11 + bob, 3, 2, pal.pauldron);
+      c.box(11, 11 + bob, 3, 2, pal.pauldron);
+    }
+  }
   // syal
-  c.rect(4, 10 + bob, 8, 2, SCARF);
-  c.rect(3, 11 + bob, 1, 2, shade(SCARF, 0.85));
+  const neckColor = armor === 'demon' ? pal.trim ?? SCARF : SCARF;
+  c.rect(4, 10 + bob, 8, 2, neckColor);
+  c.rect(3, 11 + bob, 1, 2, shade(neckColor, 0.85));
   // tangan
-  c.box(2, 12 + bob, 2, 4, SKIN);
-  c.box(12, 12 + bob, 2, 4, SKIN);
+  c.box(2, 12 + bob, 2, 4, armor === 'demon' ? pal.bodyD : SKIN);
+  c.box(12, 12 + bob, 2, 4, armor === 'demon' ? pal.bodyD : SKIN);
   // kepala
   c.box(4, 3 + bob, 8, 7, SKIN, OUTLINE);
   if (dir === 'up') {
@@ -149,39 +215,40 @@ function drawRegara(anim: string, dir: 'down' | 'up' | 'left' | 'right', i: numb
   }
   // pedang tersarung
   if (anim !== 'attack' && anim !== 'parry') {
-    c.rect(13, 12 + bob, 1, 4, SWORD_D);
-    c.rect(12, 11 + bob, 3, 1, HILT);
+    const bladeLen = weapon === 'rusty' ? 4 : weapon === 'iron' ? 5 : 6;
+    c.rect(13, 12 + bob, 1, bladeLen, pal.swordD);
+    c.rect(12, 11 + bob, 3, 1, pal.hilt);
   }
   if (anim === 'attack') {
     if (dir === 'down') {
       if (i === 0) {
-        c.line(12, 12, 14, 7, SWORD);
-        c.set(12, 13, HILT);
+        c.line(12, 12, 14, weapon === 'rusty' ? 7 : 6, pal.sword);
+        c.set(12, 13, pal.hilt);
       } else if (i === 1) {
         for (let x = 4; x <= 12; x++) {
           const y = 22 - Math.round(Math.abs(x - 8) * 0.4);
-          c.set(x, y, SLASH);
-          if (x > 5 && x < 11) c.set(x, y + 1, SWORD);
+          c.set(x, y, pal.slash);
+          if (x > 5 && x < 11) c.set(x, y + 1, pal.sword);
         }
         c.rect(11, 12, 2, 3, SKIN);
       } else {
-        c.line(8, 21, 4, 18, SWORD_D);
-        c.set(4, 17, SLASH);
+        c.line(8, 21, 4, 18, pal.swordD);
+        c.set(4, 17, pal.slash);
       }
     } else {
       if (i === 0) {
-        c.line(12, 12, 14, 7, SWORD);
-        c.set(12, 13, HILT);
+        c.line(12, 12, 14, weapon === 'rusty' ? 7 : 6, pal.sword);
+        c.set(12, 13, pal.hilt);
       } else if (i === 1) {
         for (let x = 4; x <= 12; x++) {
           const y = 1 + Math.round(Math.abs(x - 8) * 0.4);
-          c.set(x, y, SLASH);
-          if (x > 5 && x < 11) c.set(x, y + 1, SWORD);
+          c.set(x, y, pal.slash);
+          if (x > 5 && x < 11) c.set(x, y + 1, pal.sword);
         }
         c.rect(11, 10, 2, 3, SKIN);
       } else {
-        c.line(8, 2, 4, 5, SWORD_D);
-        c.set(4, 6, SLASH);
+        c.line(8, 2, 4, 5, pal.swordD);
+        c.set(4, 6, pal.slash);
       }
     }
   }
@@ -189,20 +256,124 @@ function drawRegara(anim: string, dir: 'down' | 'up' | 'left' | 'right', i: numb
     if (dir === 'down') {
       for (let x = 3; x <= 12; x++) {
         const y = 21 + Math.round(Math.abs(x - 8) * 0.6);
-        c.set(x, Math.min(23, y), x % 2 === 0 ? SCARF : SLASH);
+        c.set(x, Math.min(23, y), x % 2 === 0 ? pal.hilt : pal.slash);
       }
     } else {
       for (let x = 3; x <= 12; x++) {
         const y = 2 - Math.round(Math.abs(x - 8) * 0.6);
-        c.set(x, Math.max(0, y), x % 2 === 0 ? SCARF : SLASH);
+        c.set(x, Math.max(0, y), x % 2 === 0 ? pal.hilt : pal.slash);
       }
     }
   }
   return c;
 }
 
-function regaraFrame(anim: string, dir: 'down' | 'up' | 'left' | 'right', i: number): Canvas {
-  return drawRegara(anim, dir, i).addOutline(withAlpha(OUTLINE, 120));
+function regaraFrame(
+  anim: string,
+  dir: 'down' | 'up' | 'left' | 'right',
+  i: number,
+  armor: ArmorVariant = 'none',
+  weapon: WeaponVariant = 'rusty',
+): Canvas {
+  return drawRegara(anim, dir, i, armor, weapon).addOutline(withAlpha(OUTLINE, 120));
+}
+
+function bossWyvernFrame(i: number): Canvas {
+  const c = new Canvas(36, 32);
+  const flap = i % 2 === 0 ? -3 : 2;
+  const bob = i % 2 === 0 ? -1 : 1;
+  // sayap naga lebar
+  c.box(1, 7 + flap, 11, 8, h('#4a1936'));
+  c.box(24, 7 + flap, 11, 8, h('#4a1936'));
+  c.line(1, 6 + flap, 12, 12 + bob, h('#8c2f55'));
+  c.line(34, 6 + flap, 23, 12 + bob, h('#8c2f55'));
+  // ekor panjang melengkung
+  c.box(15, 22 + bob, 6, 8, h('#3b132b'));
+  c.rect(17, 27 + bob, 2, 4, h('#f29c38'));
+  // tubuh & dada bara
+  c.box(12, 9 + bob, 12, 14, h('#611e42'));
+  c.box(14, 12 + bob, 8, 8, h('#9e3656'));
+  c.rect(16, 14 + bob, 4, 5, h('#f2c14e'));
+  // kepala bertanduk
+  c.box(13, 3 + bob, 10, 7, h('#4d1636'));
+  c.line(13, 3 + bob, 10, 0, h('#260b1b'));
+  c.line(22, 3 + bob, 25, 0, h('#260b1b'));
+  c.set(15, 6 + bob, h('#ff5a3c'));
+  c.set(20, 6 + bob, h('#ff5a3c'));
+  return c.addOutline(withAlpha(OUTLINE, 220));
+}
+
+function demonGolemFrame(i: number): Canvas {
+  const c = new Canvas(28, 32);
+  const bob = i % 2;
+  const step = i % 4 < 2 ? 1 : -1;
+  // kaki batu besar
+  c.box(6, 23 + bob, 6, 7 + (step > 0 ? 0 : -1), h('#343844'));
+  c.box(16, 23 + bob, 6, 7 + (step < 0 ? 0 : -1), h('#343844'));
+  // lengan raksasa
+  c.box(1, 10 + bob, 5, 13, h('#454a59'));
+  c.box(22, 10 + bob, 5, 13, h('#454a59'));
+  c.box(1, 20 + bob, 5, 3, h('#2a2d36'));
+  c.box(22, 20 + bob, 5, 3, h('#2a2d36'));
+  // badan obsidian masif
+  c.box(6, 8 + bob, 16, 16, h('#4b5163'));
+  c.box(8, 10 + bob, 12, 6, h('#616980'));
+  // retakan inti oranye-bara
+  c.rect(12, 13 + bob, 4, 4, h('#f29c38'));
+  c.rect(13, 14 + bob, 2, 2, h('#f2c14e'));
+  // kepala kecil berbingkai batu
+  c.box(9, 2 + bob, 10, 7, h('#3b3f4d'));
+  c.set(11, 5 + bob, h('#f2c14e'));
+  c.set(16, 5 + bob, h('#f2c14e'));
+  return c.addOutline(withAlpha(OUTLINE, 220));
+}
+
+function demonFlyerFrame(i: number): Canvas {
+  const c = new Canvas(24, 24);
+  const flap = i % 2 === 0 ? -2 : 2;
+  const bob = i % 2 === 0 ? -1 : 1;
+  // sayap kelelawar gelap (kiri & kanan)
+  c.box(2, 7 + flap, 7, 5, h('#3d1f47'));
+  c.box(1, 5 + flap, 4, 4, h('#3d1f47'));
+  c.box(15, 7 + flap, 7, 5, h('#3d1f47'));
+  c.box(19, 5 + flap, 4, 4, h('#3d1f47'));
+  c.line(1, 5 + flap, 8, 10 + bob, h('#6e3a7a'));
+  c.line(22, 5 + flap, 15, 10 + bob, h('#6e3a7a'));
+  // tubuh melayang
+  c.box(9, 7 + bob, 6, 10, h('#4a1f3d'));
+  c.box(10, 8 + bob, 4, 5, h('#7a2f52'));
+  // tanduk
+  c.line(9, 7 + bob, 7, 3 + bob, h('#2a1526'));
+  c.line(14, 7 + bob, 16, 3 + bob, h('#2a1526'));
+  // mata & inti energi oranye-emas
+  c.set(10, 10 + bob, h('#ff5a3c'));
+  c.set(13, 10 + bob, h('#ff5a3c'));
+  c.box(11, 13 + bob, 2, 2, h('#f2c14e'));
+  return c.addOutline(withAlpha(OUTLINE, 210));
+}
+
+function demonImpFrame(i: number): Canvas {
+  const c = new Canvas(16, 16);
+  const bob = i % 2;
+  const step = i % 4 < 2 ? 1 : -1;
+  // kaki cepat
+  c.box(5, 12 + bob, 2, 3 + (step > 0 ? 0 : -1), h('#5c1928'));
+  c.box(9, 12 + bob, 2, 3 + (step < 0 ? 0 : -1), h('#5c1928'));
+  // ekor kecil
+  c.line(11, 10 + bob, 14, 8 - bob, h('#d64550'));
+  c.set(14, 7 - bob, h('#f2c14e'));
+  // tubuh mungil merah menyala
+  c.box(5, 6 + bob, 6, 6, h('#c23645'));
+  c.box(6, 7 + bob, 4, 3, h('#e05660'));
+  // tanduk kecil
+  c.set(5, 4 + bob, h('#2b1520'));
+  c.set(10, 4 + bob, h('#2b1520'));
+  c.set(6, 5 + bob, h('#4a1f33'));
+  c.set(9, 5 + bob, h('#4a1f33'));
+  // mata kuning tajam
+  c.set(6, 8 + bob, h('#f2c14e'));
+  c.set(9, 8 + bob, h('#f2c14e'));
+  return c.addOutline(withAlpha(OUTLINE, 200));
 }
 
 // ---------- musuh ----------
@@ -1147,19 +1318,33 @@ function writeAtlas(name: string, frames: Frame[]): void {
 
 // ---------- bangun semua sprite ----------
 function genSprites(): void {
-  // Regara
+  // Regara (default + variasi zirah & senjata)
   const regara: Frame[] = [];
   const dirs: ('down' | 'up' | 'left' | 'right')[] = ['down', 'up', 'left', 'right'];
   const counts: Record<string, number> = { idle: 2, walk: 4, attack: 3, dash: 2, parry: 2 };
+  const armors: ArmorVariant[] = ['none', 'leather', 'demon'];
+  const weapons: WeaponVariant[] = ['rusty', 'iron', 'warden'];
   for (const dir of dirs) {
     for (const anim of Object.keys(counts)) {
       const n = counts[anim]!;
       for (let i = 0; i < n; i++) {
+        // Frame default (kompatibel ke belakang)
         regara.push({
           name: `regara_${anim}_${dir}_${i}`,
-          canvas: regaraFrame(anim, dir, i),
+          canvas: regaraFrame(anim, dir, i, 'none', 'rusty'),
           anim: `${anim}_${dir}`,
         });
+        // Frame variasi armor x senjata
+        for (const armor of armors) {
+          for (const weapon of weapons) {
+            if (armor === 'none' && weapon === 'rusty') continue;
+            regara.push({
+              name: `regara_${armor}_${weapon}_${anim}_${dir}_${i}`,
+              canvas: regaraFrame(anim, dir, i, armor, weapon),
+              anim: `${armor}_${weapon}_${anim}_${dir}`,
+            });
+          }
+        }
       }
     }
   }
@@ -1173,6 +1358,14 @@ function genSprites(): void {
     actors.push({ name: `demon_grunt_move_${i}`, canvas: demonGruntFrame(i), anim: 'demon_grunt_move' });
     if (i < 2) actors.push({ name: `demon_grunt_idle_${i}`, canvas: demonGruntFrame(i), anim: 'demon_grunt_idle' });
     actors.push({ name: `demon_brute_move_${i}`, canvas: demonBruteFrame(i), anim: 'demon_brute_move' });
+    actors.push({ name: `demon_flyer_move_${i}`, canvas: demonFlyerFrame(i), anim: 'demon_flyer_move' });
+    if (i < 2) actors.push({ name: `demon_flyer_idle_${i}`, canvas: demonFlyerFrame(i), anim: 'demon_flyer_idle' });
+    actors.push({ name: `demon_imp_move_${i}`, canvas: demonImpFrame(i), anim: 'demon_imp_move' });
+    if (i < 2) actors.push({ name: `demon_imp_idle_${i}`, canvas: demonImpFrame(i), anim: 'demon_imp_idle' });
+    actors.push({ name: `demon_golem_move_${i}`, canvas: demonGolemFrame(i), anim: 'demon_golem_move' });
+    if (i < 2) actors.push({ name: `demon_golem_idle_${i}`, canvas: demonGolemFrame(i), anim: 'demon_golem_idle' });
+    actors.push({ name: `boss_wyvern_move_${i}`, canvas: bossWyvernFrame(i), anim: 'boss_wyvern_move' });
+    if (i < 2) actors.push({ name: `boss_wyvern_idle_${i}`, canvas: bossWyvernFrame(i), anim: 'boss_wyvern_idle' });
     if (i < 2) actors.push({ name: `demon_brute_idle_${i}`, canvas: demonBruteFrame(i), anim: 'demon_brute_idle' });
     actors.push({ name: `boss_warden_move_${i}`, canvas: bossFrame(i), anim: 'boss_warden_move' });
     if (i < 2) actors.push({ name: `boss_warden_idle_${i}`, canvas: bossFrame(i % 2 === 0 ? 0 : 1), anim: 'boss_warden_idle' });

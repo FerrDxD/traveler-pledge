@@ -100,10 +100,170 @@
     "h": 28
    }
   },
-  "demon_brute_idle_0": {
+  "demon_flyer_move_0": {
    "frame": {
     "x": 93,
     "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_flyer_idle_0": {
+   "frame": {
+    "x": 118,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_imp_move_0": {
+   "frame": {
+    "x": 143,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_imp_idle_0": {
+   "frame": {
+    "x": 160,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_golem_move_0": {
+   "frame": {
+    "x": 177,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "demon_golem_idle_0": {
+   "frame": {
+    "x": 206,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "boss_wyvern_move_0": {
+   "frame": {
+    "x": 0,
+    "y": 33,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
+  "boss_wyvern_idle_0": {
+   "frame": {
+    "x": 37,
+    "y": 33,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
+  "demon_brute_idle_0": {
+   "frame": {
+    "x": 74,
+    "y": 33,
     "w": 24,
     "h": 28
    },
@@ -122,8 +282,8 @@
   },
   "boss_warden_move_0": {
    "frame": {
-    "x": 118,
-    "y": 0,
+    "x": 99,
+    "y": 33,
     "w": 32,
     "h": 40
    },
@@ -142,8 +302,8 @@
   },
   "boss_warden_idle_0": {
    "frame": {
-    "x": 151,
-    "y": 0,
+    "x": 132,
+    "y": 33,
     "w": 32,
     "h": 40
    },
@@ -162,8 +322,8 @@
   },
   "slime_move_1": {
    "frame": {
-    "x": 184,
-    "y": 0,
+    "x": 165,
+    "y": 33,
     "w": 16,
     "h": 16
    },
@@ -182,8 +342,8 @@
   },
   "slime_idle_1": {
    "frame": {
-    "x": 201,
-    "y": 0,
+    "x": 182,
+    "y": 33,
     "w": 16,
     "h": 16
    },
@@ -202,8 +362,8 @@
   },
   "demon_grunt_move_1": {
    "frame": {
-    "x": 218,
-    "y": 0,
+    "x": 199,
+    "y": 33,
     "w": 16,
     "h": 24
    },
@@ -222,8 +382,8 @@
   },
   "demon_grunt_idle_1": {
    "frame": {
-    "x": 235,
-    "y": 0,
+    "x": 216,
+    "y": 33,
     "w": 16,
     "h": 24
    },
@@ -243,7 +403,7 @@
   "demon_brute_move_1": {
    "frame": {
     "x": 0,
-    "y": 41,
+    "y": 74,
     "w": 24,
     "h": 28
    },
@@ -260,10 +420,170 @@
     "h": 28
    }
   },
-  "demon_brute_idle_1": {
+  "demon_flyer_move_1": {
    "frame": {
     "x": 25,
-    "y": 41,
+    "y": 74,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_flyer_idle_1": {
+   "frame": {
+    "x": 50,
+    "y": 74,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_imp_move_1": {
+   "frame": {
+    "x": 75,
+    "y": 74,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_imp_idle_1": {
+   "frame": {
+    "x": 92,
+    "y": 74,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_golem_move_1": {
+   "frame": {
+    "x": 109,
+    "y": 74,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "demon_golem_idle_1": {
+   "frame": {
+    "x": 138,
+    "y": 74,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "boss_wyvern_move_1": {
+   "frame": {
+    "x": 167,
+    "y": 74,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
+  "boss_wyvern_idle_1": {
+   "frame": {
+    "x": 204,
+    "y": 74,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
+  "demon_brute_idle_1": {
+   "frame": {
+    "x": 0,
+    "y": 107,
     "w": 24,
     "h": 28
    },
@@ -282,8 +602,8 @@
   },
   "boss_warden_move_1": {
    "frame": {
-    "x": 50,
-    "y": 41,
+    "x": 25,
+    "y": 107,
     "w": 32,
     "h": 40
    },
@@ -302,8 +622,8 @@
   },
   "boss_warden_idle_1": {
    "frame": {
-    "x": 83,
-    "y": 41,
+    "x": 58,
+    "y": 107,
     "w": 32,
     "h": 40
    },
@@ -322,8 +642,8 @@
   },
   "slime_move_2": {
    "frame": {
-    "x": 116,
-    "y": 41,
+    "x": 91,
+    "y": 107,
     "w": 16,
     "h": 16
    },
@@ -342,8 +662,8 @@
   },
   "demon_grunt_move_2": {
    "frame": {
-    "x": 133,
-    "y": 41,
+    "x": 108,
+    "y": 107,
     "w": 16,
     "h": 24
    },
@@ -362,8 +682,8 @@
   },
   "demon_brute_move_2": {
    "frame": {
-    "x": 150,
-    "y": 41,
+    "x": 125,
+    "y": 107,
     "w": 24,
     "h": 28
    },
@@ -380,10 +700,90 @@
     "h": 28
    }
   },
-  "boss_warden_move_2": {
+  "demon_flyer_move_2": {
+   "frame": {
+    "x": 150,
+    "y": 107,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_imp_move_2": {
    "frame": {
     "x": 175,
-    "y": 41,
+    "y": 107,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_golem_move_2": {
+   "frame": {
+    "x": 192,
+    "y": 107,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "boss_wyvern_move_2": {
+   "frame": {
+    "x": 0,
+    "y": 148,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
+  "boss_warden_move_2": {
+   "frame": {
+    "x": 37,
+    "y": 148,
     "w": 32,
     "h": 40
    },
@@ -402,8 +802,8 @@
   },
   "slime_move_3": {
    "frame": {
-    "x": 208,
-    "y": 41,
+    "x": 70,
+    "y": 148,
     "w": 16,
     "h": 16
    },
@@ -422,8 +822,8 @@
   },
   "demon_grunt_move_3": {
    "frame": {
-    "x": 225,
-    "y": 41,
+    "x": 87,
+    "y": 148,
     "w": 16,
     "h": 24
    },
@@ -442,8 +842,8 @@
   },
   "demon_brute_move_3": {
    "frame": {
-    "x": 0,
-    "y": 82,
+    "x": 104,
+    "y": 148,
     "w": 24,
     "h": 28
    },
@@ -460,10 +860,90 @@
     "h": 28
    }
   },
+  "demon_flyer_move_3": {
+   "frame": {
+    "x": 129,
+    "y": 148,
+    "w": 24,
+    "h": 24
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 24
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 24
+   }
+  },
+  "demon_imp_move_3": {
+   "frame": {
+    "x": 154,
+    "y": 148,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   }
+  },
+  "demon_golem_move_3": {
+   "frame": {
+    "x": 171,
+    "y": 148,
+    "w": 28,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 32
+   }
+  },
+  "boss_wyvern_move_3": {
+   "frame": {
+    "x": 200,
+    "y": 148,
+    "w": 36,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 36,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 36,
+    "h": 32
+   }
+  },
   "boss_warden_move_3": {
    "frame": {
-    "x": 25,
-    "y": 82,
+    "x": 0,
+    "y": 189,
     "w": 32,
     "h": 40
    },
@@ -482,8 +962,8 @@
   },
   "npc_guildmaster_idle_0": {
    "frame": {
-    "x": 58,
-    "y": 82,
+    "x": 33,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -502,8 +982,8 @@
   },
   "npc_guildmaster_idle_1": {
    "frame": {
-    "x": 75,
-    "y": 82,
+    "x": 50,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -522,8 +1002,8 @@
   },
   "npc_clerk_idle_0": {
    "frame": {
-    "x": 92,
-    "y": 82,
+    "x": 67,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -542,8 +1022,8 @@
   },
   "npc_clerk_idle_1": {
    "frame": {
-    "x": 109,
-    "y": 82,
+    "x": 84,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -562,8 +1042,8 @@
   },
   "npc_guard_idle_0": {
    "frame": {
-    "x": 126,
-    "y": 82,
+    "x": 101,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -582,8 +1062,8 @@
   },
   "npc_guard_idle_1": {
    "frame": {
-    "x": 143,
-    "y": 82,
+    "x": 118,
+    "y": 189,
     "w": 16,
     "h": 24
    },
@@ -628,6 +1108,46 @@
    "demon_brute_move_2",
    "demon_brute_move_3"
   ],
+  "demon_flyer_move": [
+   "demon_flyer_move_0",
+   "demon_flyer_move_1",
+   "demon_flyer_move_2",
+   "demon_flyer_move_3"
+  ],
+  "demon_flyer_idle": [
+   "demon_flyer_idle_0",
+   "demon_flyer_idle_1"
+  ],
+  "demon_imp_move": [
+   "demon_imp_move_0",
+   "demon_imp_move_1",
+   "demon_imp_move_2",
+   "demon_imp_move_3"
+  ],
+  "demon_imp_idle": [
+   "demon_imp_idle_0",
+   "demon_imp_idle_1"
+  ],
+  "demon_golem_move": [
+   "demon_golem_move_0",
+   "demon_golem_move_1",
+   "demon_golem_move_2",
+   "demon_golem_move_3"
+  ],
+  "demon_golem_idle": [
+   "demon_golem_idle_0",
+   "demon_golem_idle_1"
+  ],
+  "boss_wyvern_move": [
+   "boss_wyvern_move_0",
+   "boss_wyvern_move_1",
+   "boss_wyvern_move_2",
+   "boss_wyvern_move_3"
+  ],
+  "boss_wyvern_idle": [
+   "boss_wyvern_idle_0",
+   "boss_wyvern_idle_1"
+  ],
   "demon_brute_idle": [
    "demon_brute_idle_0",
    "demon_brute_idle_1"
@@ -662,7 +1182,7 @@
   "format": "RGBA8888",
   "size": {
    "w": 256,
-   "h": 122
+   "h": 229
   },
   "scale": "1"
  }

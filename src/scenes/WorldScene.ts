@@ -256,6 +256,10 @@ export class WorldScene implements Scene {
   private hud: HudView;
   private fadeG = new Graphics();
   private loadingText: Text;
+  private loadingKicker: Text;
+  private loadingSub: Text;
+  private loadingAreaName = '';
+  private loadingAnimSec = 0;
   private healFxG = new Graphics();
   private slashFxG = new Graphics();
   private telegraphG = new Graphics();
@@ -356,9 +360,15 @@ export class WorldScene implements Scene {
     this.inputBuffer = new InputBuffer(game.content.combat.inputBufferMs);
 
     this.hud = new HudView(game.assets);
-    this.loadingText = makeText('Memuat...', 'display', COLORS.fg);
+    this.loadingText = makeText('Memuat...', 'body', COLORS.accent);
     this.loadingText.anchor.set(0.5);
-    this.loadingText.position.set(INTERNAL_W / 2, INTERNAL_H / 2);
+    this.loadingText.position.set(INTERNAL_W / 2, 128);
+    this.loadingKicker = makeText('MENUJU AREA', 'micro', COLORS.meta);
+    this.loadingKicker.anchor.set(0.5);
+    this.loadingKicker.position.set(INTERNAL_W / 2, 108);
+    this.loadingSub = makeText('Memuat...', 'micro', COLORS.fg);
+    this.loadingSub.anchor.set(0.5);
+    this.loadingSub.position.set(INTERNAL_W / 2, 160);
     this.cutsceneTitle = makeText('PENJAGA RERUNTUHAN\nDIKALAHKAN', 'meta', COLORS.accent, undefined, 'center');
     this.cutsceneTitle.anchor.set(0.5);
     this.cutsceneTitle.position.set(INTERNAL_W / 2, INTERNAL_H / 2 - 14);
@@ -367,8 +377,20 @@ export class WorldScene implements Scene {
     this.entityLayer.sortableChildren = true;
     this.worldLayer.addChild(this.groundLayer, this.entityLayer, this.aboveLayer, this.fxLayer);
     this.fxLayer.addChild(this.slashFxG, this.healFxG, this.telegraphG);
-    this.view.addChild(this.worldLayer, this.lighting, this.cutsceneFlashG, this.cutsceneTitle, this.hud, this.fadeG, this.loadingText);
+    this.view.addChild(
+      this.worldLayer,
+      this.lighting,
+      this.cutsceneFlashG,
+      this.cutsceneTitle,
+      this.hud,
+      this.fadeG,
+      this.loadingKicker,
+      this.loadingText,
+      this.loadingSub,
+    );
     this.loadingText.visible = false;
+    this.loadingKicker.visible = false;
+    this.loadingSub.visible = false;
 
     this.autosave = new AutosaveService(
       game.save,
@@ -507,7 +529,9 @@ export class WorldScene implements Scene {
     this.game.touch?.setQuickSlots([]);
     this.disposeArea();
     this.view.removeChildren().forEach((c) => {
-      if (c !== this.loadingText) c.destroy({ children: true });
+      if (c !== this.loadingText && c !== this.loadingKicker && c !== this.loadingSub) {
+        c.destroy({ children: true });
+      }
     });
     this.enemies = [];
     this.interactables = [];
@@ -1125,7 +1149,12 @@ export class WorldScene implements Scene {
     const container = new Container();
     const shadow = new Sprite(this.game.assets.frame('objects', 'shadow'));
     shadow.position.set(-8, -6);
-    if (def.sprite === 'boss_warden' || def.sprite === 'demon_brute') shadow.scale.set(1.5, 1.5);
+    if (def.sprite === 'boss_wyvern') {
+      shadow.scale.set(2.2, 2.2);
+      shadow.position.set(-14, -10);
+    } else if (def.sprite === 'boss_warden' || def.sprite === 'demon_brute') {
+      shadow.scale.set(1.5, 1.5);
+    }
     let idleAnim = `${def.sprite}_idle`;
     let textures: import('pixi.js').Texture[];
     try {
@@ -1136,6 +1165,7 @@ export class WorldScene implements Scene {
     }
     const sprite = new AnimatedSprite(textures);
     sprite.anchor.set(0.5, 1);
+    if (def.sprite === 'boss_wyvern') sprite.scale.set(1.85);
     sprite.animationSpeed = 0.06;
     sprite.play();
     container.addChild(shadow, sprite);
@@ -1149,7 +1179,7 @@ export class WorldScene implements Scene {
         return undefined;
       }
     });
-    const isBoss = def.id === 'enemy_boss_warden';
+    const isBoss = def.id === 'enemy_boss_warden' || def.id === 'enemy_boss_wyvern';
     const enemy: EnemyEntity = {
       id: this.nextEnemyId++,
       spawnId,
@@ -1278,7 +1308,8 @@ export class WorldScene implements Scene {
     if (skillTick.ironBurst) this.resolveIronBurst(skillTick.ironBurst, now);
 
     if (this.fadeState === 'out') {
-      this.fadeAlpha = Math.min(1, this.fadeAlpha + dtSec * 7);
+      this.loadingAnimSec += dtSec;
+      this.fadeAlpha = Math.min(1, this.fadeAlpha + dtSec * 6);
       this.drawFade();
       if (this.fadeAlpha >= 1) {
         this.fadeState = 'loading';
@@ -1289,11 +1320,13 @@ export class WorldScene implements Scene {
       return;
     }
     if (this.fadeState === 'loading') {
+      this.loadingAnimSec += dtSec;
       this.drawFade();
       return;
     }
     if (this.fadeState === 'in') {
-      this.fadeAlpha = Math.max(0, this.fadeAlpha - dtSec * 5);
+      this.loadingAnimSec += dtSec;
+      this.fadeAlpha = Math.max(0, this.fadeAlpha - dtSec * 4.5);
       if (this.fadeAlpha <= 0) {
         this.fadeAlpha = 0;
         this.fadeState = 'none';
@@ -1384,15 +1417,53 @@ export class WorldScene implements Scene {
   }
 
   private drawFade(): void {
-    this.fadeG.clear();
+    const g = this.fadeG;
+    g.clear();
+    const showCard = this.fadeState === 'loading' || this.fadeState === 'out';
     if (this.fadeAlpha > 0.001) {
-      this.fadeG.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0x070a09, alpha: Math.min(1, this.fadeAlpha) });
+      g.rect(0, 0, INTERNAL_W, INTERNAL_H).fill({ color: 0x070a09, alpha: Math.min(1, this.fadeAlpha) });
     }
-    this.loadingText.visible = this.fadeState === 'loading' || this.fadeState === 'out';
-    if (this.loadingText.visible) {
-      const areaName = this.pendingTransition ? this.pendingTransition.areaId : '';
-      this.loadingText.text = this.fadeState === 'out' ? '...' : 'Memuat...';
-      void areaName;
+    if (showCard && this.fadeAlpha > 0.25) {
+      const a = Math.min(1, (this.fadeAlpha - 0.25) / 0.65);
+      const cw = 240;
+      const ch = 78;
+      const cx = Math.round(INTERNAL_W / 2 - cw / 2);
+      const cy = Math.round(INTERNAL_H / 2 - ch / 2);
+
+      // Kartu transisi area berbingkai tipis dengan aksen emas di atas
+      g.rect(cx, cy, cw, ch).fill({ color: COLORS.surface, alpha: 0.96 * a });
+      g.rect(cx, cy, cw, ch).stroke({ width: 1, color: COLORS.border, alpha: 0.9 * a });
+      g.rect(cx, cy, cw, 2).fill({ color: COLORS.accent, alpha: a });
+
+      // Garis pemisah tipis di bawah nama area
+      g.rect(cx + 24, cy + 44, cw - 48, 1).fill({ color: COLORS.borderMuted, alpha: 0.7 * a });
+
+      // Bar progres tipis teranimasi
+      const bx = cx + 30;
+      const by = cy + 52;
+      const bw = cw - 60;
+      const bh = 4;
+      g.rect(bx, by, bw, bh).fill({ color: COLORS.canvas, alpha: 0.95 * a });
+      g.rect(bx, by, bw, bh).stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.8 * a });
+
+      const pulse = (Math.sin(this.loadingAnimSec * 5) + 1) * 0.5;
+      const segW = 48;
+      const segX = bx + 1 + Math.round((bw - segW - 2) * (this.fadeState === 'loading' ? pulse : Math.min(1, this.fadeAlpha)));
+      g.rect(segX, by + 1, segW, bh - 2).fill({ color: COLORS.accent, alpha: a });
+
+      this.loadingKicker.visible = true;
+      this.loadingKicker.alpha = a;
+      this.loadingText.visible = true;
+      this.loadingText.alpha = a;
+      this.loadingText.text = this.loadingAreaName || 'Memuat Area';
+      this.loadingSub.visible = true;
+      this.loadingSub.alpha = a;
+      const dots = '.'.repeat(1 + (Math.floor(this.loadingAnimSec * 4) % 3));
+      this.loadingSub.text = this.fadeState === 'out' ? `Menyiapkan${dots}` : `Memuat${dots}`;
+    } else {
+      this.loadingKicker.visible = false;
+      this.loadingText.visible = false;
+      this.loadingSub.visible = false;
     }
   }
 
@@ -3173,6 +3244,12 @@ export class WorldScene implements Scene {
     if (!this.game.content.hasArea(areaId)) return;
     if (sfx) this.game.audio.playSfx(sfx);
     this.pendingTransition = { areaId, spawnId };
+    try {
+      this.loadingAreaName = this.game.content.area(areaId).name;
+    } catch {
+      this.loadingAreaName = areaId;
+    }
+    this.loadingAnimSec = 0;
     this.fadeState = 'out';
     this.fadeAlpha = 0;
     this.inputBuffer.clear();
@@ -3195,17 +3272,39 @@ export class WorldScene implements Scene {
 
   // ================= Presentation sync =================
 
+  private playerVisualAnim(anim: string): string {
+    const armor =
+      this.equipment.armor === 'equip_leather_armor'
+        ? 'leather'
+        : this.equipment.armor === 'equip_demon_plate'
+          ? 'demon'
+          : 'none';
+    const weapon =
+      this.equipment.weapon === 'equip_iron_sword'
+        ? 'iron'
+        : this.equipment.weapon === 'equip_warden_blade'
+          ? 'warden'
+          : 'rusty';
+    if (armor === 'none' && weapon === 'rusty') return anim;
+    return `${armor}_${weapon}_${anim}`;
+  }
+
   private setPlayerAnim(anim: string): void {
     const sprite = this.playerSprite;
     if (!sprite) return;
-    if (this.playerAnim === anim) return;
+    const key = this.playerVisualAnim(anim);
+    if (this.playerAnim === key) return;
     let textures: import('pixi.js').Texture[];
     try {
-      textures = this.game.assets.animationTextures('player', anim);
+      textures = this.game.assets.animationTextures('player', key);
     } catch {
-      return;
+      try {
+        textures = this.game.assets.animationTextures('player', anim);
+      } catch {
+        return;
+      }
     }
-    this.playerAnim = anim;
+    this.playerAnim = key;
     sprite.textures = textures;
     const loop = anim.startsWith('idle') || anim.startsWith('walk');
     sprite.loop = loop;

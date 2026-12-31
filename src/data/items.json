@@ -24,5 +24,13 @@
     "stackMax": 1,
     "description": "Kunci berkarat untuk gerbang ruang bawah di reruntuhan.",
     "icon": "icon_key"
+  },
+  {
+    "id": "item_dimensional_pouch",
+    "name": "Kantong Dimensi",
+    "type": "quest",
+    "stackMax": 1,
+    "description": "Peninggalan Wyvern Kuno. Membuka ruang penyimpanan dimensi 12 slot (hingga 72 item per slot).",
+    "icon": "icon_key"
   }
 ]

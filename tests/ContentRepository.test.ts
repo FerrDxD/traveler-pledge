@@ -34,7 +34,7 @@ function raw() {
 describe('ContentRepository', () => {
   it('konten proyek valid dan lengkap', () => {
     const c = loadContent();
-    expect(c.areas).toHaveLength(5);
+    expect(c.areas).toHaveLength(9);
     expect(c.notes).toHaveLength(4);
     expect(c.item('item_strange_meat').use?.[0]).toEqual({ type: 'status', id: 'poison' });
     expect(c.item('item_strange_meat_cooked').use?.[0]).toEqual({ type: 'heal', amount: 30 });

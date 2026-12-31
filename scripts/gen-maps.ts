@@ -752,6 +752,16 @@ function buildDemon1(): MapBuilder {
   // spawn
   m.obj('spawn', 5, 17, { id: 'from_forest' }, 'spawn_from_forest');
   m.obj('spawn', 56, 17, { id: 'from_demon2' }, 'spawn_from_demon2');
+  // pintu utara ke dunia iblis 3
+  m.clearCollision(30, 1);
+  m.clearCollision(31, 1);
+  m.tile('ground', 30, 1, 7);
+  m.tile('ground', 31, 1, 7);
+  m.tile('ground', 30, 2, 7);
+  m.tile('ground', 31, 2, 7);
+  m.path(30, 3, 2, 14);
+  m.obj('door', 30, 1, { toArea: 'demon_3', toSpawn: 'from_demon1' }, 'door_demon1_demon3', 32, 16);
+  m.obj('spawn', 30, 3, { id: 'from_demon3' }, 'spawn_from_demon3');
   // musuh
   const grunts: [number, number][] = [[18, 10], [26, 22], [34, 12], [44, 24], [50, 10], [12, 14]];
   grunts.forEach(([x, y], i) => m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_grunt', respawn: true }, `grunt_${i + 1}`));
@@ -768,6 +778,7 @@ function buildDemon1(): MapBuilder {
     for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) reserved.add(`${xx},${yy}`);
   };
   reserve(3, 15, 7, 19); // spawn dari_forest
+  reserve(28, 1, 33, 6); // pintu utara & spawn dari_demon3
   reserve(54, 15, 58, 19); // spawn dari_demon2 + pintu ke demon_2
   reserve(50, 3, 54, 7); // peti
   reserve(12, 26, 16, 30); // catatan
@@ -955,11 +966,262 @@ function buildCave(): MapBuilder {
   return m;
 }
 
+// ================= DEMON 3 =================
+function buildDemon3(): MapBuilder {
+  const m = new MapBuilder('demon2', 77);
+  m.border(2);
+  // Tema berbeda: arena pulau obsidian & kolam lava besar di sekeliling jalur silang
+  m.hazard(5, 5, 18, 9);
+  m.hazard(37, 5, 18, 9);
+  m.hazard(5, 20, 18, 9);
+  m.hazard(37, 20, 18, 9);
+
+  // Jembatan silang utama lebar 4 tile
+  m.fill('ground', 26, 4, 8, 28, 11);
+  m.fill('ground', 6, 15, 48, 4, 11);
+  // Pulau tengah tempat pertarungan
+  m.fill('ground', 23, 11, 14, 12, 11);
+
+  // Pintu utara menuju dunia iblis 4
+  m.clearCollision(30, 1);
+  m.clearCollision(31, 1);
+  m.tile('ground', 30, 1, 7);
+  m.tile('ground', 31, 1, 7);
+  m.tile('ground', 30, 2, 7);
+  m.tile('ground', 31, 2, 7);
+  m.tile('ground', 30, 3, 11);
+  m.tile('ground', 31, 3, 11);
+  m.obj('door', 30, 1, { toArea: 'demon_4', toSpawn: 'from_demon3' }, 'door_demon3_demon4', 32, 16);
+  m.obj('spawn', 30, 4, { id: 'from_demon4' }, 'spawn_from_demon4');
+
+  // Pintu barat menuju dunia iblis 5
+  m.clearCollision(1, 16);
+  m.clearCollision(1, 17);
+  m.tile('ground', 1, 16, 7);
+  m.tile('ground', 1, 17, 7);
+  m.tile('ground', 2, 16, 7);
+  m.tile('ground', 2, 17, 7);
+  m.path(2, 16, 5, 2);
+  m.obj('door', 1, 16, { toArea: 'demon_5', toSpawn: 'from_demon3' }, 'door_demon3_demon5', 16, 32);
+  m.obj('spawn', 4, 16, { id: 'from_demon5' }, 'spawn_from_demon5');
+
+  // Pintu timur menuju dunia iblis 6 (Sarang Wyvern)
+  m.clearCollision(58, 16);
+  m.clearCollision(58, 17);
+  m.tile('ground', 58, 16, 7);
+  m.tile('ground', 58, 17, 7);
+  m.tile('ground', 57, 16, 7);
+  m.tile('ground', 57, 17, 7);
+  m.path(53, 16, 5, 2);
+  m.obj('door', 58, 16, { toArea: 'demon_6', toSpawn: 'from_demon3' }, 'door_demon3_demon6', 16, 32);
+  m.obj('spawn', 55, 16, { id: 'from_demon6' }, 'spawn_from_demon6');
+
+  // Pintu selatan kembali ke demon_1
+  m.clearCollision(30, 32);
+  m.clearCollision(31, 32);
+  m.tile('ground', 30, 32, 7);
+  m.tile('ground', 31, 32, 7);
+  m.tile('ground', 30, 31, 7);
+  m.tile('ground', 31, 31, 7);
+  m.obj('door', 30, 32, { toArea: 'demon_1', toSpawn: 'from_demon3' }, 'door_demon3_demon1', 32, 16);
+  m.obj('spawn', 30, 29, { id: 'from_demon1' }, 'spawn_from_demon1');
+
+  // Pilar penanda di sudut pulau tengah
+  for (const [px, py] of [
+    [23, 11],
+    [36, 11],
+    [23, 22],
+    [36, 22],
+  ]) {
+    m.wallRect(px, py, 1, 1, 10);
+  }
+
+  // Musuh: Iblis Terbang (sakit, charge lama) & Iblis Kecil (cepat, damage kecil)
+  const flyers: [number, number][] = [
+    [16, 16],
+    [44, 16],
+    [29, 7],
+    [30, 16],
+  ];
+  flyers.forEach(([x, y], i) =>
+    m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_flyer', respawn: true }, `flyer_${i + 1}`),
+  );
+
+  const imps: [number, number][] = [
+    [26, 24],
+    [33, 24],
+    [12, 17],
+    [47, 17],
+    [28, 12],
+    [32, 12],
+  ];
+  imps.forEach(([x, y], i) =>
+    m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_imp', respawn: true }, `imp_${i + 1}`),
+  );
+
+  m.obj('sign', 28, 28, { text: 'Peringatan: "Awas bayangan di langit dan langkah cepat."' }, 'sign_demon3');
+  m.scatterDecor(46, 9);
+  return m;
+}
+
+// ================= DEMON 4 =================
+function buildDemon4(): MapBuilder {
+  const m = new MapBuilder('demon2', 91);
+  m.border(2);
+  // Pelataran benteng batu luas khusus pertarungan melawan Golem Obsidian
+  m.fill('ground', 10, 6, 40, 22, 11);
+  m.hazard(4, 6, 5, 22);
+  m.hazard(51, 6, 5, 22);
+
+  // Pilar batu besar di sisi kiri & kanan arena
+  for (const [px, py] of [
+    [16, 10],
+    [43, 10],
+    [16, 22],
+    [43, 22],
+  ]) {
+    m.wallRect(px, py, 2, 2, 10);
+  }
+
+  // Pintu selatan kembali ke demon_3
+  m.clearCollision(30, 32);
+  m.clearCollision(31, 32);
+  m.tile('ground', 30, 32, 7);
+  m.tile('ground', 31, 32, 7);
+  m.tile('ground', 30, 31, 7);
+  m.tile('ground', 31, 31, 7);
+  m.path(29, 28, 4, 4);
+  m.obj('door', 30, 32, { toArea: 'demon_3', toSpawn: 'from_demon4' }, 'door_demon4_demon3', 32, 16);
+  m.obj('spawn', 30, 29, { id: 'from_demon3' }, 'spawn_from_demon3');
+
+  // Musuh: 3 Golem Obsidian (HP 650, gerak lambat, serangan standar)
+  const golems: [number, number][] = [
+    [22, 14],
+    [38, 14],
+    [30, 12],
+  ];
+  golems.forEach(([x, y], i) =>
+    m.obj('enemy_spawn', x, y, { enemyId: 'enemy_demon_golem', respawn: true }, `golem_${i + 1}`),
+  );
+
+  m.obj('sign', 28, 28, { text: 'Ukiran: "Raksasa batu tidak cepat, tetapi sulit tumbang."' }, 'sign_demon4');
+  m.scatterDecor(46, 9);
+  return m;
+}
+
+// ================= DEMON 5 =================
+function buildDemon5(): MapBuilder {
+  const m = new MapBuilder('demon2', 113);
+  m.border(2);
+
+  // Konsep berbeda: Labirin Katedral Terpecah dengan 3 lorong & altar barat
+  // Koridor atas dan bawah yang menghubungkan seluruh sisi
+  m.fill('ground', 6, 4, 48, 4, 11);
+  m.fill('ground', 6, 25, 48, 4, 11);
+  // 3 lorong vertikal paralel
+  m.fill('ground', 8, 8, 5, 17, 11); // altar barat
+  m.fill('ground', 26, 8, 6, 17, 11); // lorong tengah
+  m.fill('ground', 46, 8, 6, 17, 11); // lorong timur (pintu masuk)
+
+  // Kanal lava memanjang di antara lorong-lorong katedral
+  m.hazard(15, 9, 9, 15);
+  m.hazard(34, 9, 10, 15);
+
+  // Jembatan sempit penghubung tengah
+  m.fill('ground', 13, 15, 13, 3, 11);
+  m.fill('ground', 32, 15, 14, 3, 11);
+
+  // Pilar katedral simetris di koridor atas & bawah
+  for (const [px, py] of [
+    [18, 5],
+    [38, 5],
+    [18, 26],
+    [38, 26],
+  ]) {
+    m.wallRect(px, py, 2, 2, 10);
+  }
+
+  // Pintu timur kembali ke demon_3
+  m.clearCollision(58, 16);
+  m.clearCollision(58, 17);
+  m.tile('ground', 58, 16, 7);
+  m.tile('ground', 58, 17, 7);
+  m.tile('ground', 57, 16, 7);
+  m.tile('ground', 57, 17, 7);
+  m.path(52, 16, 6, 2);
+  m.obj('door', 58, 16, { toArea: 'demon_3', toSpawn: 'from_demon5' }, 'door_demon5_demon3', 16, 32);
+  m.obj('spawn', 54, 16, { id: 'from_demon3' }, 'spawn_from_demon3');
+
+  // Campuran musuh: Iblis Terbang, Iblis Kecil, dan 1 Golem penjaga altar
+  m.obj('enemy_spawn', 10, 14, { enemyId: 'enemy_demon_golem', respawn: true }, 'd5_golem_1');
+  m.obj('enemy_spawn', 29, 10, { enemyId: 'enemy_demon_flyer', respawn: true }, 'd5_flyer_1');
+  m.obj('enemy_spawn', 29, 22, { enemyId: 'enemy_demon_flyer', respawn: true }, 'd5_flyer_2');
+  m.obj('enemy_spawn', 48, 12, { enemyId: 'enemy_demon_imp', respawn: true }, 'd5_imp_1');
+  m.obj('enemy_spawn', 48, 21, { enemyId: 'enemy_demon_imp', respawn: true }, 'd5_imp_2');
+  m.obj('enemy_spawn', 20, 16, { enemyId: 'enemy_demon_imp', respawn: true }, 'd5_imp_3');
+
+  // Peti hadiah di sudut altar barat laut
+  m.obj(
+    'chest',
+    10,
+    6,
+    { id: 'chest_d5_meat', lootKind: 'item', lootId: 'item_strange_meat_cooked', lootQty: 3 },
+    'chest_d5_meat',
+  );
+  m.obj('sign', 52, 14, { text: 'Ukiran: "Lorong barat dijaga raksasa batu."' }, 'sign_demon5');
+  m.scatterDecor(46, 9);
+  return m;
+}
+
+// ================= DEMON 6 (BOSS WILAYAH: WYVERN) =================
+function buildDemon6(): MapBuilder {
+  const m = new MapBuilder('demon2', 137);
+  m.border(2);
+
+  // Arena puncak melingkar dikelilingi lautan lava
+  m.hazard(2, 2, 56, 30);
+  m.fill('ground', 12, 6, 36, 22, 11);
+  // Jembatan masuk barat dari demon_3
+  m.fill('ground', 2, 15, 10, 4, 11);
+  // Bersihkan collision pada seluruh arena & jembatan masuk (hazard mengisi collision = 1)
+  for (let y = 6; y < 28; y++) for (let x = 12; x < 48; x++) m.clearCollision(x, y);
+  for (let y = 15; y < 19; y++) for (let x = 2; x < 12; x++) m.clearCollision(x, y);
+
+  // Pilar penahan angin di empat sudut arena
+  for (const [px, py] of [
+    [14, 8],
+    [44, 8],
+    [14, 24],
+    [44, 24],
+  ]) {
+    m.wallRect(px, py, 2, 2, 10);
+  }
+
+  // Pintu barat kembali ke demon_3
+  m.clearCollision(1, 16);
+  m.clearCollision(1, 17);
+  m.tile('ground', 1, 16, 7);
+  m.tile('ground', 1, 17, 7);
+  m.tile('ground', 2, 16, 7);
+  m.tile('ground', 2, 17, 7);
+  m.obj('door', 1, 16, { toArea: 'demon_3', toSpawn: 'from_demon6' }, 'door_demon6_demon3', 16, 32);
+  m.obj('spawn', 5, 16, { id: 'from_demon3' }, 'spawn_from_demon3');
+
+  // Boss wilayah: Wyvern Kuno (8 pola serangan: 4 darat, 4 udara)
+  m.obj('enemy_spawn', 34, 16, { enemyId: 'enemy_boss_wyvern', respawn: false }, 'boss_wyvern_1');
+  m.obj('sign', 8, 14, { text: 'Peringatan: "Puncak Wyvern Kuno. Tidak ada ampun bagi yang ceroboh."' }, 'sign_demon6');
+  return m;
+}
+
 const maps: Record<string, MapBuilder> = {
   guild: buildGuild(),
   forest: buildForest(),
   demon_1: buildDemon1(),
   demon_2: buildDemon2(),
+  demon_3: buildDemon3(),
+  demon_4: buildDemon4(),
+  demon_5: buildDemon5(),
+  demon_6: buildDemon6(),
   cave: buildCave(),
 };
 
