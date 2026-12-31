@@ -21,6 +21,15 @@ export class HudView extends Container {
   private slotQty: Text[] = [];
   private slotIcons: Sprite[] = [];
   private promptKey = 'E';
+  // Skill indicator (T10)
+  private skillIcon: Sprite;
+  private skillBg: Graphics;
+  private skillCooldown: Graphics;
+  private skillLabel: Text;
+  // Banner (T10)
+  private bannerText: Text;
+  private bannerBg: Graphics;
+  private bannerRemainingMs = 0;
 
   constructor(private assets: AssetLoader) {
     super();
@@ -47,6 +56,24 @@ export class HudView extends Container {
     this.hpText.position.set(132, 12);
     this.stLabel.position.set(14, 24);
     this.stText.position.set(132, 24);
+    // Skill indicator (T10) - di kanan atas, di bawah jam
+    this.skillBg = new Graphics();
+    this.addChild(this.skillBg);
+    this.skillIcon = new Sprite();
+    this.skillIcon.scale.set(2);
+    this.skillIcon.anchor.set(0.5);
+    this.addChild(this.skillIcon);
+    this.skillCooldown = new Graphics();
+    this.addChild(this.skillCooldown);
+    this.skillLabel = makeText('Q', 'micro', COLORS.fg);
+    this.skillLabel.anchor.set(0.5);
+    this.addChild(this.skillLabel);
+    // Banner (T10) - tengah atas
+    this.bannerBg = new Graphics();
+    this.addChild(this.bannerBg);
+    this.bannerText = makeText('', 'body', COLORS.fg);
+    this.bannerText.anchor.set(0.5);
+    this.addChild(this.bannerText);
     this.addChild(
       this.hpLabel,
       this.stLabel,
@@ -95,6 +122,12 @@ export class HudView extends Container {
     drawPanel(g, 308, 8, 164, 20);
     this.clockText.text = model.clock.chip;
     this.clockText.position.set(390, 18);
+
+    // --- skill indicator (kanan atas, di bawah jam) (T10) ---
+    this.renderSkill(g, model.skill);
+
+    // --- banner unlock (tengah atas) (T10) ---
+    this.renderBanner(g, model.banner);
 
     // --- tiga slot tas (kiri bawah) ---
     const baseY = INTERNAL_H - 8 - 36;
@@ -209,5 +242,80 @@ export class HudView extends Container {
       const tx = Math.round(x + w * frac);
       g.rect(tx, y + 1, 1, h - 2).fill({ color: COLORS.canvas, alpha: 0.5 });
     }
+  }
+
+  /** Render skill indicator: icon + cooldown sweep + Q label + ready state. */
+  private renderSkill(g: Graphics, skill: HudModel['skill']): void {
+    const x = 442; // kanan atas, di bawah jam (308+164/2 ≈ 390, +52 = 442)
+    const y = 40;
+    const size = 28;
+    const pad = 2;
+    this.skillBg.clear();
+    this.skillCooldown.clear();
+
+    if (!skill.skillId || !skill.icon) {
+      this.skillIcon.visible = false;
+      this.skillLabel.visible = false;
+      return;
+    }
+
+    // Background panel
+    drawPanel(this.skillBg, x - size / 2 - pad, y - size / 2 - pad, size + pad * 2, size + pad * 2, {
+      fill: COLORS.surface,
+      border: skill.ready ? COLORS.accent : COLORS.border,
+      alpha: 0.94,
+    });
+
+    // Icon
+    try {
+      this.skillIcon.texture = this.assets.frame('objects', skill.icon);
+      this.skillIcon.visible = true;
+      this.skillIcon.position.set(x, y);
+      // Color tint based on colorToken
+      const token = skill.colorToken ?? 'fg';
+      this.skillIcon.tint = COLORS[token as keyof typeof COLORS] ?? COLORS.fg;
+    } catch {
+      this.skillIcon.visible = false;
+    }
+
+    // Cooldown sweep (arc from top, clockwise)
+    if (skill.cooldownMs > 0) {
+      const sweepRatio = Math.min(1, skill.cooldownMs / 10000); // assume max 10s cooldown for visual
+      if (sweepRatio > 0) {
+        const radius = size / 2 + 2;
+        this.skillCooldown.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweepRatio, false);
+        this.skillCooldown.stroke({ width: 3, color: COLORS.danger, alpha: 0.8 });
+      }
+    }
+
+    // Q label
+    this.skillLabel.text = skill.ready ? 'Q' : '⏳';
+    this.skillLabel.style.fill = skill.ready ? COLORS.accent : COLORS.meta;
+    this.skillLabel.position.set(x, y + size / 2 + 10);
+    this.skillLabel.visible = true;
+  }
+
+  /** Render unlock banner (tengah atas). */
+  private renderBanner(g: Graphics, banner: HudModel['banner']): void {
+    this.bannerBg.clear();
+    if (!banner || banner.remainingMs <= 0) {
+      this.bannerText.visible = false;
+      this.bannerRemainingMs = 0;
+      return;
+    }
+    this.bannerRemainingMs = banner.remainingMs;
+    const text = `✦ Terbuka: ${banner.text} ✦`;
+    this.bannerText.text = text;
+    this.bannerText.style.fill = COLORS[banner.colorToken as keyof typeof COLORS] ?? COLORS.accent;
+    const w = Math.ceil(this.bannerText.width) + 24;
+    const x = Math.round(INTERNAL_W / 2 - w / 2);
+    const y = 68; // di bawah jam
+    drawPanel(this.bannerBg, x, y, w, 22, {
+      fill: COLORS.surface,
+      border: COLORS[banner.colorToken as keyof typeof COLORS] ?? COLORS.accent,
+      alpha: 0.95,
+    });
+    this.bannerText.position.set(INTERNAL_W / 2, y + 11);
+    this.bannerText.visible = true;
   }
 }

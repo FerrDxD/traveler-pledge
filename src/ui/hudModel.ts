@@ -56,6 +56,32 @@ export interface HudLifesteal {
   text: string;
 }
 
+export interface HudSkillModel {
+  /** ID skill yang terpasang, null jika tidak ada. */
+  skillId: string | null;
+  /** Nama singkat skill (untuk label Q). */
+  shortName: string | null;
+  /** Nama file ikon SVG (dari skillIcons.ts). */
+  icon: string | null;
+  /** Warna token untuk ikon/border. */
+  colorToken: string | null;
+  /** Kooldown tersisa dalam ms. */
+  cooldownMs: number;
+  /** True bila skill siap dipakai (kooldown 0 dan stamina cukup). */
+  ready: boolean;
+  /** True bila skill baru saja dipakai (untuk efek visual). */
+  justUsed: boolean;
+}
+
+export interface HudBannerModel {
+  /** Teks banner (mis. "Terbuka: Tebas Gema"). */
+  text: string;
+  /** Warna token untuk banner. */
+  colorToken: string;
+  /** Waktu tersisa dalam ms sebelum banner hilang. */
+  remainingMs: number;
+}
+
 export interface HudModel {
   hp: VitalModel;
   stamina: VitalModel;
@@ -66,6 +92,10 @@ export interface HudModel {
   boss: HudBoss | null;
   prompt: string | null;
   toast: string | null;
+  /** Model skill aktif (T10). */
+  skill: HudSkillModel;
+  /** Banner unlock skill (T10). */
+  banner: HudBannerModel | null;
 }
 
 export interface HudItemInfo {
@@ -88,6 +118,18 @@ export interface HudInput {
   prompt?: string | null;
   toast?: string | null;
   lifesteal?: { fraction: number; maxPerSecond?: number; justHealed?: boolean } | null;
+  /** Skill aktif untuk HUD (T10). */
+  skill?: {
+    skillId: string | null;
+    shortName: string | null;
+    icon: string | null;
+    colorToken: string | null;
+    cooldownMs: number;
+    ready: boolean;
+    justUsed: boolean;
+  } | null;
+  /** Banner unlock (T10). */
+  banner?: { text: string; colorToken: string; remainingMs: number } | null;
 }
 
 export function vitalModel(value: number, max: number): VitalModel {
@@ -145,6 +187,22 @@ export function dodgeModel(cooldownRemainingMs: number, justUsedMs: number): Hud
   return { text, ready: remaining <= 0, cooldownMs: remaining, justUsed };
 }
 
+export function skillModel(
+  skillId: string | null,
+  shortName: string | null,
+  icon: string | null,
+  colorToken: string | null,
+  cooldownMs: number,
+  ready: boolean,
+  justUsed: boolean,
+): HudSkillModel {
+  return { skillId, shortName, icon, colorToken, cooldownMs, ready, justUsed };
+}
+
+export function bannerModel(text: string, colorToken: string, remainingMs: number): HudBannerModel {
+  return { text, colorToken, remainingMs: Math.max(0, remainingMs) };
+}
+
 export function bagSlotModel(
   index: number,
   slot: BagSlot,
@@ -185,6 +243,18 @@ export function buildHudModel(input: HudInput): HudModel {
       text: `${Math.ceil(hp)}/${input.boss.maxHp}`,
     };
   }
+  const skill = input.skill
+    ? skillModel(
+        input.skill.skillId,
+        input.skill.shortName,
+        input.skill.icon,
+        input.skill.colorToken,
+        input.skill.cooldownMs,
+        input.skill.ready,
+        input.skill.justUsed,
+      )
+    : skillModel(null, null, null, null, 0, false, false);
+  const banner = input.banner ? bannerModel(input.banner.text, input.banner.colorToken, input.banner.remainingMs) : null;
   return {
     hp: vitalModel(input.hp, input.maxHp),
     stamina: vitalModel(input.stamina, input.maxStamina),
@@ -199,6 +269,8 @@ export function buildHudModel(input: HudInput): HudModel {
     boss,
     prompt: input.prompt ?? null,
     toast: input.toast ?? null,
+    skill,
+    banner,
   };
 }
 

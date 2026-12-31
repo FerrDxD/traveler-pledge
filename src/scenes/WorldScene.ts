@@ -36,6 +36,7 @@ import { Journal } from '@/game/Journal';
 import { createDefaultPlayer, PlayerState } from '@/game/PlayerState';
 import { QuestLog } from '@/game/QuestLog';
 import { SkillProgression } from '@/game/skills/SkillProgression';
+import { SkillRuntime } from '@/game/skills/SkillRuntime';
 import { InputBuffer } from '@/input/InputBuffer';
 import { keyLabel } from '@/input/bindings';
 import { AutosaveService } from '@/save/AutosaveService';
@@ -51,7 +52,7 @@ import {
 import { createNewSave } from '@/save/newSave';
 import { CURRENT_SAVE_VERSION, type SaveData } from '@/save/schema';
 import { HudView } from '@/ui/HudView';
-import { buildHudModel, promptFor, type InteractKind } from '@/ui/hudModel';
+import { buildHudModel, promptFor, type InteractKind, type HudInput } from '@/ui/hudModel';
 import { GameOverPanel, PausePanel } from '@/ui/Panels';
 import { screenShakeOffset } from '@/ui/screenShake';
 import { drawEnemyAttackTelegraph } from '@/ui/TelegraphView';
@@ -189,6 +190,7 @@ export class WorldScene implements Scene {
   readonly journal = new Journal();
   readonly worldProgress: WorldProgress = createWorldProgress();
   readonly skills: SkillProgression;
+  readonly skillRuntime: SkillRuntime;
   journalInitialNote: string | null = null;
 
   private transient: RuntimeTransient;
@@ -267,6 +269,10 @@ export class WorldScene implements Scene {
 
   private toastText = '';
   private toastUntilMs = 0;
+  // Banner (T10)
+  private bannerText = '';
+  private bannerColorToken = 'accent';
+  private bannerUntilMs = 0;
   private prompt: string | null = null;
   private promptTarget: Interactable | null = null;
 
@@ -293,6 +299,7 @@ export class WorldScene implements Scene {
     this.flags = game.flags;
     this.questLog = QuestLog.fromContent(game.content.quests);
     this.skills = new SkillProgression(game.content.skills);
+    this.skillRuntime = new SkillRuntime(game.content.skills);
     this.transient = createTransient();
     this.statusStore = new StatusStore((id) => {
       try {
@@ -378,9 +385,83 @@ export class WorldScene implements Scene {
       this.game.bus.emit('save:loaded', { slot: p.slot });
       this.postAreaEnter(false, false);
     }
+    // Subscribe to skill events (T10)
+    this.bindSkillEvents();
   }
 
+  private bindSkillEvents(): void {
+    this.game.bus.on('player:damaged', this.onPlayerDamaged);
+    this.game.bus.on('player:perfectDodge', this.onPerfectDodge);
+    this.game.bus.on('player:parry', this.onParry);
+    this.game.bus.on('enemy:killed', this.onEnemyKilled);
+    this.game.bus.on('item:raw_meat_eaten', this.onRawMeatEaten);
+    this.game.bus.on('skill:unlocked', this.onSkillUnlocked);
+  }
+
+  private unbindSkillEvents(): void {
+    this.game.bus.off('player:damaged', this.onPlayerDamaged);
+    this.game.bus.off('player:perfectDodge', this.onPerfectDodge);
+    this.game.bus.off('player:parry', this.onParry);
+    this.game.bus.off('enemy:killed', this.onEnemyKilled);
+    this.game.bus.off('item:raw_meat_eaten', this.onRawMeatEaten);
+    this.game.bus.off('skill:unlocked', this.onSkillUnlocked);
+  }
+
+  private onPlayerDamaged = (payload: { amount: number; source: string }): void => {
+    this.skillRuntime.recordIncoming(payload.amount);
+    // Record skill progression for damage_taken trigger (Iron Stand)
+    const newly = this.skills.record('damage_taken', 1);
+    for (const def of newly) {
+      this.game.bus.emit('skill:unlocked', { skillId: def.id, skillName: def.name });
+    }
+  };
+
+  private onPerfectDodge = (payload: { enemiesSlowed: number }): void => {
+    this.skillRuntime.recordIncoming(0); // 0 = perfect dodge trigger
+    // Record skill progression for perfect_dodge trigger (Shadow Step)
+    const newly = this.skills.record('perfect_dodge', 1);
+    for (const def of newly) {
+      this.game.bus.emit('skill:unlocked', { skillId: def.id, skillName: def.name });
+    }
+  };
+
+  private onParry = (payload: { attackerId: string }): void => {
+    this.skillRuntime.recordIncoming(0); // 0 = parry trigger
+    // Record skill progression for parry trigger (Echo Slash)
+    const newly = this.skills.record('parry', 1);
+    for (const def of newly) {
+      this.game.bus.emit('skill:unlocked', { skillId: def.id, skillName: def.name });
+    }
+  };
+
+  private onEnemyKilled = (payload: { enemyId: string; defId: string; isBoss: boolean; x: number; y: number }): void => {
+    this.skillRuntime.recordIncoming(-1); // -1 = kill trigger
+    // Record skill progression for kill trigger (War Cry)
+    const newly = this.skills.record('kill', 1);
+    for (const def of newly) {
+      this.game.bus.emit('skill:unlocked', { skillId: def.id, skillName: def.name });
+    }
+  };
+
+  private onRawMeatEaten = (payload: { itemId: string }): void => {
+    this.skillRuntime.recordIncoming(-2); // -2 = raw meat eaten trigger
+    // Record skill progression for raw_meat trigger (Acid Gut)
+    const newly = this.skills.record('raw_meat', 1);
+    for (const def of newly) {
+      this.game.bus.emit('skill:unlocked', { skillId: def.id, skillName: def.name });
+    }
+  };
+
+  private onSkillUnlocked = (payload: { skillId: string; skillName: string }): void => {
+    this.showBanner(`Terbuka: ${payload.skillName}`, 'accent', 3000);
+    // Auto-equip if no skill equipped
+    if (!this.skills.snapshot().equipped) {
+      this.skills.equip(payload.skillId);
+    }
+  };
+
   exit(): void {
+    this.unbindSkillEvents();
     this.game.touch?.setQuickSlots([]);
     this.disposeArea();
     this.view.removeChildren().forEach((c) => {
@@ -1146,6 +1227,8 @@ export class WorldScene implements Scene {
   update(dtSec: number): void {
     this.simMs += dtSec * 1000;
     const now = this.simMs;
+    // Tick SkillRuntime (T10)
+    this.skillRuntime.tick(dtSec * 1000);
 
     if (this.fadeState === 'out') {
       this.fadeAlpha = Math.min(1, this.fadeAlpha + dtSec * 7);
@@ -1659,6 +1742,8 @@ export class WorldScene implements Scene {
     const atk = (enemy?.def.atk ?? 4) + a.power;
     const dmg = calcDamage(atk, this.playerDef(), this.rng, this.game.content.combat.damage.variance);
     this.player.hp = Math.max(0, this.player.hp - dmg);
+    // Emit skill event: player damaged (T10)
+    this.game.bus.emit('player:damaged', { amount: dmg, source: enemy?.def.id ?? 'unknown' });
     const sx = enemy?.x ?? this.player.x;
     const sy = enemy?.y ?? this.player.y - 1;
     const dx = this.player.x - sx;
@@ -2214,6 +2299,10 @@ export class WorldScene implements Scene {
       removed = true;
     }
     this.game.bus.emit('item:used', { itemId: slot.itemId });
+    // Emit skill event: raw meat eaten (T10)
+    if (slot.itemId === 'item_strange_meat') {
+      this.game.bus.emit('item:raw_meat_eaten', { itemId: slot.itemId });
+    }
     this.game.audio.playSfx('sfx_eat');
     const result = `${item.name}: ${msgs.join(', ')}`;
     this.showToast(result, 1800);
@@ -2865,6 +2954,32 @@ export class WorldScene implements Scene {
         bossEntity.hp < bossEntity.maxHp)
         ? bossEntity
         : null;
+    // Build skill model for HUD (T10)
+    const equippedId = this.skills.snapshot().equipped;
+    let skillModelInput: HudInput['skill'] = null;
+    if (equippedId) {
+      const skillDef = this.game.content.skills.find((s) => s.id === equippedId);
+      if (skillDef) {
+        const cooldownMs = Math.max(0, (this.skillRuntime.cooldownUntil[equippedId] ?? 0) - now);
+        const level = this.skills.levelOf(equippedId);
+        const lvlConfig = level > 0 ? skillDef.levels[level - 1] : undefined;
+        const ready = cooldownMs <= 0 && !!lvlConfig && this.player.stamina >= (lvlConfig?.staminaCost ?? 0);
+        skillModelInput = {
+          skillId: equippedId,
+          shortName: skillDef.shortName,
+          icon: skillDef.icon,
+          colorToken: skillDef.colorToken,
+          cooldownMs,
+          ready,
+          justUsed: this.skillRuntime.justActivated === equippedId,
+        };
+      }
+    }
+    // Banner (T10)
+    const banner = now < this.bannerUntilMs
+      ? { text: this.bannerText, colorToken: this.bannerColorToken, remainingMs: this.bannerUntilMs - now }
+      : null;
+
     const model = buildHudModel({
       hp: this.player.hp,
       maxHp: this.player.maxHp(),
@@ -2887,6 +3002,8 @@ export class WorldScene implements Scene {
           justHealed: now - this.lastLifestealHealMs < 600,
         };
       })(),
+      skill: skillModelInput,
+      banner,
     });
     this.hud.setPromptKey(keyLabel(this.game.input.bindings.interact[0] ?? 'KeyE'));
     this.hud.updateHud(model);
@@ -2895,6 +3012,12 @@ export class WorldScene implements Scene {
   private showToast(text: string, durationMs = 1800): void {
     this.toastText = text;
     this.toastUntilMs = this.simMs + durationMs;
+  }
+
+  private showBanner(text: string, colorToken: string, durationMs: number): void {
+    this.bannerText = text;
+    this.bannerColorToken = colorToken;
+    this.bannerUntilMs = this.simMs + durationMs;
   }
 
   /** Titik sambung untuk pengujian/lanjutan: info area aktif. */

@@ -19,6 +19,10 @@ export interface GameEvents {
   'save:deleted': { slot: number };
   'save:failed': { slot: number; message: string };
   'save:loaded': { slot: number };
+  // Skill events (T10)
+  'player:damaged': { amount: number; source: string };
+  'skill:unlocked': { skillId: string; skillName: string };
+  'item:raw_meat_eaten': { itemId: string };
 }
 
 type Handler<T> = (payload: T) => void;

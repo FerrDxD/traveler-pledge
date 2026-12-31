@@ -32,6 +32,10 @@ export class SkillRuntime {
   atkBuffUntil = 0;
   atkBuffMul = 1;
 
+  /** ID skill yang baru saja diaktifkan (untuk efek visual HUD). */
+  justActivated: string | null = null;
+  private justActivatedUntil = 0;
+
   constructor(defs: readonly SkillDef[]) {
     this.defs = defs;
   }
@@ -176,6 +180,8 @@ export class SkillRuntime {
   /** Tandai skill sudah diaktifkan: set cooldown + init ironStand jika perlu. */
   confirmActivated(skillId: string, simNow: number, cooldownMs: number, level: 1 | 2 | 3 = 1): void {
     this.cooldownUntil[skillId] = simNow + cooldownMs;
+    this.justActivated = skillId;
+    this.justActivatedUntil = simNow + 500; // tampilkan 500ms
     const def = this.findDef(skillId);
     if (def?.active.kind === 'iron_stand') {
       const lvlConfig = getLevelConfig(def, level);
@@ -216,6 +222,11 @@ export class SkillRuntime {
 
   /** Tick per frame: cek Iron Stand window habis → produce burst. */
   tick(simNow: number): { ironBurst?: IronBurstResult } {
+    // Clear justActivated after timeout
+    if (this.justActivated && this.justActivatedUntil <= simNow) {
+      this.justActivated = null;
+      this.justActivatedUntil = 0;
+    }
     if (this.ironStand && this.ironStand.until > 0 && this.ironStand.until <= simNow) {
       const stored = this.ironStand.stored;
       const level = this.ironStand.level;
