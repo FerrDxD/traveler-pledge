@@ -1,12 +1,12 @@
 // Tampilan pengaturan: volume musik/SFX, kurangi guncangan layar, remap tombol, reset, simpan.
-// Scrollable dengan pinned section headers.
-import { Container, Graphics, TextStyle } from 'pixi.js';
+// Scrollable layout dengan section headers.
+import { Container, Graphics } from 'pixi.js';
 import type { Services } from '@/core/Services';
 import { INPUT_ACTIONS, actionLabel, keyLabel, type InputAction } from '@/input/bindings';
 import { isMobileTouch } from '@/input/TouchInputAdapter';
 import { defaultSettings, type Settings } from '@/save/SettingsStore';
 import { Button, drawPanel, makeText } from './primitives';
-import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
+import { COLORS, LAYOUT, INTERNAL_H, INTERNAL_W } from './tokens';
 
 interface Row {
   label: string;
@@ -16,12 +16,6 @@ interface Row {
   activate?: () => void;
   section?: string;
   action?: string;
-}
-
-interface SectionInfo {
-  name: string;
-  startIdx: number;
-  y: number;
 }
 
 export class SettingsView extends Container {
@@ -41,9 +35,20 @@ export class SettingsView extends Container {
   private scrollY = 0;
   private maxScrollY = 0;
   private contentHeight = 0;
-  private viewportH = 0;
-  private pinnedSections: SectionInfo[] = [];
-  private pinnedContainer = new Container();
+
+  // Layout constants
+  static readonly PANEL_X = 36;
+  static readonly PANEL_Y = 16;
+  static readonly PANEL_W = 408;
+  static readonly PANEL_H = 238;
+  static readonly INNER_X = 44;
+  static readonly INNER_Y = 52;
+  static readonly INNER_W = 360;
+  static readonly INNER_H = 170;
+  static readonly ROW_H = 28;
+  static readonly SECTION_GAP = 12;
+  static readonly SECTION_HEADER_H = 20;
+  static readonly PAD = LAYOUT.pad; // 8px
 
   constructor(
     private game: Services,
@@ -52,14 +57,19 @@ export class SettingsView extends Container {
   ) {
     super();
     // Mask for scrolling content
-    this.maskGfx.rect(0, 0, INTERNAL_W, INTERNAL_H);
+    this.maskGfx.rect(
+      SettingsView.PANEL_X + 8,
+      SettingsView.PANEL_Y + 36,
+      SettingsView.PANEL_W - 16,
+      SettingsView.PANEL_H - 52,
+    ).fill({ color: 0xffffff });
     this.content.mask = this.maskGfx;
 
-    this.addChild(this.panel, this.titleText, this.content, this.pinnedContainer, this.hintText, this.maskGfx);
+    this.addChild(this.panel, this.titleText, this.content, this.hintText, this.maskGfx);
     this.titleText.anchor.set(0.5, 0);
-    this.titleText.position.set(INTERNAL_W / 2, 16);
+    this.titleText.position.set(INTERNAL_W / 2, 27);
     this.hintText.anchor.set(0.5, 0);
-    this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 16);
+    this.hintText.position.set(INTERNAL_W / 2, INTERNAL_H - 24);
     this.rebuild();
   }
 
@@ -81,17 +91,8 @@ export class SettingsView extends Container {
     if (this.destroyed) return;
     this.focus = Math.min(this.focus, Math.max(0, this.rows.length - 1));
     this.content.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.pinnedContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    const panelX = 60;
-    const panelY = 44;
-    const panelW = INTERNAL_W - 120;
-    const panelH = INTERNAL_H - 88;
-    drawPanel(this.panel, panelX, panelY, panelW, panelH, { accent: true });
-
-    // Update mask to panel inner area
-    this.maskGfx.clear();
-    this.maskGfx.rect(panelX + 8, panelY + 36, panelW - 16, panelH - 52).fill({ color: 0xffffff });
+    drawPanel(this.panel, SettingsView.PANEL_X, SettingsView.PANEL_Y, SettingsView.PANEL_W, SettingsView.PANEL_H, { accent: true });
 
     this.titleText.text = this.page === 'main' ? 'Pengaturan' : 'Petakan Ulang Tombol';
     this.hintText.text =
@@ -104,7 +105,7 @@ export class SettingsView extends Container {
     if (this.page === 'main') {
       const s = this.s;
       const rows: Row[] = [
-        { label: 'Audio', value: '', section: 'audio' },
+        { label: 'AUDIO', value: '', section: 'audio' },
         {
           label: 'Volume Musik',
           value: `${s.musicVolume}`,
@@ -119,7 +120,7 @@ export class SettingsView extends Container {
           right: () => void this.applySettings({ ...this.s, sfxVolume: Math.min(100, this.s.sfxVolume + 5) }),
           action: 'sfxVolume',
         },
-        { label: 'Tampilan', value: '', section: 'display' },
+        { label: 'TAMPILAN', value: '', section: 'display' },
         {
           label: 'Guncangan Layar',
           value: s.reduceScreenShake ? 'Dikurangi' : 'Normal',
@@ -128,7 +129,7 @@ export class SettingsView extends Container {
           activate: () => void this.applySettings({ ...this.s, reduceScreenShake: !this.s.reduceScreenShake }),
           action: 'screenShake',
         },
-        { label: 'Kontrol', value: '', section: 'controls' },
+        { label: 'KONTROL', value: '', section: 'controls' },
         ...(!this.touch
           ? [
               {
@@ -137,27 +138,22 @@ export class SettingsView extends Container {
                 activate: () => {
                   this.page = 'keys';
                   this.focus = 0;
-                  this.message = '';
                   this.scrollY = 0;
+                  this.message = '';
                   this.rebuild();
                 },
                 action: 'remapKeys',
               },
             ]
           : []),
-        { label: 'Tindakan', value: '', section: 'actions' },
+        { label: 'TINDAKAN', value: '', section: 'actions' },
         {
           label: 'Simpan',
           value: '',
           activate: () => {
-            const res = this.onSave?.();
-            if (res && typeof (res as Promise<unknown>).then === 'function') {
-              void (res as Promise<string | void>).then((msg) => {
-                if (this.destroyed) return;
-                if (typeof msg === 'string' && msg) this.message = msg;
-                this.rebuild();
-              });
-            }
+            this.onSave?.();
+            this.message = 'Pengaturan disimpan.';
+            this.rebuild();
           },
           action: 'save',
         },
@@ -180,7 +176,7 @@ export class SettingsView extends Container {
       this.rows = rows;
     } else {
       this.rows = [
-        { label: 'Petakan Ulang Tombol', value: '', section: 'keys' },
+        { label: 'PETAKAN ULANG TOMBOL', value: '', section: 'keys' },
         ...INPUT_ACTIONS.map((action) => ({
           label: actionLabel(action),
           value: this.s.bindings[action].map(keyLabel).join(' / '),
@@ -193,8 +189,8 @@ export class SettingsView extends Container {
           activate: () => {
             this.page = 'main';
             this.focus = 0;
-            this.message = '';
             this.scrollY = 0;
+            this.message = '';
             this.rebuild();
           },
           action: 'back_keys',
@@ -202,37 +198,33 @@ export class SettingsView extends Container {
       ];
     }
 
-    // Layout constants
-    const panelInnerX = panelX + 16;
-    const panelInnerY = panelY + 44;
-    const panelInnerW = panelW - 32;
-    const panelInnerH = panelH - 60;
-    const rowH = 36;
-    const sectionHeaderH = 28;
-    const sectionGap = 8;
+    this.renderRows();
+  }
 
-    this.viewportH = panelInnerH;
-    this.pinnedSections = [];
-
+  private renderRows(): void {
+    const startX = SettingsView.INNER_X;
+    const startY = SettingsView.INNER_Y;
     let y = 0;
+
     this.rows.forEach((row, i) => {
       const focused = i === this.focus;
 
       if (row.section) {
         // Section header
-        const sectionName = row.label.toUpperCase();
-        this.pinnedSections.push({ name: sectionName, startIdx: i, y });
+        const headerBg = new Graphics();
+        headerBg
+          .rect(startX - 4, y, SettingsView.INNER_W + 8, SettingsView.SECTION_HEADER_H)
+          .fill({ color: COLORS.surface, alpha: 0.95 });
+        this.content.addChild(headerBg);
 
-        const header = new Graphics();
-        header.rect(panelInnerX - 8, y, panelInnerW + 16, sectionHeaderH).fill({ color: COLORS.surface, alpha: 0.98 });
-        header.rect(panelInnerX - 8, y + sectionHeaderH - 1, panelInnerW + 16, 1).fill({ color: COLORS.borderMuted, alpha: 0.5 });
-        this.content.addChild(header);
-
-        const headerText = makeText(sectionName, 'micro', COLORS.meta);
-        headerText.position.set(panelInnerX + 4, y + 6);
+        const headerText = makeText(row.label.toUpperCase(), 'micro', COLORS.meta);
+        headerText.position.set(startX + 4, y + 3);
         this.content.addChild(headerText);
 
-        y += sectionHeaderH + sectionGap;
+        y += SettingsView.SECTION_HEADER_H + 4;
+        if (row.section !== 'actions') {
+          y += 4; // Extra gap after section header
+        }
       } else {
         // Row background
         const bg = new Graphics();
@@ -240,28 +232,33 @@ export class SettingsView extends Container {
         const bgAlpha = focused ? 0.95 : 0.6;
         const borderColor = focused ? COLORS.accent : COLORS.borderMuted;
         const borderWidth = focused ? 2 : 1;
-        bg.rect(panelInnerX - 8, y - 2, panelInnerW + 16, rowH + 4).fill({ color: bgColor, alpha: bgAlpha });
-        bg.rect(panelInnerX - 8, y - 2, panelInnerW + 16, rowH + 4).stroke({ width: borderWidth, color: borderColor, alpha: focused ? 1 : 0.8 });
+
+        bg
+          .rect(startX - 8, y - 2, SettingsView.INNER_W + 16, SettingsView.ROW_H + 4)
+          .fill({ color: bgColor, alpha: bgAlpha });
+        bg
+          .rect(startX - 8, y - 2, SettingsView.INNER_W + 16, SettingsView.ROW_H + 4)
+          .stroke({ width: borderWidth, color: borderColor, alpha: focused ? 1 : 0.8 });
         this.content.addChild(bg);
 
         // Label
         const label = makeText(row.label, 'body', focused ? COLORS.onAccent : COLORS.fg);
-        label.position.set(panelInnerX + 4, y + 8);
+        label.position.set(startX + 4, y + 5);
         this.content.addChild(label);
 
         // Value
         if (row.value) {
           const val = makeText(row.value, 'meta', focused ? COLORS.onAccent : COLORS.accent);
           val.anchor.set(1, 0);
-          val.position.set(panelInnerX + panelInnerW - 4, y + 8);
+          val.position.set(startX + SettingsView.INNER_W - 4, y + 5);
           this.content.addChild(val);
         }
 
-        // Arrow hint for adjustable values
+        // Arrow hint for adjustable values (no activate, has left/right)
         if (row.left && row.right && !row.activate) {
           const hint = makeText('◀ ▶', 'micro', focused ? COLORS.onAccent : COLORS.meta);
           hint.anchor.set(1, 0);
-          hint.position.set(panelInnerX + panelInnerW - 4, y + 8);
+          hint.position.set(startX + SettingsView.INNER_W - 4, y + 5);
           this.content.addChild(hint);
         }
 
@@ -269,69 +266,35 @@ export class SettingsView extends Container {
         const hit = new Button('', () => {
           this.focus = i;
           row.activate?.();
-        }, { w: panelInnerW + 16, h: rowH + 4 });
-        hit.position.set(panelInnerX - 8, y - 2);
+        }, { w: SettingsView.INNER_W + 16, h: SettingsView.ROW_H + 4 });
+        hit.position.set(startX - 8, y - 2);
         hit.alpha = 0.001;
         this.content.addChild(hit);
 
-        y += rowH;
+        y += SettingsView.ROW_H;
       }
     });
 
     this.contentHeight = y + 20;
-    this.maxScrollY = Math.max(0, this.contentHeight - this.viewportH);
+    this.maxScrollY = Math.max(0, this.contentHeight - SettingsView.INNER_H);
     this.scrollY = Math.min(this.scrollY, this.maxScrollY);
 
     // Position content with scroll offset
-    this.content.position.set(0, panelInnerY - this.scrollY);
+    this.content.position.set(0, startY - this.scrollY);
 
-    // Message (pinned at bottom of viewport, outside scroll)
+    // Message (below scroll area, inside panel)
     if (this.message) {
-      const msg = makeText(this.message, 'micro', COLORS.accent, panelInnerW, 'center');
+      const msg = makeText(this.message, 'micro', COLORS.accent, SettingsView.INNER_W, 'center');
       msg.anchor.set(0.5, 0);
-      msg.position.set(INTERNAL_W / 2, panelInnerY + this.viewportH - 28);
+      msg.position.set(INTERNAL_W / 2, SettingsView.INNER_Y + SettingsView.INNER_H + 14);
       this.content.addChild(msg);
-    }
-
-    this.updatePinnedHeaders();
-  }
-
-  private updatePinnedHeaders(): void {
-    this.pinnedContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
-
-    const panelInnerX = 60 + 8;
-    const panelInnerY = 44 + 44;
-    const panelInnerW = INTERNAL_W - 120 - 16;
-
-    // Find which section should be pinned (the last section header that has scrolled past the top)
-    let pinnedSection: SectionInfo | null = null;
-    for (const section of this.pinnedSections) {
-      const sectionScreenY = panelInnerY + section.y - this.scrollY;
-      if (sectionScreenY <= panelInnerY) {
-        pinnedSection = section;
-      } else {
-        break;
-      }
-    }
-
-    if (pinnedSection) {
-      const header = new Graphics();
-      header.rect(panelInnerX - 8, 0, panelInnerW + 16, 32).fill({ color: COLORS.surface, alpha: 1 });
-      header.rect(panelInnerX - 8, 31, panelInnerW + 16, 1).fill({ color: COLORS.accent, alpha: 0.6 });
-      this.pinnedContainer.addChild(header);
-
-      const headerText = makeText(pinnedSection.name, 'micro', COLORS.accent);
-      headerText.position.set(panelInnerX + 4, 6);
-      this.pinnedContainer.addChild(headerText);
-
-      this.pinnedContainer.position.set(0, panelInnerY);
     }
   }
 
   private async beginCapture(action: InputAction): Promise<void> {
     if (this.capturing) return;
     this.capturing = true;
-    this.message = `Tekan tombol untuk "${actionLabel(action)}"... (Esc batal)`;
+    this.message = `Tekan tombol untuk "${actionLabel(action)}"… (Esc batal)`;
     this.rebuild();
     const code = await this.game.input.captureNextKey();
     this.capturing = false;
@@ -359,8 +322,8 @@ export class SettingsView extends Container {
     if (this.page === 'keys') {
       this.page = 'main';
       this.focus = 0;
-      this.message = '';
       this.scrollY = 0;
+      this.message = '';
       this.rebuild();
       return true;
     }
@@ -376,10 +339,12 @@ export class SettingsView extends Container {
     if (input.wasPressed('move_up')) {
       this.focus = (this.focus - 1 + this.rows.length) % this.rows.length;
       this.game.audio.playSfx('sfx_ui');
+      this.scrollY = this.clampScrollY();
       changed = true;
     } else if (input.wasPressed('move_down')) {
       this.focus = (this.focus + 1) % this.rows.length;
       this.game.audio.playSfx('sfx_ui');
+      this.scrollY = this.clampScrollY();
       changed = true;
     } else if (input.wasPressed('move_left')) {
       this.rows[this.focus]?.left?.();
@@ -393,41 +358,47 @@ export class SettingsView extends Container {
     }
 
     if (changed) {
-      // Scroll to keep focused row visible
       this.ensureFocusVisible();
       this.rebuild();
     }
   }
 
+  private clampScrollY(): number {
+    return Math.min(this.maxScrollY, Math.max(0, this.scrollY));
+  }
+
   private ensureFocusVisible(): void {
-    const panelInnerY = 44 + 44;
-    const rowH = 36;
-    const sectionHeaderH = 28;
-    const sectionGap = 8;
+    const startX = SettingsView.INNER_X;
+    const startY = SettingsView.INNER_Y;
+    const focusScreenY = startY + 32 + this.focus * (SettingsView.ROW_H + 4); // 32 offset for potential header
 
-    // Calculate Y position of focused row
-    let y = 0;
-    for (let i = 0; i <= this.focus && i < this.rows.length; i++) {
-      const row = this.rows[i];
-      if (!row) continue;
-      if (row.section) {
-        y += sectionHeaderH + sectionGap;
-      } else {
-        if (i === this.focus) break;
-        y += rowH;
+    if (focusScreenY < startY + 32) {
+      // Focus is above visible area
+      // Find the actual row Y by counting rows before focus
+      let rowY = 0;
+      for (let i = 0; i < this.focus; i++) {
+        const r = this.rows[i];
+        if (r?.section) {
+          rowY += SettingsView.SECTION_HEADER_H + 8;
+        } else {
+          rowY += SettingsView.ROW_H;
+        }
       }
+      this.scrollY = Math.max(0, rowY + startY - 32 - 8);
+    } else if (focusScreenY > startY + SettingsView.INNER_H) {
+      // Focus is below visible area
+      let rowY = 0;
+      for (let i = 0; i <= this.focus; i++) {
+        const r = this.rows[i];
+        if (r?.section) {
+          rowY += SettingsView.SECTION_HEADER_H + 8;
+        } else {
+          rowY += SettingsView.ROW_H;
+        }
+      }
+      this.scrollY = Math.max(0, rowY + this.scrollY - (startY + SettingsView.INNER_H));
     }
 
-    const rowTop = panelInnerY + y - this.scrollY;
-    const rowBottom = rowTop + rowH;
-    const viewportTop = panelInnerY + 32; // below pinned header
-    const viewportBottom = panelInnerY + this.viewportH;
-
-    if (rowTop < viewportTop) {
-      this.scrollY = Math.max(0, panelInnerY + y - viewportTop);
-    } else if (rowBottom > viewportBottom) {
-      this.scrollY = Math.min(this.maxScrollY, panelInnerY + y + rowH - viewportBottom);
-    }
-    this.scrollY = Math.min(this.scrollY, this.maxScrollY);
+    this.scrollY = this.clampScrollY();
   }
 }
