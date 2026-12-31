@@ -30,6 +30,7 @@ export class SettingsView extends Container {
   constructor(
     private game: Services,
     private onBack: () => void,
+    private onSave?: () => void | Promise<string | void>,
   ) {
     super();
     this.addChild(this.panel, this.titleText, this.content, this.hintText);
@@ -104,6 +105,20 @@ export class SettingsView extends Container {
         });
       }
       rows.push(
+        {
+          label: 'Simpan',
+          value: '',
+          activate: () => {
+            const res = this.onSave?.();
+            if (res && typeof (res as Promise<unknown>).then === 'function') {
+              void (res as Promise<string | void>).then((msg) => {
+                if (this.destroyed) return;
+                if (typeof msg === 'string' && msg) this.message = msg;
+                this.rebuild();
+              });
+            }
+          },
+        },
         {
           label: 'Kembali ke Default',
           value: '',

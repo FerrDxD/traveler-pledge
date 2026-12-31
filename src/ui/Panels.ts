@@ -6,7 +6,17 @@ import { paginateLines, wrapNoteText } from './noteLayout';
 import { SettingsView } from './SettingsView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
 
-export type PauseMode = 'menu' | 'bag' | 'equipment' | 'quest' | 'journal' | 'campfire' | 'settings' | 'skills';
+export type PauseMode =
+  | 'menu'
+  | 'profile'
+  | 'journalMenu'
+  | 'bag'
+  | 'equipment'
+  | 'quest'
+  | 'journal'
+  | 'campfire'
+  | 'settings'
+  | 'skills';
 
 export class PausePanel extends Container {
   private g = new Graphics();
@@ -146,6 +156,15 @@ export class PausePanel extends Container {
       this.settingsView = new SettingsView(this.game, () => {
         this.mode = 'menu';
         this.rebuild();
+      }, async () => {
+        if (this.busy) return 'Tunggu sebentar...';
+        this.busy = true;
+        try {
+          const msg = await this.world.manualSave();
+          return msg;
+        } finally {
+          this.busy = false;
+        }
       });
       this.addChild(this.settingsView);
       return;
@@ -158,43 +177,23 @@ export class PausePanel extends Container {
       return;
     }
 
-    this.hintText.text = '↑↓ pilih · E/Enter konfirmasi · Esc kembali';
+    this.hintText.text = 'Pilih: Atas/Bawah  |  Konfirmasi: E/Enter  |  Kembali: Esc';
 
     if (this.mode === 'menu') {
       this.titleText.text = 'Jeda';
       const area = this.game.content.area(this.world.player.areaId).name;
       const info = makeText(
-        `${area} · Lv ${this.world.player.level} · HP ${this.world.player.hp}/${this.world.player.maxHp()}`,
+        `${area} | Lv ${this.world.player.level} | HP ${this.world.player.hp}/${this.world.player.maxHp()}`,
         'micro',
         COLORS.meta,
       );
       info.anchor.set(0.5, 0);
-      info.position.set(INTERNAL_W / 2, 48);
+      info.position.set(INTERNAL_W / 2, 52);
       this.content.addChild(info);
       const items: { label: string; run: () => void }[] = [
         { label: 'Lanjutkan', run: () => this.world.closeOverlay() },
-        { label: 'Tas', run: () => this.switchMode('bag') },
-        { label: 'Kemampuan', run: () => this.switchMode('skills') },
-        { label: 'Quest Log', run: () => this.switchMode('quest') },
-        { label: 'Jurnal', run: () => this.switchMode('journal') },
-        {
-          label: 'Simpan',
-          run: () => {
-            if (this.busy) return;
-            this.busy = true;
-            void this.world
-              .manualSave()
-              .then((msg) => {
-                if (this.destroyed) return;
-                this.message = msg;
-                this.rebuild();
-              })
-              .finally(() => {
-                this.busy = false;
-              });
-          },
-        },
-        { label: 'Peralatan', run: () => this.switchMode('equipment') },
+        { label: 'Profil', run: () => this.switchMode('profile') },
+        { label: 'Jurnal', run: () => this.switchMode('journalMenu') },
         {
           label: 'Pengaturan',
           run: () => {
@@ -202,9 +201,34 @@ export class PausePanel extends Container {
             this.switchMode('settings');
           },
         },
-        { label: 'Keluar ke Menu', run: () => void this.game.goMenu() },
+        { label: 'Keluar', run: () => void this.game.goMenu() },
       ];
-      items.forEach((it, i) => this.addButton(it.label, it.run, 160, 64 + i * 21, 160));
+      items.forEach((it, i) => this.addButton(it.label, it.run, 160, 76 + i * 28, 160, false, 22));
+      this.resetFocus();
+      return;
+    }
+
+    if (this.mode === 'profile') {
+      this.titleText.text = 'Profil';
+      const items: { label: string; run: () => void }[] = [
+        { label: 'Tas', run: () => { this.returnMode = 'profile'; this.switchMode('bag'); } },
+        { label: 'Peralatan', run: () => { this.returnMode = 'profile'; this.switchMode('equipment'); } },
+        { label: 'Kemampuan', run: () => { this.returnMode = 'profile'; this.switchMode('skills'); } },
+        { label: 'Kembali', run: () => this.switchMode('menu') },
+      ];
+      items.forEach((it, i) => this.addButton(it.label, it.run, 160, 82 + i * 30, 160, false, 22));
+      this.resetFocus();
+      return;
+    }
+
+    if (this.mode === 'journalMenu') {
+      this.titleText.text = 'Jurnal';
+      const items: { label: string; run: () => void }[] = [
+        { label: 'Quest Log', run: () => { this.returnMode = 'journalMenu'; this.switchMode('quest'); } },
+        { label: 'Catatan', run: () => { this.returnMode = 'journalMenu'; this.switchMode('journal'); } },
+        { label: 'Kembali', run: () => this.switchMode('menu') },
+      ];
+      items.forEach((it, i) => this.addButton(it.label, it.run, 160, 92 + i * 30, 160, false, 22));
       this.resetFocus();
       return;
     }
@@ -284,7 +308,7 @@ export class PausePanel extends Container {
         !slot,
         22,
       );
-      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 304, 186, 120, false, 22);
+      this.addButton('Kembali', () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)), 304, 186, 120, false, 22);
       this.setFocus(this.buttons.findIndex((b) => !b.disabled));
       return;
     }
@@ -352,7 +376,7 @@ export class PausePanel extends Container {
         desc.position.set(dx, 84 + avail.length * 34);
         this.content.addChild(desc);
       }
-      this.addButton('Tutup', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 304, 186, 120, false, 22);
+      this.addButton('Kembali', () => (this.returnMode === 'close' ? this.world.closeOverlay() : this.switchMode(this.returnMode as PauseMode)), 304, 186, 120, false, 22);
       this.setFocus(this.equipSelSlot === 'weapon' ? 0 : 1);
       return;
     }
@@ -407,14 +431,14 @@ export class PausePanel extends Container {
         this.questSel++;
         this.rebuild();
       }, 168, 224, 118, active.length < 2, 18);
-      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 18);
+      this.addButton('Kembali', () => this.switchMode(this.returnMode === 'journalMenu' ? 'journalMenu' : 'menu'), 344, 224, 96, false, 18);
       this.resetFocus();
       this.messageText.visible = false;
       return;
     }
 
     if (this.mode === 'journal') {
-      this.titleText.text = 'Jurnal';
+      this.titleText.text = 'Catatan';
       this.hintText.text = '←→ pilih · ↑↓ halaman · E/Enter · Esc';
       const notes = this.world.journal.collected;
       const initial = this.world.journalInitialNote;
@@ -494,7 +518,7 @@ export class PausePanel extends Container {
         this.journalPage = 0;
         this.rebuild();
       }, 174, 222, 118, notes.length < 2, 18);
-      this.addButton('Tutup', () => this.switchMode('menu'), 330, 222, 96, false, 18);
+      this.addButton('Kembali', () => this.switchMode(this.returnMode === 'journalMenu' ? 'journalMenu' : 'menu'), 330, 222, 96, false, 18);
       this.resetFocus();
       this.messageText.visible = false;
       return;
@@ -563,9 +587,13 @@ export class PausePanel extends Container {
       this.rebuild();
       return true;
     }
+    if (this.mode === 'profile' || this.mode === 'journalMenu') {
+      this.switchMode('menu');
+      return true;
+    }
     if (this.mode !== 'menu') {
-      if (this.returnMode === 'menu') this.switchMode('menu');
-      else this.world.closeOverlay();
+      if (this.returnMode === 'close') this.world.closeOverlay();
+      else this.switchMode(this.returnMode as PauseMode);
       return true;
     }
     return false;
@@ -586,9 +614,10 @@ export class PausePanel extends Container {
       if (!input.wasPressed(action)) continue;
       if (this.mode === 'campfire') return;
       if (this.mode === mode) {
-        if (this.returnMode === 'menu') this.switchMode('menu');
-        else this.world.closeOverlay();
+        if (this.returnMode === 'close') this.world.closeOverlay();
+        else this.switchMode(this.returnMode as PauseMode);
       } else {
+        this.returnMode = this.mode === 'profile' ? 'profile' : this.returnMode;
         this.switchMode(mode);
       }
       return;
@@ -726,7 +755,7 @@ export class PausePanel extends Container {
       const emptyHint = makeText('Esc kembali', 'micro', COLORS.meta);
       emptyHint.position.set(left, 226);
       this.content.addChild(emptyHint);
-      this.addButton('TUTUP', () => this.closeSkills(), 344, 222, 92, false, 20);
+      this.addButton('KEMBALI', () => this.closeSkills(), 344, 222, 92, false, 20);
       return;
     }
 
@@ -947,13 +976,13 @@ export class PausePanel extends Container {
       !selUnlocked || selEquipped,
       20,
     );
-    this.addButton('TUTUP', () => this.closeSkills(), 344, 222, 92, false, 20);
+    this.addButton('KEMBALI', () => this.closeSkills(), 344, 222, 92, false, 20);
   }
 
-  /** Tutup panel Kemampuan: kembali ke menu jeda atau keluar overlay langsung. */
+  /** Tutup panel Kemampuan: kembali ke menu asal (profil/menu) atau keluar overlay langsung. */
   private closeSkills(): void {
-    if (this.returnMode === 'menu') this.switchMode('menu');
-    else this.world.closeOverlay();
+    if (this.returnMode === 'close') this.world.closeOverlay();
+    else this.switchMode(this.returnMode as PauseMode);
   }
 
   /** Get human-readable trigger label for dossier metadata. */
