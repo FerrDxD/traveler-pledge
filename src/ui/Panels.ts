@@ -1,5 +1,5 @@
 // Panel overlay: menu jeda, tas, quest log, jurnal, api unggun, dan layar game over.
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { WorldScene } from '@/scenes/WorldScene';
 import { Button, drawPanel, makeText, measureTextWidth } from './primitives';
 import { paginateLines, wrapNoteText } from './noteLayout';
@@ -139,54 +139,9 @@ export class PausePanel extends Container {
     }
 
     if (this.mode === 'skills') {
-      this.titleText.text = 'Kemampuan';
-      this.hintText.text = '↑↓ pilih · E/Enter pasang · Esc kembali';
-      const skills = this.world.skillProgression;
-      const allDefs = this.game.content.skills;
-      const equippedId = skills.equipped;
-      if (allDefs.length === 0) {
-        const none = makeText('Belum ada data skill.', 'micro', COLORS.meta, 360, 'center');
-        none.anchor.set(0.5, 0);
-        none.position.set(INTERNAL_W / 2, 80);
-        this.content.addChild(none);
-      } else {
-        let y = 56;
-        for (const def of allDefs) {
-          const count = skills.countOf(def.id);
-          const level = skills.levelOf(def.id);
-          const unlocked = level > 0;
-          const isEquipped = equippedId === def.id;
-          const threshold = def.thresholds[level] ?? def.thresholds[def.thresholds.length - 1];
-          const progressText = unlocked ? `${count}/${threshold}` : `Terkunci (${count}/${threshold})`;
-          const statusText = isEquipped ? '◆ ' : (unlocked ? '○ ' : '🔒 ');
-          const label = `${statusText}${def.name} ${level > 0 ? `Lv${level}` : ''} — ${progressText}`;
-          const color = isEquipped ? COLORS.accent : (unlocked ? COLORS.fg : COLORS.meta);
-          const btn = this.addButton(
-            label,
-            () => {
-              if (!unlocked) return;
-              const msg = this.world.equipSkill(def.id);
-              this.message = msg;
-              this.rebuild();
-            },
-            48,
-            y,
-            384,
-            false,
-            28,
-          );
-          if (isEquipped) btn.setFocused(true);
-          this.content.addChild(btn);
-          // show description below
-          const desc = makeText(def.description, 'micro', COLORS.meta, 360);
-          desc.position.set(60, y + 24);
-          this.content.addChild(desc);
-          y += 48;
-        }
-      }
-      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 22);
-      this.resetFocus();
-      return;
+      this.titleText.text = '';
+      this.hintText.text = '';
+      this.renderSkillsDossier();
     }
 
     this.hintText.text = '↑↓ pilih · E/Enter konfirmasi · Esc kembali';
@@ -639,6 +594,201 @@ export class PausePanel extends Container {
     else if (input.wasPressed('move_left') && this.mode === 'journal') this.moveFocus(-1);
     else if (input.wasPressed('move_right') && this.mode === 'journal') this.moveFocus(1);
     else if (input.wasPressed('interact')) this.buttons[this.focusIdx]?.click();
+  }
+
+  /** Render the Skills Dossier — a diegetic archival document showing Regara's abilities. */
+  private renderSkillsDossier(): void {
+    const skills = this.world.skillProgression;
+    const allDefs = this.game.content.skills;
+    const equippedId = skills.equipped;
+
+    // Dossier paper background (paper texture feel)
+    const paper = new Graphics();
+    paper.rect(36, 16, 408, 238);
+    paper.fill(COLORS.surface);
+    paper.stroke({ width: 1, color: COLORS.borderMuted });
+    this.content.addChild(paper);
+
+    // Inner content area border (paper edge)
+    const innerBorder = new Graphics();
+    innerBorder.rect(40, 20, 400, 230);
+    innerBorder.stroke({ width: 0.5, color: COLORS.borderMuted });
+    this.content.addChild(innerBorder);
+
+    // Header: Classification stamp
+    const headerY = 28;
+    const stamp = new Graphics();
+    stamp.rect(48, headerY, 120, 20);
+    stamp.fill(COLORS.surfaceAlt);
+    stamp.stroke({ width: 0.5, color: COLORS.border });
+    this.content.addChild(stamp);
+    const stampText = makeText('KLASIFIKASI', 'micro', COLORS.meta, 110, 'center');
+    stampText.anchor.set(0.5, 0);
+    stampText.position.set(108, headerY + 2);
+    this.content.addChild(stampText);
+
+    // Title block
+    const title = makeText('DOSSIER KEMAMPUAN', 'display', COLORS.fg);
+    title.position.set(48, headerY + 24);
+    this.content.addChild(title);
+
+    const subtitle = makeText('Subjek: Regara  |  Akses: TERBATAS', 'micro', COLORS.meta, 300, 'left');
+    subtitle.position.set(48, headerY + 50);
+    this.content.addChild(subtitle);
+
+    // Divider line
+    const divider = new Graphics();
+    divider.moveTo(48, headerY + 66);
+    divider.lineTo(432, headerY + 66);
+    divider.stroke({ width: 0.5, color: COLORS.borderMuted });
+    this.content.addChild(divider);
+
+    // Empty state
+    if (allDefs.length === 0) {
+      const none = makeText('BELUM ADA DATA KEMAMPUAN TERCATAT', 'body', COLORS.meta, 350, 'center');
+      none.anchor.set(0.5, 0);
+      none.position.set(INTERNAL_W / 2, 140);
+      this.content.addChild(none);
+
+      this.addButton('TUTUP', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 344, 224, 96, false, 22);
+      this.resetFocus();
+      return;
+    }
+
+    // Skill entries - dossier cards
+    let y = headerY + 78;
+    const cardWidth = 384;
+    const cardHeight = 44;
+
+    for (let i = 0; i < allDefs.length; i++) {
+      const def = allDefs[i]!;
+      const count = skills.countOf(def.id);
+      const level = skills.levelOf(def.id);
+      const unlocked = level > 0;
+      const isEquipped = equippedId === def.id;
+      const threshold = def.thresholds[level] ?? def.thresholds[def.thresholds.length - 1];
+      const nextThreshold = def.thresholds[level] ?? null;
+      const progressText = unlocked ? count + '/' + threshold : 'Terkunci (' + count + '/' + threshold + ')';
+      const nextText = unlocked && nextThreshold ? ' → ' + nextThreshold : '';
+
+      // Card background - paper card feel
+      const cardBg = new Graphics();
+      const cardAlpha = isEquipped ? 0x2a3a2f : unlocked ? 0x1a2a1f : 0x121a14;
+      cardBg.rect(48, y - 2, cardWidth, cardHeight);
+      cardBg.fill(cardAlpha);
+      if (isEquipped) {
+        cardBg.stroke({ width: 1, color: COLORS.accent });
+      } else {
+        cardBg.stroke({ width: 0.5, color: COLORS.borderMuted });
+      }
+      this.content.addChild(cardBg);
+
+      // Skill icon (left)
+      const iconTex = this.game.assets.frame('objects', def.icon);
+      let icon;
+      if (iconTex) {
+        icon = new Sprite(iconTex);
+        icon.width = 32;
+        icon.height = 32;
+      } else {
+        icon = new Graphics();
+        icon.rect(0, 0, 32, 32);
+        icon.fill(def.colorToken === 'ok' ? COLORS.ok : 0x888888);
+      }
+      icon.position.set(56, y + 6);
+      this.content.addChild(icon);
+
+      // Status indicator (diegetic: stamp/mark)
+      const statusX = 96;
+      if (isEquipped) {
+        const activeStamp = makeText('▸ AKTIF', 'micro', COLORS.accent, 60, 'left');
+        activeStamp.position.set(statusX, y + 4);
+        this.content.addChild(activeStamp);
+      } else if (unlocked) {
+        const readyStamp = makeText('TERSEDIA', 'micro', COLORS.ok, 60, 'left');
+        readyStamp.position.set(statusX, y + 4);
+        this.content.addChild(readyStamp);
+      } else {
+        const lockedStamp = makeText('TERKUNCI', 'micro', COLORS.meta, 60, 'left');
+        lockedStamp.position.set(statusX, y + 4);
+        this.content.addChild(lockedStamp);
+      }
+
+      // Skill name
+      const nameColor = unlocked ? COLORS.fg : COLORS.meta;
+      const nameTxt = makeText(def.name, 'body', nameColor, 160, 'left');
+      nameTxt.position.set(statusX, y + 18);
+      this.content.addChild(nameTxt);
+
+      // Level & progress (right side)
+      const progressX = 280;
+      if (unlocked) {
+        const lvlText = makeText('Lv.' + level, 'micro', COLORS.accent, 50, 'right');
+        lvlText.anchor.set(1, 0);
+        lvlText.position.set(progressX, y + 4);
+        this.content.addChild(lvlText);
+
+        const progText = makeText(progressText + nextText, 'micro', COLORS.meta, 100, 'right');
+        progText.anchor.set(1, 0);
+        progText.position.set(424, y + 18);
+        this.content.addChild(progText);
+      } else {
+        const lockedText = makeText(progressText, 'micro', COLORS.meta, 100, 'right');
+        lockedText.anchor.set(1, 0);
+        lockedText.position.set(424, y + 4);
+        this.content.addChild(lockedText);
+      }
+
+      // Trigger type indicator (small, metadata style)
+      const triggerLabel = this.getTriggerLabel(def.trigger);
+      const triggerText = makeText('Pemicu: ' + triggerLabel, 'micro', COLORS.meta, 120, 'left');
+      triggerText.position.set(424, y + 4);
+      this.content.addChild(triggerText);
+
+      // Description (below card)
+      const desc = makeText(def.description, 'micro', COLORS.meta, 360, 'left');
+      desc.position.set(56, y + 36);
+      this.content.addChild(desc);
+
+      // Interactive button (invisible, covers card + desc area)
+      this.addButton(
+        '',
+        () => {
+          if (!unlocked) return;
+          const msg = this.world.equipSkill(def.id);
+          this.message = msg;
+          this.rebuild();
+        },
+        48,
+        y - 2,
+        cardWidth,
+        false,
+        cardHeight + 16,
+      );
+
+      y += 52;
+    }
+
+    // Footer: Controls hint (typewriter style)
+    const hint = makeText('[E/Enter] Pasang  [Esc] Kembali', 'micro', COLORS.meta, 350, 'center');
+    hint.anchor.set(0.5, 0);
+    hint.position.set(INTERNAL_W / 2, 240);
+    this.content.addChild(hint);
+
+    this.addButton('TUTUP', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 344, 224, 96, false, 22);
+    this.resetFocus();
+  }
+
+  /** Get human-readable trigger label for dossier metadata. */
+  private getTriggerLabel(trigger: string): string {
+    switch (trigger) {
+      case 'raw_meat': return 'Makan Daging Mentah';
+      case 'damage_taken': return 'Menerima Kerusakan';
+      case 'parry': return 'Parry Sempurna';
+      case 'perfect_dodge': return 'Menghindar Sempurna';
+      case 'kill': return 'Membunuh Musuh';
+      default: return trigger;
+    }
   }
 
   /** Dibuka langsung lewat tombol tas/perlengkapan atau interaksi api unggun: Tutup = keluar overlay. */
