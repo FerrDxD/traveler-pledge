@@ -142,6 +142,7 @@ export class PausePanel extends Container {
       this.titleText.text = '';
       this.hintText.text = '';
       this.renderSkillsDossier();
+      return;
     }
 
     this.hintText.text = '↑↓ pilih · E/Enter konfirmasi · Esc kembali';
@@ -601,13 +602,6 @@ export class PausePanel extends Container {
     const skills = this.world.skillProgression;
     const allDefs = this.game.content.skills;
     const equippedId = skills.equipped;
-
-    // Dossier paper background (paper texture feel)
-    const paper = new Graphics();
-    paper.rect(36, 16, 408, 238);
-    paper.fill(COLORS.surface);
-    paper.stroke({ width: 1, color: COLORS.borderMuted });
-    this.content.addChild(paper);
 
     // Inner content area border (paper edge)
     const innerBorder = new Graphics();
