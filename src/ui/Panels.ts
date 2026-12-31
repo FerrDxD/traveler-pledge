@@ -1,7 +1,7 @@
 // Panel overlay: menu jeda, tas, quest log, jurnal, api unggun, dan layar game over.
-import { Container, Graphics, Sprite, Text } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Text, type FederatedWheelEvent } from 'pixi.js';
 import type { WorldScene } from '@/scenes/WorldScene';
-import { Button, drawPanel, makeText, measureTextWidth } from './primitives';
+import { Button, drawPanel, makeText, measureTextWidth, type TextKind } from './primitives';
 import { paginateLines, wrapNoteText } from './noteLayout';
 import { SettingsView } from './SettingsView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
@@ -25,6 +25,8 @@ export class PausePanel extends Container {
   private journalPageCount = 1;
   private equipSelSlot: 'weapon' | 'armor' = 'weapon';
   private questSel = 0;
+  private skillSel = 0;
+  private skillScroll = 0;
   private settingsView: SettingsView | null = null;
   private busy = false;
 
@@ -46,6 +48,7 @@ export class PausePanel extends Container {
     this.hintText.anchor.set(0.5, 0);
     this.hintText.position.set(INTERNAL_W / 2, 255);
     this.addChild(this.g, this.titleText, this.content, this.messageText, this.hintText);
+    if (initialMode === 'skills') this.initSkillSelection();
     this.rebuild();
   }
 
@@ -118,7 +121,17 @@ export class PausePanel extends Container {
     this.mode = next;
     this.message = '';
     this.focusIdx = 0;
+    if (next === 'skills') this.initSkillSelection();
     this.rebuild();
+  }
+
+  /** Pilih skill yang sedang terpasang saat dossier dibuka. */
+  private initSkillSelection(): void {
+    const defs = this.game.content.skills;
+    const eq = this.world.skillProgression.equipped;
+    const idx = defs.findIndex((d) => d.id === eq);
+    this.skillSel = idx >= 0 ? idx : 0;
+    this.skillScroll = 0;
   }
 
   private rebuild(): void {
@@ -580,6 +593,30 @@ export class PausePanel extends Container {
       }
       return;
     }
+    if (this.mode === 'skills') {
+      const defs = this.game.content.skills;
+      if (defs.length === 0) return;
+      if (input.wasPressed('move_up') || input.wasPressed('move_down')) {
+        const delta = input.wasPressed('move_up') ? -1 : 1;
+        const next = (this.skillSel + delta + defs.length) % defs.length;
+        if (next !== this.skillSel) {
+          this.skillSel = next;
+          this.message = '';
+          this.game.audio.playSfx('sfx_ui');
+          this.rebuild();
+        }
+        return;
+      }
+      if (input.wasPressed('interact')) {
+        const def = defs[this.skillSel];
+        if (def) {
+          this.message = this.world.equipSkill(def.id);
+          this.rebuild();
+        }
+        return;
+      }
+      return;
+    }
     if (this.mode === 'journal' && (input.wasPressed('move_up') || input.wasPressed('move_down'))) {
       const delta = input.wasPressed('move_up') ? -1 : 1;
       const next = Math.min(this.journalPageCount - 1, Math.max(0, this.journalPage + delta));
@@ -597,44 +634,87 @@ export class PausePanel extends Container {
     else if (input.wasPressed('interact')) this.buttons[this.focusIdx]?.click();
   }
 
+  /** Potong teks agar tidak melebihi lebar tertentu (aman untuk font piksel maupun fallback). */
+  private fitText(text: string, kind: TextKind, maxWidth: number): string {
+    if (measureTextWidth(text, kind) <= maxWidth) return text;
+    let out = text;
+    while (out.length > 1 && measureTextWidth(out + '…', kind) > maxWidth) out = out.slice(0, -1);
+    return out + '…';
+  }
+
+  /** Warna token skill dipetakan ke palet UI. */
+  private skillColor(token: string): number {
+    switch (token) {
+      case 'ok': return COLORS.ok;
+      case 'accent': return COLORS.accent;
+      case 'stamina': return COLORS.stamina;
+      case 'danger': return COLORS.danger;
+      case 'fg': return COLORS.fg;
+      default: return COLORS.meta;
+    }
+  }
+
+  /** Coba ambil frame atlas; null bila ikon belum tersedia di atlas. */
+  private tryFrame(icon: string) {
+    try {
+      return this.game.assets.frame('objects', icon);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Gambar ikon skill: tekstur atlas bila ada, fallback kotak warna token skill. */
+  private drawSkillIcon(parent: Container, def: { icon: string; colorToken: string }, x: number, y: number, size: number, dim: boolean): void {
+    const tex = this.tryFrame(def.icon);
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.position.set(x, y);
+      sp.width = size;
+      sp.height = size;
+      sp.tint = dim ? 0x6b8577 : 0xffffff;
+      parent.addChild(sp);
+      return;
+    }
+    const color = this.skillColor(def.colorToken);
+    const sw = new Graphics();
+    sw.rect(x, y, size, size).fill({ color, alpha: dim ? 0.35 : 1 });
+    const inset = Math.round(size * 0.25);
+    sw.rect(x + inset, y + inset, size - inset * 2, size - inset * 2).fill({ color: COLORS.surface, alpha: 0.9 });
+    parent.addChild(sw);
+  }
+
   /** Render the Skills Dossier — a diegetic archival document showing Regara's abilities. */
   private renderSkillsDossier(): void {
     const skills = this.world.skillProgression;
     const allDefs = this.game.content.skills;
     const equippedId = skills.equipped;
 
-    // Inner content area border (paper edge)
-    const innerBorder = new Graphics();
-    innerBorder.rect(40, 20, 400, 230);
-    innerBorder.stroke({ width: 0.5, color: COLORS.borderMuted });
-    this.content.addChild(innerBorder);
+    // Pesan dipindahkan ke footer dossier agar tidak menimpa tombol/hint bawaan.
+    this.messageText.visible = false;
 
-    // Header: Classification stamp
-    const headerY = 28;
-    const stamp = new Graphics();
-    stamp.rect(48, headerY, 120, 20);
-    stamp.fill(COLORS.surfaceAlt);
-    stamp.stroke({ width: 0.5, color: COLORS.border });
-    this.content.addChild(stamp);
-    const stampText = makeText('KLASIFIKASI', 'micro', COLORS.meta, 110, 'center');
-    stampText.anchor.set(0.5, 0);
-    stampText.position.set(108, headerY + 2);
-    this.content.addChild(stampText);
+    const left = 44;
+    const right = 436;
+    const bodyTop = 84;
+    const bodyBottom = 216;
 
-    // Title block
+    // Header
     const title = makeText('DOSSIER KEMAMPUAN', 'display', COLORS.fg);
-    title.position.set(48, headerY + 24);
+    title.position.set(left, 24);
     this.content.addChild(title);
 
-    const subtitle = makeText('Subjek: Regara  |  Akses: TERBATAS', 'micro', COLORS.meta, 300, 'left');
-    subtitle.position.set(48, headerY + 50);
+    const countLabel = makeText(`${allDefs.length} TERCATAT`, 'micro', COLORS.meta, undefined, 'right');
+    countLabel.anchor.set(1, 0);
+    countLabel.position.set(right, 30);
+    this.content.addChild(countLabel);
+
+    const subtitle = makeText('SUBJEK: REGARA  ·  AKSES: TERBATAS', 'micro', COLORS.meta);
+    subtitle.position.set(left, 46);
     this.content.addChild(subtitle);
 
-    // Divider line
     const divider = new Graphics();
-    divider.moveTo(48, headerY + 66);
-    divider.lineTo(432, headerY + 66);
-    divider.stroke({ width: 0.5, color: COLORS.borderMuted });
+    divider.moveTo(left, 64);
+    divider.lineTo(right, 64);
+    divider.stroke({ width: 1, color: COLORS.borderMuted, alpha: 0.8 });
     this.content.addChild(divider);
 
     // Empty state
@@ -643,148 +723,246 @@ export class PausePanel extends Container {
       none.anchor.set(0.5, 0);
       none.position.set(INTERNAL_W / 2, 140);
       this.content.addChild(none);
-
-      this.addButton('TUTUP', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 344, 224, 96, false, 22);
-      this.resetFocus();
+      const emptyHint = makeText('Esc kembali', 'micro', COLORS.meta);
+      emptyHint.position.set(left, 226);
+      this.content.addChild(emptyHint);
+      this.addButton('TUTUP', () => this.closeSkills(), 344, 222, 92, false, 20);
       return;
     }
 
-    // Skill entries - dossier cards
-    let y = headerY + 78;
-    const cardWidth = 384;
-    const cardHeight = 44;
+    // ===== Left column: scrollable skill list =====
+    const LIST_W = 172;
+    const VISIBLE_ROWS = 4;
+    const ROW_H = 30;
+    const ROW_PITCH = 32;
+    const listBottom = bodyBottom;
 
-    for (let i = 0; i < allDefs.length; i++) {
+    this.skillSel = Math.min(Math.max(0, this.skillSel), allDefs.length - 1);
+    const maxScroll = Math.max(0, allDefs.length - VISIBLE_ROWS);
+    if (this.skillSel < this.skillScroll) this.skillScroll = this.skillSel;
+    if (this.skillSel >= this.skillScroll + VISIBLE_ROWS) this.skillScroll = this.skillSel - VISIBLE_ROWS + 1;
+    this.skillScroll = Math.min(maxScroll, Math.max(0, this.skillScroll));
+
+    const listLabel = makeText('DAFTAR KEMAMPUAN', 'micro', COLORS.meta);
+    listLabel.position.set(left, 68);
+    this.content.addChild(listLabel);
+
+    const listCount = makeText(`${this.skillSel + 1}/${allDefs.length}`, 'micro', COLORS.meta, undefined, 'right');
+    listCount.anchor.set(1, 0);
+    listCount.position.set(left + LIST_W, 68);
+    this.content.addChild(listCount);
+
+    const listView = new Container();
+    listView.eventMode = 'static';
+    listView.hitArea = new Rectangle(left, bodyTop, LIST_W, listBottom - bodyTop);
+    listView.on('wheel', (e: FederatedWheelEvent) => {
+      if (maxScroll <= 0) return;
+      const next = Math.min(maxScroll, Math.max(0, this.skillScroll + (e.deltaY > 0 ? 1 : -1)));
+      if (next !== this.skillScroll) {
+        this.skillScroll = next;
+        this.game.audio.playSfx('sfx_ui');
+        this.rebuild();
+      }
+    });
+    this.content.addChild(listView);
+
+    const listMask = new Graphics();
+    listMask.rect(left, bodyTop, LIST_W, listBottom - bodyTop).fill(0xffffff);
+    listView.mask = listMask;
+    this.content.addChild(listMask);
+
+    const visibleStart = this.skillScroll;
+    const visibleEnd = Math.min(allDefs.length, visibleStart + VISIBLE_ROWS);
+    for (let i = visibleStart; i < visibleEnd; i++) {
       const def = allDefs[i]!;
+      const rowY = bodyTop + (i - visibleStart) * ROW_PITCH;
       const count = skills.countOf(def.id);
       const level = skills.levelOf(def.id);
       const unlocked = level > 0;
       const isEquipped = equippedId === def.id;
-      const threshold = def.thresholds[level] ?? def.thresholds[def.thresholds.length - 1];
-      const nextThreshold = def.thresholds[level] ?? null;
-      const progressText = unlocked ? count + '/' + threshold : 'Terkunci (' + count + '/' + threshold + ')';
-      const nextText = unlocked && nextThreshold ? ' → ' + nextThreshold : '';
+      const selected = this.skillSel === i;
 
-      // Card background - paper card feel
-      const cardBg = new Graphics();
-      const cardAlpha = isEquipped ? 0x2a3a2f : unlocked ? 0x1a2a1f : 0x121a14;
-      cardBg.rect(48, y - 2, cardWidth, cardHeight);
-      cardBg.fill(cardAlpha);
-      if (isEquipped) {
-        cardBg.stroke({ width: 1, color: COLORS.accent });
-      } else {
-        cardBg.stroke({ width: 0.5, color: COLORS.borderMuted });
-      }
-      this.content.addChild(cardBg);
+      const rowBg = new Graphics();
+      rowBg
+        .rect(left, rowY, LIST_W, ROW_H)
+        .fill({ color: COLORS.surfaceAlt, alpha: selected ? 0.95 : 0.35 })
+        .stroke({
+          width: selected ? 1 : 0.5,
+          color: selected ? COLORS.accent : isEquipped ? COLORS.accentDim : COLORS.borderMuted,
+        });
+      if (selected) rowBg.rect(left, rowY, 2, ROW_H).fill(COLORS.accent);
+      if (isEquipped) rowBg.rect(left + LIST_W - 11, rowY + 12, 5, 5).fill(COLORS.accent);
+      rowBg.eventMode = 'static';
+      rowBg.cursor = 'pointer';
+      rowBg.on('pointertap', () => {
+        if (this.skillSel === i) return;
+        this.skillSel = i;
+        this.message = '';
+        this.game.audio.playSfx('sfx_ui');
+        this.rebuild();
+      });
+      listView.addChild(rowBg);
 
-      // Skill icon (left)
-      let iconTex;
-      try {
-        iconTex = this.game.assets.frame('objects', def.icon);
-      } catch {
-        iconTex = null;
-      }
-      let icon;
-      if (iconTex) {
-        icon = new Sprite(iconTex);
-        icon.width = 32;
-        icon.height = 32;
-      } else {
-        icon = new Graphics();
-        icon.rect(0, 0, 32, 32);
-        icon.fill(def.colorToken === 'ok' ? COLORS.ok : 0x888888);
-      }
-      icon.position.set(56, y + 6);
-      this.content.addChild(icon);
+      this.drawSkillIcon(listView, def, left + 6, rowY + 7, 16, !unlocked);
 
-      // Status indicator (diegetic: stamp/mark)
-      const statusX = 96;
-      if (isEquipped) {
-        const activeStamp = makeText('▸ AKTIF', 'micro', COLORS.accent, 60, 'left');
-        activeStamp.position.set(statusX, y + 4);
-        this.content.addChild(activeStamp);
-      } else if (unlocked) {
-        const readyStamp = makeText('TERSEDIA', 'micro', COLORS.ok, 60, 'left');
-        readyStamp.position.set(statusX, y + 4);
-        this.content.addChild(readyStamp);
-      } else {
-        const lockedStamp = makeText('TERKUNCI', 'micro', COLORS.meta, 60, 'left');
-        lockedStamp.position.set(statusX, y + 4);
-        this.content.addChild(lockedStamp);
-      }
+      const nameX = left + 28;
+      const nameMax = LIST_W - 34;
+      const name = makeText(this.fitText(def.name, 'meta', nameMax), 'meta', unlocked ? (isEquipped ? COLORS.accent : COLORS.fg) : COLORS.meta);
+      name.position.set(nameX, rowY + 1);
+      listView.addChild(name);
 
-      // Skill name
-      const nameColor = unlocked ? COLORS.fg : COLORS.meta;
-      const nameTxt = makeText(def.name, 'body', nameColor, 160, 'left');
-      nameTxt.position.set(statusX, y + 18);
-      this.content.addChild(nameTxt);
-
-      // Level & progress (right side)
-      const progressX = 280;
-      if (unlocked) {
-        const lvlText = makeText('Lv.' + level, 'micro', COLORS.accent, 50, 'right');
-        lvlText.anchor.set(1, 0);
-        lvlText.position.set(progressX, y + 4);
-        this.content.addChild(lvlText);
-
-        const progText = makeText(progressText + nextText, 'micro', COLORS.meta, 100, 'right');
-        progText.anchor.set(1, 0);
-        progText.position.set(424, y + 18);
-        this.content.addChild(progText);
-      } else {
-        const lockedText = makeText(progressText, 'micro', COLORS.meta, 100, 'right');
-        lockedText.anchor.set(1, 0);
-        lockedText.position.set(424, y + 4);
-        this.content.addChild(lockedText);
-      }
-
-      // Trigger type indicator (small, metadata style)
-      const triggerLabel = this.getTriggerLabel(def.trigger);
-      const triggerText = makeText('Pemicu: ' + triggerLabel, 'micro', COLORS.meta, 120, 'left');
-      triggerText.position.set(424, y + 4);
-      this.content.addChild(triggerText);
-
-      // Description (below card)
-      const desc = makeText(def.description, 'micro', COLORS.meta, 360, 'left');
-      desc.position.set(56, y + 36);
-      this.content.addChild(desc);
-
-      // Interactive button (invisible, covers card + desc area)
-      this.addButton(
-        '',
-        () => {
-          if (!unlocked) return;
-          const msg = this.world.equipSkill(def.id);
-          this.message = msg;
-          this.rebuild();
-        },
-        48,
-        y - 2,
-        cardWidth,
-        false,
-        cardHeight + 16,
-      );
-
-      y += 52;
+      const nextT = level < 3 ? def.thresholds[level] ?? null : null;
+      const threshold = nextT ?? def.thresholds[def.thresholds.length - 1] ?? 0;
+      const shown = threshold > 0 ? Math.min(count, threshold) : count;
+      const subText = unlocked
+        ? nextT !== null ? `Lv.${level} · ${shown}/${nextT}` : `Lv.${level} · MAX`
+        : `Terkunci · ${shown}/${threshold}`;
+      const sub = makeText(subText, 'micro', isEquipped ? COLORS.accent : COLORS.meta);
+      sub.position.set(nameX, rowY + 16);
+      listView.addChild(sub);
     }
 
-    // Footer: Controls hint (typewriter style)
-    const hint = makeText('[E/Enter] Pasang  [Esc] Kembali', 'micro', COLORS.meta, 350, 'center');
-    hint.anchor.set(0.5, 0);
-    hint.position.set(INTERNAL_W / 2, 240);
-    this.content.addChild(hint);
+    // Scrollbar
+    const trackX = left + LIST_W + 4;
+    const trackY = bodyTop;
+    const trackH = bodyBottom - trackY;
+    const thumbH = maxScroll > 0 ? Math.max(18, Math.round(trackH * Math.min(1, VISIBLE_ROWS / allDefs.length))) : trackH;
+    const thumbY = maxScroll > 0 ? trackY + Math.round((trackH - thumbH) * (this.skillScroll / maxScroll)) : trackY;
+    const sb = new Graphics();
+    sb.rect(trackX, trackY, 3, trackH).fill({ color: COLORS.borderMuted, alpha: 0.35 });
+    sb.rect(trackX, thumbY, 3, thumbH).fill({ color: maxScroll > 0 ? COLORS.accent : COLORS.borderMuted, alpha: 0.85 });
+    this.content.addChild(sb);
 
-    this.addButton('TUTUP', () => (this.returnMode === 'menu' ? this.switchMode('menu') : this.world.closeOverlay()), 344, 224, 96, false, 22);
-    this.resetFocus();
+    // ===== Right column: pinned ability detail pane =====
+    const detailX = 230;
+    const detailW = right - detailX; // 206
+    const innerX = detailX + 8;
+    const innerW = detailW - 16; // 190
+    const innerRight = innerX + innerW;
+
+    const detailLabel = makeText('KEMAMPUAN TERPILIH', 'micro', COLORS.meta);
+    detailLabel.position.set(detailX, 68);
+    this.content.addChild(detailLabel);
+
+    const pane = new Graphics();
+    pane
+      .rect(detailX, bodyTop, detailW, bodyBottom - bodyTop)
+      .fill({ color: COLORS.surfaceAlt, alpha: 0.55 })
+      .stroke({ width: 0.5, color: COLORS.borderMuted });
+    this.content.addChild(pane);
+
+    const selDef = allDefs[this.skillSel]!;
+    const selCount = skills.countOf(selDef.id);
+    const selLevel = skills.levelOf(selDef.id);
+    const selUnlocked = selLevel > 0;
+    const selEquipped = equippedId === selDef.id;
+
+    // Icon + name
+    this.drawSkillIcon(this.content, selDef, innerX, bodyTop + 7, 18, !selUnlocked);
+    const selName = makeText(
+      this.fitText(selDef.name, 'meta', innerRight - (innerX + 24)),
+      'meta',
+      selEquipped ? COLORS.accent : selUnlocked ? COLORS.fg : COLORS.meta,
+    );
+    selName.position.set(innerX + 24, bodyTop + 8);
+    this.content.addChild(selName);
+
+    // Status + level
+    const statusY = bodyTop + 29; // 113
+    const statusText = selEquipped ? '● AKTIF' : selUnlocked ? '○ SIAP DIPASANG' : '○ TERKUNCI';
+    const statusColor = selEquipped ? COLORS.accent : selUnlocked ? COLORS.ok : COLORS.meta;
+    const status = makeText(statusText, 'micro', statusColor);
+    status.position.set(innerX, statusY);
+    this.content.addChild(status);
+
+    const lvl = makeText(selUnlocked ? `Lv.${selLevel}/3` : '—', 'micro', selUnlocked ? COLORS.accent : COLORS.meta, undefined, 'right');
+    lvl.anchor.set(1, 0);
+    lvl.position.set(innerRight, statusY);
+    this.content.addChild(lvl);
+
+    // Progress bar toward next threshold
+    const prevThreshold = selLevel === 0 ? 0 : selDef.thresholds[selLevel - 1] ?? 0;
+    const nextT = selLevel < 3 ? selDef.thresholds[selLevel] ?? null : null;
+    const frac = nextT !== null && nextT > prevThreshold
+      ? Math.min(1, Math.max(0, (selCount - prevThreshold) / (nextT - prevThreshold)))
+      : 1;
+    const barY = bodyTop + 45; // 129
+    const bar = new Graphics();
+    bar.rect(innerX, barY, innerW, 3).fill({ color: COLORS.borderMuted, alpha: 0.55 });
+    if (frac > 0) bar.rect(innerX, barY, innerW * frac, 3).fill({ color: selEquipped ? COLORS.accent : COLORS.ok });
+    this.content.addChild(bar);
+
+    const progText = nextT !== null ? `Progres ${Math.min(selCount, nextT)}/${nextT}` : 'Level maksimal';
+    const prog = makeText(progText, 'micro', COLORS.meta);
+    prog.position.set(innerX, bodyTop + 51); // 135
+    this.content.addChild(prog);
+
+    const trigFull = 'Pemicu: ' + this.getTriggerLabel(selDef.trigger);
+    const trigMaxW = Math.max(40, innerW - measureTextWidth(progText, 'micro') - 8);
+    const trig = makeText(this.fitText(trigFull, 'micro', trigMaxW), 'micro', COLORS.meta, undefined, 'right');
+    trig.anchor.set(1, 0);
+    trig.position.set(innerRight, bodyTop + 51);
+    this.content.addChild(trig);
+
+    // Divider
+    const sepY = bodyTop + 68; // 152
+    const sep = new Graphics();
+    sep.moveTo(innerX, sepY);
+    sep.lineTo(innerRight, sepY);
+    sep.stroke({ width: 0.5, color: COLORS.borderMuted, alpha: 0.8 });
+    this.content.addChild(sep);
+
+    // Description (max 4 lines so it can never spill past the pinned pane)
+    const descTop = bodyTop + 72; // 156
+    const descLines = wrapNoteText(selDef.description, innerW, (s) => measureTextWidth(s, 'micro'));
+    const maxLines = 4;
+    let descStr: string;
+    if (descLines.length > maxLines) {
+      const clipped = descLines.slice(0, maxLines);
+      clipped[maxLines - 1] = this.fitText(clipped[maxLines - 1]! + '…', 'micro', innerW);
+      descStr = clipped.join('\n');
+    } else {
+      descStr = descLines.join('\n');
+    }
+    const desc = makeText(descStr, 'micro', selUnlocked ? COLORS.fg : COLORS.meta);
+    desc.position.set(innerX, descTop);
+    this.content.addChild(desc);
+
+    // ===== Footer =====
+    const footer = this.message
+      ? makeText(this.fitText(this.message, 'micro', 190), 'micro', COLORS.accent)
+      : makeText('↑↓ pilih · Enter pasang', 'micro', COLORS.meta);
+    footer.position.set(left, 226);
+    this.content.addChild(footer);
+
+    this.addButton(
+      'PASANG',
+      () => {
+        this.message = this.world.equipSkill(selDef.id);
+        this.rebuild();
+      },
+      248,
+      222,
+      88,
+      !selUnlocked || selEquipped,
+      20,
+    );
+    this.addButton('TUTUP', () => this.closeSkills(), 344, 222, 92, false, 20);
+  }
+
+  /** Tutup panel Kemampuan: kembali ke menu jeda atau keluar overlay langsung. */
+  private closeSkills(): void {
+    if (this.returnMode === 'menu') this.switchMode('menu');
+    else this.world.closeOverlay();
   }
 
   /** Get human-readable trigger label for dossier metadata. */
   private getTriggerLabel(trigger: string): string {
     switch (trigger) {
-      case 'raw_meat': return 'Makan Daging Mentah';
-      case 'damage_taken': return 'Menerima Kerusakan';
-      case 'parry': return 'Parry Sempurna';
-      case 'perfect_dodge': return 'Menghindar Sempurna';
+      case 'raw_meat': return 'Daging Mentah';
+      case 'damage_taken': return 'Terkena Damage';
+      case 'parry': return 'Parry';
+      case 'perfect_dodge': return 'Dodge Sempurna';
       case 'kill': return 'Membunuh Musuh';
       default: return trigger;
     }
