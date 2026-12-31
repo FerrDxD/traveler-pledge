@@ -727,7 +727,7 @@ UI adalah lapisan presentasi murni: tidak ada logika game di dalamnya. Token, uk
 - **Prompt interaksi** memetakan jenis interactable ke label Indonesia (`Bicara`, `Pintu`, `Periksa`, `Baca catatan`, `Buka peti`, `Api Unggun`, `Ambil`) dan kasus terkunci memakai `⊘ Pintu terkunci — butuh kunci`.
 - **Boss HP bar** tersedia sebagai komponen HUD (`bossHudModel`) tetapi belum dipasang karena konten boss MVP belum ada; pasang `HudModel.boss` saat boss mini masuk (M8.2).
 - **Simpan/Muat** sengaja tidak ditampilkan sebagai aksi aktif di M6: baris pause/inventory diberi label eksplisit (`⊘ Simpan — M7`) hingga M7 selesai.
-- **Skill aktif (lima jurus):** domain murni di `src/game/skills/` (`SkillProgression`, `skillRules`, `SkillRuntime`) berbasis `src/data/skills.json`; satu slot aktif dipasang lewat panel Kemampuan; aksi input `skill` melancarkan aktivasi; ikon skill SVG duotone (`src/ui/skillIcons.ts`) dipakai HUD/panel/tombol sentuh; batas Pixi: domain skill tanpa import Pixi, ikon SVG hanya di lapisan UI.
+- **Skill aktif (lima jurus):** domain murni di `src/game/skills/` (`SkillProgression`, `skillRules`, `SkillRuntime`) berbasis `src/data/skills.json`; satu slot aktif dipasang lewat panel Kemampuan; aksi input `skill` melancarkan aktivasi ke arah hadap pemain (4 arah, model yang sama dengan serangan). `SkillRuntime` murni waktu-simulasi: `plan()` tidak memutasi state, buff/state dipasang saat konfirmasi aktivasi, dan cooldown Iron Stand baru dimulai saat window tahan selesai (burst). Ikon skill SVG duotone (`src/ui/skillIcons.ts`) dipakai HUD/panel/tombol sentuh; batas Pixi: domain skill tanpa import Pixi, ikon SVG hanya di lapisan UI.
 
 ## 10. Input
 

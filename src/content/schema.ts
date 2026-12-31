@@ -193,6 +193,8 @@ export const StatusEffectDefSchema = z.object({
   durationMs: z.number().positive(),
   /** Pengali kecepatan gerak; 0 = berhenti total (mis. lumpuh). */
   speedMult: z.number().min(0).optional(),
+  /** Pengali damage yang diterima target saat status aktif (mis. vuln). */
+  vulnMul: z.number().min(1).optional(),
   tickMs: z.number().positive().optional(),
   tickDamage: z.number().positive().optional(),
   affectsAttackTiming: z.boolean().optional(),

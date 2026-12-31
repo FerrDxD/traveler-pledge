@@ -1,8 +1,6 @@
 // SkillRuntime: state sementara dan rencana aktivasi skill (domain murni, tanpa Pixi).
 import type { SkillDef } from '@/content/schema';
 import {
-  levelForCount,
-  meatConsumption,
   type SkillActivationContext,
   type SkillPlan,
   type PlanResult,
@@ -18,15 +16,26 @@ export class SkillRuntime {
   /** Cooldown per skill id (simMs saat cooldown berakhir). */
   cooldownUntil: Record<string, number> = {};
 
-  /** Iron Stand aktif: { until: simMs, stored: damage tersimpan, level: 1|2|3 }. */
-  ironStand: { until: number; stored: number; level: 1 | 2 | 3 } | null = null;
+  /** Iron Stand aktif: state window hold + parameter burst/cooldown. */
+  ironStand:
+    | {
+        skillId: string;
+        until: number;
+        stored: number;
+        level: 1 | 2 | 3;
+        cooldownMs: number;
+        burstBase: number;
+        storedDamageMul: number;
+        radiusPx: number;
+        staggerMs: number;
+        knockbackPx: number;
+        healStoredMul?: number;
+      }
+    | null = null;
 
   /** Shadow Step buff: sampai kapan, multiplier berapa. */
   shadowBuffUntil = 0;
   shadowBuffMul = 1;
-
-  /** Echo Slash perfect window: sampai kapan. */
-  echoWindowUntil = 0;
 
   /** War Cry ATK buff: sampai kapan, multiplier berapa. */
   atkBuffUntil = 0;
@@ -48,21 +57,36 @@ export class SkillRuntime {
   canActivate(
     progression: { levelOf: (id: string) => 0 | 1 | 2 | 3; equipped: string | null; countOf: (id: string) => number },
     skillId: string,
-    ctx: SkillActivationContext
+    ctx: SkillActivationContext,
   ): CanActivateResult {
     const level = progression.levelOf(skillId);
     if (level === 0) return { ok: false, reason: 'locked' };
     if (progression.equipped !== skillId) return { ok: false, reason: 'unequipped' };
-    if (this.cooldownUntil[skillId] && this.cooldownUntil[skillId] > ctx.simNow) return { ok: false, reason: 'cooldown' };
 
     const def = this.findDef(skillId);
     if (!def) return { ok: false, reason: 'unknown' };
+    const kind = def.active.kind;
+
+    // Iron Stand: tidak boleh aktif ulang saat window masih berjalan.
+    if (kind === 'iron_stand' && this.ironStand && this.ironStand.until > ctx.simNow) {
+      return { ok: false, reason: 'cooldown' };
+    }
+    if ((this.cooldownUntil[skillId] ?? 0) > ctx.simNow) return { ok: false, reason: 'cooldown' };
+
     const lvlConfig = getLevelConfig(def, level as 1 | 2 | 3);
     if (!lvlConfig) return { ok: false, reason: 'unknown' };
-    if (ctx.stamina < lvlConfig.staminaCost) return { ok: false, reason: 'stamina' };
+
+    let requiredStamina = lvlConfig.staminaCost;
+    if (kind === 'echo_slash') {
+      const c = lvlConfig as { perfectWindowMs?: number; perfectStaminaCost?: number };
+      const perfectWindow = c.perfectWindowMs ?? 2500;
+      const isPerfect = ctx.lastParryAt !== null && ctx.now - ctx.lastParryAt <= perfectWindow;
+      if (isPerfect && c.perfectStaminaCost !== undefined) requiredStamina = c.perfectStaminaCost;
+    }
+    if (ctx.stamina < requiredStamina) return { ok: false, reason: 'stamina' };
 
     // Iron Stand Lv3 boleh saat lumpuh
-    if (def.active.kind === 'iron_stand' && level === 3 && ctx.isParalyzed) {
+    if (kind === 'iron_stand' && level === 3 && ctx.isParalyzed) {
       return { ok: true };
     }
     if (ctx.isParalyzed) return { ok: false, reason: 'paralyzed' };
@@ -70,28 +94,37 @@ export class SkillRuntime {
     return { ok: true };
   }
 
-  /** Rencanakan aktivasi: hitung angka sesuai level def. */
+  /** Rencanakan aktivasi: hitung angka sesuai level def. Murni (tanpa mutasi state). */
   plan(
     progression: { levelOf: (id: string) => 0 | 1 | 2 | 3; equipped: string | null; countOf: (id: string) => number },
     skillId: string,
-    ctx: SkillActivationContext
+    ctx: SkillActivationContext,
   ): PlanResult | { ok: false; reason: 'locked' | 'unequipped' | 'cooldown' | 'stamina' | 'paralyzed' | 'unknown' } {
     const can = this.canActivate(progression, skillId, ctx);
     if (!can.ok) return can;
 
-    const level = progression.levelOf(skillId);
+    const level = progression.levelOf(skillId) as 1 | 2 | 3;
     const def = this.findDef(skillId);
     if (!def) return { ok: false, reason: 'unknown' };
-    const lvlConfig = getLevelConfig(def, level as 1 | 2 | 3);
+    const lvlConfig = getLevelConfig(def, level);
     if (!lvlConfig) return { ok: false, reason: 'unknown' };
 
     const kind = def.active.kind;
-
     let plan: SkillPlan;
+    let staminaCost = lvlConfig.staminaCost;
 
     switch (kind) {
       case 'acid_spray': {
-        const c = lvlConfig as { damageMul: number; rangePx: number; halfAngleDeg: number; poisonDps: number; poisonDurationMs: number; puddleDurationMs?: number; staminaCost: number; cooldownMs: number };
+        const c = lvlConfig as {
+          damageMul: number;
+          rangePx: number;
+          halfAngleDeg: number;
+          poisonDps: number;
+          poisonDurationMs: number;
+          puddleDurationMs?: number;
+          staminaCost: number;
+          cooldownMs: number;
+        };
         plan = {
           kind: 'acid_spray',
           damageMul: c.damageMul,
@@ -104,7 +137,18 @@ export class SkillRuntime {
         break;
       }
       case 'iron_stand': {
-        const c = lvlConfig as { holdMs: number; damageTakenMul: number; burstBase: number; storedDamageMul: number; radiusPx: number; staggerMs: number; knockbackPx: number; healStoredMul?: number; staminaCost: number; cooldownMs: number };
+        const c = lvlConfig as {
+          holdMs: number;
+          damageTakenMul: number;
+          burstBase: number;
+          storedDamageMul: number;
+          radiusPx: number;
+          staggerMs: number;
+          knockbackPx: number;
+          healStoredMul?: number;
+          staminaCost: number;
+          cooldownMs: number;
+        };
         plan = {
           kind: 'iron_stand',
           holdMs: c.holdMs,
@@ -119,9 +163,21 @@ export class SkillRuntime {
         break;
       }
       case 'echo_slash': {
-        const c = lvlConfig as { damageMul: number; rangePx: number; widthPx: number; staggerMs: number; perfectWindowMs: number; perfectDamageMul: number; perfectWidthPx: number; perfectStaminaCost?: number; staminaCost: number; cooldownMs: number };
+        const c = lvlConfig as {
+          damageMul: number;
+          rangePx: number;
+          widthPx: number;
+          staggerMs: number;
+          perfectWindowMs: number;
+          perfectDamageMul: number;
+          perfectWidthPx: number;
+          perfectStaminaCost?: number;
+          staminaCost: number;
+          cooldownMs: number;
+        };
         const perfectWindow = c.perfectWindowMs ?? 2500;
         const isPerfect = ctx.lastParryAt !== null && ctx.now - ctx.lastParryAt <= perfectWindow;
+        if (isPerfect && c.perfectStaminaCost !== undefined) staminaCost = c.perfectStaminaCost;
         plan = {
           kind: 'echo_slash',
           damageMul: isPerfect ? c.damageMul * c.perfectDamageMul : c.damageMul,
@@ -131,13 +187,27 @@ export class SkillRuntime {
           perfectWindowMs: c.perfectWindowMs,
           perfectDamageMul: c.perfectDamageMul,
           perfectWidthPx: c.perfectWidthPx,
-          perfectStaminaCost: isPerfect && c.perfectStaminaCost !== undefined ? c.perfectStaminaCost : undefined,
+          isPerfect,
         };
-        if (isPerfect) this.echoWindowUntil = ctx.simNow + perfectWindow;
         break;
       }
       case 'shadow_step': {
-        const c = lvlConfig as { distancePx: number; iframesMs: number; nextDamageMul: number; buffDurationMs: number; afterimageBlastPx?: number; afterimageBlastMs?: number; perfectWindowMs?: number; perfectCooldownMs?: number; staminaCost: number; cooldownMs: number };
+        const c = lvlConfig as {
+          distancePx: number;
+          iframesMs: number;
+          nextDamageMul: number;
+          buffDurationMs: number;
+          afterimageBlastPx?: number;
+          afterimageBlastMs?: number;
+          perfectWindowMs?: number;
+          perfectCooldownMs?: number;
+          staminaCost: number;
+          cooldownMs: number;
+        };
+        const perfectReset =
+          !!c.perfectWindowMs &&
+          ctx.lastPerfectDodgeAt !== null &&
+          ctx.now - ctx.lastPerfectDodgeAt <= c.perfectWindowMs;
         plan = {
           kind: 'shadow_step',
           distancePx: c.distancePx,
@@ -148,14 +218,21 @@ export class SkillRuntime {
           afterimageBlastMs: c.afterimageBlastMs,
           perfectWindowMs: c.perfectWindowMs,
           perfectCooldownMs: c.perfectCooldownMs,
+          perfectReset,
         };
-        // Set shadow buff untuk serangan berikutnya
-        this.shadowBuffUntil = ctx.simNow + c.buffDurationMs;
-        this.shadowBuffMul = c.nextDamageMul;
         break;
       }
       case 'war_cry': {
-        const c = lvlConfig as { radiusPx: number; staggerMs: number; atkBuffMul: number; buffDurationMs: number; vulnMul?: number; vulnDurationMs?: number; staminaCost: number; cooldownMs: number };
+        const c = lvlConfig as {
+          radiusPx: number;
+          staggerMs: number;
+          atkBuffMul: number;
+          buffDurationMs: number;
+          vulnMul?: number;
+          vulnDurationMs?: number;
+          staminaCost: number;
+          cooldownMs: number;
+        };
         plan = {
           kind: 'war_cry',
           radiusPx: c.radiusPx,
@@ -165,40 +242,68 @@ export class SkillRuntime {
           vulnMul: c.vulnMul,
           vulnDurationMs: c.vulnDurationMs,
         };
-        // Set war cry ATK buff
-        this.atkBuffUntil = ctx.simNow + c.buffDurationMs;
-        this.atkBuffMul = c.atkBuffMul;
         break;
       }
       default:
         return { ok: false, reason: 'unknown' };
     }
 
-    return { ok: true, plan, staminaCost: lvlConfig.staminaCost, cooldownMs: lvlConfig.cooldownMs };
+    return { ok: true, plan, staminaCost, cooldownMs: lvlConfig.cooldownMs, level };
   }
 
-  /** Tandai skill sudah diaktifkan: set cooldown + init ironStand jika perlu. */
-  confirmActivated(skillId: string, simNow: number, cooldownMs: number, level: 1 | 2 | 3 = 1): void {
-    this.cooldownUntil[skillId] = simNow + cooldownMs;
+  /**
+   * Konfirmasi aktivasi: pasang state/buff. Cooldown dipasang langsung untuk
+   * semua skill kecuali Iron Stand (cooldown Iron Stand mulai saat window habis/burst).
+   */
+  confirmActivated(skillId: string, simNow: number, plan: SkillPlan, cooldownMs: number, level: 1 | 2 | 3 = 1): void {
     this.justActivated = skillId;
     this.justActivatedUntil = simNow + 500; // tampilkan 500ms
+
     const def = this.findDef(skillId);
-    if (def?.active.kind === 'iron_stand') {
-      const lvlConfig = getLevelConfig(def, level);
-      const c = lvlConfig as { holdMs: number } | undefined;
+    const kind = def?.active.kind ?? plan.kind;
+
+    if (kind === 'iron_stand' && plan.kind === 'iron_stand') {
       this.ironStand = {
-        until: simNow + (c?.holdMs ?? 1000),
+        skillId,
+        until: simNow + plan.holdMs,
         stored: 0,
         level,
+        cooldownMs,
+        burstBase: plan.burstBase,
+        storedDamageMul: plan.storedDamageMul,
+        radiusPx: plan.radiusPx,
+        staggerMs: plan.staggerMs,
+        knockbackPx: plan.knockbackPx,
+        healStoredMul: plan.healStoredMul,
       };
+      return; // cooldown dimulai saat burst (tick)
+    }
+
+    // Perfect Shadow Step (Lv3): reset cooldown langsung.
+    if (kind === 'shadow_step' && plan.kind === 'shadow_step' && plan.perfectReset && plan.perfectCooldownMs) {
+      this.cooldownUntil[skillId] = simNow + plan.perfectCooldownMs;
+    } else {
+      this.cooldownUntil[skillId] = simNow + cooldownMs;
+    }
+
+    if (plan.kind === 'shadow_step') {
+      this.shadowBuffUntil = simNow + plan.buffDurationMs;
+      this.shadowBuffMul = plan.nextDamageMul;
+    } else if (plan.kind === 'war_cry') {
+      this.atkBuffUntil = simNow + plan.buffDurationMs;
+      this.atkBuffMul = plan.atkBuffMul;
     }
   }
 
-  /** Akumulasi damage masuk selama Iron Stand aktif. */
-  recordIncoming(amount: number): void {
-    if (this.ironStand && this.ironStand.until > 0) {
-      this.ironStand.stored += amount;
+  /** Akumulasi damage masuk (yang sudah dimitigasi) selama Iron Stand aktif. */
+  recordIncoming(amount: number, simNow: number): void {
+    if (!this.ironStand) return;
+    if (this.ironStand.until <= simNow) {
+      this.ironStand = null;
+      return;
     }
+    if (amount <= 0) return;
+    this.ironStand.stored += amount;
   }
 
   /** Konsumsi shadow buff: return multiplier lalu hanguskan. */
@@ -212,7 +317,7 @@ export class SkillRuntime {
     return 1;
   }
 
-  /** Gabungkan multiplier shadow + war cry. */
+  /** Gabungkan multiplier shadow + war cry (tanpa mengonsumsi shadow). */
   attackMultiplier(simNow: number): number {
     let mul = 1;
     if (this.shadowBuffUntil > simNow) mul *= this.shadowBuffMul;
@@ -220,7 +325,19 @@ export class SkillRuntime {
     return mul;
   }
 
-  /** Tick per frame: cek Iron Stand window habis → produce burst. */
+  /** Multiplier pengurangan damage saat Iron Stand aktif. */
+  ironStandDamageTakenMul(simNow: number): number {
+    if (!this.ironStand || this.ironStand.until <= simNow) return 1;
+    const def = this.findDef(this.ironStand.skillId);
+    const lvl = def ? (getLevelConfig(def, this.ironStand.level) as { damageTakenMul?: number } | undefined) : undefined;
+    return lvl?.damageTakenMul ?? 1;
+  }
+
+  ironStandActive(simNow: number): boolean {
+    return !!this.ironStand && this.ironStand.until > simNow;
+  }
+
+  /** Tick per frame: cek Iron Stand window habis → produce burst + mulai cooldown. */
   tick(simNow: number): { ironBurst?: IronBurstResult } {
     // Clear justActivated after timeout
     if (this.justActivated && this.justActivatedUntil <= simNow) {
@@ -228,30 +345,18 @@ export class SkillRuntime {
       this.justActivatedUntil = 0;
     }
     if (this.ironStand && this.ironStand.until > 0 && this.ironStand.until <= simNow) {
-      const stored = this.ironStand.stored;
-      const level = this.ironStand.level;
-      const burstBase = this.getIronStandBaseBurst(level);
-      const storedMul = this.getIronStandStoredMul(level);
-      const radius = this.getIronStandRadius(level);
-      const stagger = this.getIronStandStagger(level);
-      const knockback = this.getIronStandKnockback(level);
-      const healMul = this.getIronStandHealMul(level);
-
-      const damage = burstBase + stored * storedMul;
-      const heal = healMul ? Math.round(stored * healMul) : undefined;
-
-      this.ironStand = null;
-
-      return {
-        ironBurst: {
-          stored,
-          damage,
-          radiusPx: radius,
-          staggerMs: stagger,
-          knockbackPx: knockback,
-          heal,
-        },
+      const burst: IronBurstResult = {
+        skillId: this.ironStand.skillId,
+        stored: this.ironStand.stored,
+        damage: Math.round(this.ironStand.burstBase + this.ironStand.stored * this.ironStand.storedDamageMul),
+        radiusPx: this.ironStand.radiusPx,
+        staggerMs: this.ironStand.staggerMs,
+        knockbackPx: this.ironStand.knockbackPx,
+        heal: this.ironStand.healStoredMul ? Math.round(this.ironStand.stored * this.ironStand.healStoredMul) : undefined,
       };
+      this.cooldownUntil[this.ironStand.skillId] = simNow + this.ironStand.cooldownMs;
+      this.ironStand = null;
+      return { ironBurst: burst };
     }
     return {};
   }
@@ -262,29 +367,9 @@ export class SkillRuntime {
     this.ironStand = null;
     this.shadowBuffUntil = 0;
     this.shadowBuffMul = 1;
-    this.echoWindowUntil = 0;
     this.atkBuffUntil = 0;
     this.atkBuffMul = 1;
-  }
-
-  // ---- Private helpers ----
-
-  private getIronStandBaseBurst(level: 1 | 2 | 3): number {
-    return level === 3 ? 16 : level === 2 ? 12 : 8;
-  }
-  private getIronStandStoredMul(level: 1 | 2 | 3): number {
-    return level === 3 ? 1.4 : level === 2 ? 1.2 : 1.0;
-  }
-  private getIronStandRadius(level: 1 | 2 | 3): number {
-    return 56;
-  }
-  private getIronStandStagger(level: 1 | 2 | 3): number {
-    return 500;
-  }
-  private getIronStandKnockback(level: 1 | 2 | 3): number {
-    return 24;
-  }
-  private getIronStandHealMul(level: 1 | 2 | 3): number | undefined {
-    return level === 3 ? 0.25 : undefined;
+    this.justActivated = null;
+    this.justActivatedUntil = 0;
   }
 }

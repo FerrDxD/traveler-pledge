@@ -1,5 +1,5 @@
 // Aturan murni skill: angka, level, pasif — tanpa Pixi, tanpa side effect.
-import type { SkillDef, SkillTrigger } from '@/content/schema';
+import type { SkillDef } from '@/content/schema';
 
 export function levelForCount(def: SkillDef, count: number): 0 | 1 | 2 | 3 {
   const t = def.thresholds;
@@ -36,13 +36,16 @@ export function getLevelConfig(def: SkillDef, level: 1 | 2 | 3) {
   return def.levels[level - 1];
 }
 
+export type SkillFacing = 'up' | 'down' | 'left' | 'right';
+
 export interface SkillActivationContext {
   now: number;
   simNow: number;
   stamina: number;
   playerAtk: number;
-  facing: 'left' | 'right';
-  moveDir: { x: number; y: number };
+  facing: SkillFacing;
+  dirX: number;
+  dirY: number;
   lastParryAt: number | null;
   lastPerfectDodgeAt: number | null;
   isParalyzed: boolean;
@@ -81,7 +84,7 @@ export type EchoSlashPlan = {
   perfectWindowMs: number;
   perfectDamageMul: number;
   perfectWidthPx: number;
-  perfectStaminaCost?: number;
+  isPerfect: boolean;
 };
 
 export type ShadowStepPlan = {
@@ -94,6 +97,7 @@ export type ShadowStepPlan = {
   afterimageBlastMs?: number;
   perfectWindowMs?: number;
   perfectCooldownMs?: number;
+  perfectReset: boolean;
 };
 
 export type WarCryPlan = {
@@ -118,6 +122,7 @@ export interface PlanResult {
   plan: SkillPlan;
   staminaCost: number;
   cooldownMs: number;
+  level: 1 | 2 | 3;
 }
 
 export interface PlanError {
@@ -128,6 +133,7 @@ export interface PlanError {
 export type CanActivateResult = { ok: true } | PlanError;
 
 export interface IronBurstResult {
+  skillId: string;
   stored: number;
   damage: number;
   radiusPx: number;

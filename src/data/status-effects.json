@@ -29,6 +29,7 @@
     "stack": "refresh",
     "durationMs": 3000,
     "speedMult": 1,
+    "vulnMul": 1.25,
     "affectsAttackTiming": false
   }
 ]

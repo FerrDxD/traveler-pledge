@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { levelForCount, meatConsumption } from '@/game/skills/skillRules';
 import { SkillRuntime } from '@/game/skills/SkillRuntime';
 import type { SkillDef, SkillTrigger } from '@/content/schema';
-import type { SkillPlan, AcidSprayPlan, IronStandPlan, EchoSlashPlan, ShadowStepPlan, WarCryPlan } from '@/game/skills/skillRules';
+import type { AcidSprayPlan, IronStandPlan, EchoSlashPlan, ShadowStepPlan, WarCryPlan } from '@/game/skills/skillRules';
 
 // Helper: bikin SkillDef minimal untuk tes
 function makeDef(overrides: Partial<SkillDef> = {}): SkillDef {
@@ -162,7 +162,9 @@ describe('SkillRuntime', () => {
     it('canActivate: cooldown aktif → cooldown', () => {
       const prog = { levelOf: () => 1, equipped: 'skill_cd', countOf: () => 50 } as any;
       const ctx = makeCtx({ now, stamina: 100 });
-      runtime.confirmActivated('skill_cd', now, 10000);
+      const plan = runtime.plan(prog, 'skill_cd', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_cd', now, plan.plan, plan.cooldownMs, plan.level);
       expect(runtime.canActivate(prog, 'skill_cd', ctx)).toEqual({ ok: false, reason: 'cooldown' });
     });
 
@@ -197,7 +199,7 @@ describe('SkillRuntime', () => {
     const prog3 = (id: string) => ({ levelOf: () => 3, equipped: id, countOf: () => 150 } as any);
 
     it('acid_spray: level 1 menghasilkan parameter benar', () => {
-      const ctx = makeCtx({ now, stamina: 100, playerAtk: 20, facing: 'right', moveDir: { x: 1, y: 0 } });
+      const ctx = makeCtx({ now, stamina: 100, playerAtk: 20, facing: 'right' });
       const res = runtime.plan(prog1('skill_acid'), 'skill_acid', ctx);
       expect(res.ok).toBe(true);
       if (res.ok && res.plan.kind === 'acid_spray') {
@@ -227,20 +229,32 @@ describe('SkillRuntime', () => {
     });
 
     it('echo_slash: level 1 parameter benar + perfect window', () => {
-      const ctx = makeCtx({ now, stamina: 100, playerAtk: 20, facing: 'right', moveDir: { x: 1, y: 0 }, lastParryAt: now - 1000 });
+      const ctx = makeCtx({ now, stamina: 100, playerAtk: 20, facing: 'right', lastParryAt: now - 1000 });
       const res = runtime.plan(prog1('skill_echo'), 'skill_echo', ctx);
       expect(res.ok).toBe(true);
       if (res.ok && res.plan.kind === 'echo_slash') {
         const p = res.plan as EchoSlashPlan;
         // echo_slash with perfect parry gets damageMul * perfectDamageMul = 1.5 * 1.5 = 2.25
         expect(p.damageMul).toBe(2.25);
+        expect(p.isPerfect).toBe(true);
         expect(p.perfectWindowMs).toBe(2500);
         expect(p.perfectDamageMul).toBe(1.5);
+        expect(res.staminaCost).toBe(10);
+      }
+    });
+
+    it('echo_slash: Lv3 perfect memakai staminaCost 0', () => {
+      const ctx = makeCtx({ now, stamina: 0, playerAtk: 20, facing: 'right', lastParryAt: now - 500 });
+      const res = runtime.plan(prog3('skill_echo'), 'skill_echo', ctx);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.staminaCost).toBe(0);
+        expect(res.plan.kind).toBe('echo_slash');
       }
     });
 
     it('shadow_step: level 1 parameter benar', () => {
-      const ctx = makeCtx({ now, stamina: 100, facing: 'right', moveDir: { x: 1, y: 0 } });
+      const ctx = makeCtx({ now, stamina: 100, facing: 'right' });
       const res = runtime.plan(prog1('skill_shadow'), 'skill_shadow', ctx);
       expect(res.ok).toBe(true);
       if (res.ok && res.plan.kind === 'shadow_step') {
@@ -249,6 +263,17 @@ describe('SkillRuntime', () => {
         expect(p.iframesMs).toBe(250);
         expect(p.nextDamageMul).toBe(1.3);
         expect(p.buffDurationMs).toBe(2000);
+        expect(p.perfectReset).toBe(false);
+      }
+    });
+
+    it('shadow_step: perfect dodge reset ditandai di plan Lv3', () => {
+      const ctx = makeCtx({ now, stamina: 100, facing: 'up', lastPerfectDodgeAt: now - 200 });
+      const res = runtime.plan(prog3('skill_shadow'), 'skill_shadow', ctx);
+      expect(res.ok).toBe(true);
+      if (res.ok && res.plan.kind === 'shadow_step') {
+        expect(res.plan.perfectReset).toBe(true);
+        expect(res.plan.perfectCooldownMs).toBe(3000);
       }
     });
 
@@ -268,70 +293,100 @@ describe('SkillRuntime', () => {
 
   describe('cooldown management', () => {
     it('confirmActivated memasang cooldown', () => {
-      runtime.confirmActivated('skill_test', now, 5000);
-      const prog = { levelOf: () => 1, equipped: 'skill_test', countOf: () => 50 } as any;
-      const ctx = makeCtx({ now: now + 1000, stamina: 100 });
-      expect(runtime.canActivate(prog, 'skill_test', ctx)).toEqual({ ok: false, reason: 'cooldown' });
+      const prog = { levelOf: () => 1, equipped: 'skill_ok', countOf: () => 50 } as any;
+      const ctx = makeCtx({ now, stamina: 100 });
+      const plan = runtime.plan(prog, 'skill_ok', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_ok', now, plan.plan, plan.cooldownMs, plan.level);
+      const ctx2 = makeCtx({ now: now + 1000, stamina: 100 });
+      expect(runtime.canActivate(prog, 'skill_ok', ctx2)).toEqual({ ok: false, reason: 'cooldown' });
     });
 
     it('cooldown habis setelah waktu lewat', () => {
-      runtime.confirmActivated('skill_test', now, 5000);
-      const prog = { levelOf: () => 1, equipped: 'skill_test', countOf: () => 50 } as any;
-      const ctx = makeCtx({ now: now + 6000, stamina: 100 });
-      expect(runtime.canActivate(prog, 'skill_test', ctx)).toEqual({ ok: true });
+      const prog = { levelOf: () => 1, equipped: 'skill_ok', countOf: () => 50 } as any;
+      const ctx = makeCtx({ now, stamina: 100 });
+      const plan = runtime.plan(prog, 'skill_ok', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_ok', now, plan.plan, plan.cooldownMs, plan.level);
+      const ctx2 = makeCtx({ now: now + 11000, stamina: 100 });
+      expect(runtime.canActivate(prog, 'skill_ok', ctx2)).toEqual({ ok: true });
+    });
+
+    it('Iron Stand tidak mulai cooldown saat aktivasi, tapi saat window selesai', () => {
+      const prog = { levelOf: () => 1, equipped: 'skill_iron', countOf: () => 50 } as any;
+      const ctx = makeCtx({ now, stamina: 100 });
+      const plan = runtime.plan(prog, 'skill_iron', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_iron', now, plan.plan, plan.cooldownMs, plan.level);
+      // Masih dalam window hold: tidak boleh re-activate (window aktif).
+      expect(runtime.canActivate(prog, 'skill_iron', makeCtx({ now: now + 500, stamina: 100 }))).toEqual({ ok: false, reason: 'cooldown' });
+      // Window selesai -> burst + cooldown mulai.
+      const burst = runtime.tick(now + 1000);
+      expect(burst.ironBurst).toBeDefined();
+      expect(runtime.canActivate(prog, 'skill_iron', makeCtx({ now: now + 1001, stamina: 100 }))).toEqual({ ok: false, reason: 'cooldown' });
+      // Setelah cooldown selesai.
+      expect(runtime.canActivate(prog, 'skill_iron', makeCtx({ now: now + 11001, stamina: 100 }))).toEqual({ ok: true });
     });
   });
 
   describe('iron_stand: akumulasi damage & ledakan', () => {
     it('recordIncoming menambah damage selama window', () => {
       const prog = { levelOf: () => 1, equipped: 'skill_iron', countOf: () => 50 } as any;
-      runtime.confirmActivated('skill_iron', now, 10000, 1);
-      runtime.recordIncoming(20);
-      runtime.recordIncoming(15);
-      // akses internal via tick hasil
-      const res = runtime.tick(now + 1200);
+      const plan = runtime.plan(prog, 'skill_iron', makeCtx({ now, stamina: 100 }));
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_iron', now, plan.plan, plan.cooldownMs, plan.level);
+      runtime.recordIncoming(20, now + 100);
+      runtime.recordIncoming(15, now + 200);
+      const res = runtime.tick(now + 1000);
       expect(res.ironBurst).toBeDefined();
-      if (res.ironBurst) {
-        expect(res.ironBurst.stored).toBe(35);
-      }
+      expect(res.ironBurst?.stored).toBe(35);
+      expect(res.ironBurst?.damage).toBe(Math.round(8 + 35 * 1.0));
     });
 
     it('damage di luar window tidak terakumulasi', () => {
-      runtime.confirmActivated('skill_iron', now, 10000, 1);
-      runtime.recordIncoming(20);
-      const res = runtime.tick(now + 1200);
-      // recordIncoming setelah tick tidak boleh masuk ledakan yang sama
-      runtime.recordIncoming(10);
-      const res2 = runtime.tick(now + 2200);
-      // kedua ledakan terpisah - yang pertama sudah berisi 20
+      const prog = { levelOf: () => 1, equipped: 'skill_iron', countOf: () => 50 } as any;
+      const plan = runtime.plan(prog, 'skill_iron', makeCtx({ now, stamina: 100 }));
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_iron', now, plan.plan, plan.cooldownMs, plan.level);
+      runtime.recordIncoming(20, now + 100);
+      const res = runtime.tick(now + 1000);
       expect(res.ironBurst?.stored).toBe(20);
+      // setelah burst/window selesai, tidak ada state untuk menampung damage
+      runtime.recordIncoming(10, now + 1200);
+      const res2 = runtime.tick(now + 1200);
+      expect(res2.ironBurst).toBeUndefined();
     });
 
     it('tick sebelum window habis tidak produce burst', () => {
-      runtime.confirmActivated('skill_iron', now, 10000, 1);
-      runtime.recordIncoming(20);
+      const prog = { levelOf: () => 1, equipped: 'skill_iron', countOf: () => 50 } as any;
+      const plan = runtime.plan(prog, 'skill_iron', makeCtx({ now, stamina: 100 }));
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_iron', now, plan.plan, plan.cooldownMs, plan.level);
+      runtime.recordIncoming(20, now + 100);
       const res = runtime.tick(now + 500);
       expect(res.ironBurst).toBeUndefined();
     });
 
     it('Lv3 heal dari stored damage', () => {
       const prog = { levelOf: () => 3, equipped: 'skill_iron', countOf: () => 150 } as any;
-      runtime.confirmActivated('skill_iron', now, 9000, 3);
-      runtime.recordIncoming(40);
-      const res = runtime.tick(now + 1100);
+      const plan = runtime.plan(prog, 'skill_iron', makeCtx({ now, stamina: 100 }));
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_iron', now, plan.plan, plan.cooldownMs, plan.level);
+      runtime.recordIncoming(40, now + 100);
+      const res = runtime.tick(now + 1000);
       expect(res.ironBurst).toBeDefined();
-      if (res.ironBurst) {
-        expect(res.ironBurst.heal).toBeCloseTo(40 * 0.25, 1); // 25% dari stored
-      }
+      expect(res.ironBurst?.heal).toBe(10); // 25% dari stored
+      expect(res.ironBurst?.damage).toBe(Math.round(16 + 40 * 1.4));
     });
   });
 
   describe('shadow_step: buff serangan', () => {
     it('consumeShadowBuff memberi multiplier sekali lalu hangus', () => {
       const prog = { levelOf: () => 1, equipped: 'skill_shadow', countOf: () => 50 } as any;
-      const ctx = makeCtx({ now, stamina: 100, facing: 'right', moveDir: { x: 1, y: 0 } });
-      runtime.plan(prog, 'skill_shadow', ctx); // setup buff
-      runtime.confirmActivated('skill_shadow', now, 6000);
+      const ctx = makeCtx({ now, stamina: 100, facing: 'right' });
+      const plan = runtime.plan(prog, 'skill_shadow', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_shadow', now, plan.plan, plan.cooldownMs, plan.level);
       const mul1 = runtime.consumeShadowBuff(now + 100);
       const mul2 = runtime.consumeShadowBuff(now + 200);
       expect(mul1).toBeGreaterThan(1);
@@ -340,26 +395,30 @@ describe('SkillRuntime', () => {
 
     it('attackMultiplier menggabungkan shadow + war cry', () => {
       const prog = { levelOf: () => 1, equipped: 'skill_shadow', countOf: () => 50 } as any;
-      const ctx = makeCtx({ now, stamina: 100, facing: 'right', moveDir: { x: 1, y: 0 } });
-      runtime.plan(prog, 'skill_shadow', ctx); // setup shadow buff
-      runtime.confirmActivated('skill_shadow', now, 6000);
+      const ctx = makeCtx({ now, stamina: 100, facing: 'right' });
+      const shadow = runtime.plan(prog, 'skill_shadow', ctx);
+      expect(shadow.ok).toBe(true);
+      if (shadow.ok) runtime.confirmActivated('skill_shadow', now, shadow.plan, shadow.cooldownMs, shadow.level);
       // war cry
       const progWar = { levelOf: () => 1, equipped: 'skill_war', countOf: () => 50 } as any;
-      runtime.plan(progWar, 'skill_war', ctx); // setup war cry buff
-      runtime.confirmActivated('skill_war', now, 12000);
+      const war = runtime.plan(progWar, 'skill_war', ctx);
+      expect(war.ok).toBe(true);
+      if (war.ok) runtime.confirmActivated('skill_war', now, war.plan, war.cooldownMs, war.level);
       const mul = runtime.attackMultiplier(now + 100);
-      expect(mul).toBeGreaterThan(1);
+      expect(mul).toBeCloseTo(1.3 * 1.25, 5);
     });
   });
 
   describe('clear', () => {
     it('clear mereset semua state', () => {
-      runtime.confirmActivated('skill_test', now, 5000);
-      runtime.recordIncoming(10);
+      const prog = { levelOf: () => 1, equipped: 'skill_ok', countOf: () => 50 } as any;
+      const ctx = makeCtx({ now, stamina: 100 });
+      const plan = runtime.plan(prog, 'skill_ok', ctx);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) runtime.confirmActivated('skill_ok', now, plan.plan, plan.cooldownMs, plan.level);
       runtime.clear();
-      const prog = { levelOf: () => 1, equipped: 'skill_test', countOf: () => 50 } as any;
-      const ctx = makeCtx({ now: now + 1000, stamina: 100 });
-      expect(runtime.canActivate(prog, 'skill_test', ctx)).toEqual({ ok: true });
+      const ctx2 = makeCtx({ now: now + 1000, stamina: 100 });
+      expect(runtime.canActivate(prog, 'skill_ok', ctx2)).toEqual({ ok: true });
       expect(runtime.consumeShadowBuff(now)).toBe(1);
     });
   });
@@ -371,20 +430,25 @@ function makeCtx(overrides: Partial<{
   simNow: number;
   stamina: number;
   playerAtk: number;
-  facing: 'left' | 'right';
-  moveDir: { x: number; y: number };
+  facing: 'up' | 'down' | 'left' | 'right';
+  dirX: number;
+  dirY: number;
   lastParryAt: number | null;
   lastPerfectDodgeAt: number | null;
   isParalyzed: boolean;
 }> = {}) {
   const baseNow = overrides.now ?? 10000;
+  const facing = overrides.facing ?? 'right';
+  const dirX = overrides.dirX ?? (facing === 'left' ? -1 : facing === 'right' ? 1 : 0);
+  const dirY = overrides.dirY ?? (facing === 'up' ? -1 : facing === 'down' ? 1 : 0);
   return {
     now: baseNow,
     simNow: overrides.simNow ?? baseNow,
     stamina: overrides.stamina ?? 100,
     playerAtk: overrides.playerAtk ?? 20,
-    facing: overrides.facing ?? 'right',
-    moveDir: overrides.moveDir ?? { x: 1, y: 0 },
+    facing,
+    dirX,
+    dirY,
     lastParryAt: overrides.lastParryAt ?? null,
     lastPerfectDodgeAt: overrides.lastPerfectDodgeAt ?? null,
     isParalyzed: overrides.isParalyzed ?? false,
