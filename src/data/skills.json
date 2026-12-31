@@ -6,6 +6,7 @@
     "icon": "skill_acid_gut",
     "colorToken": "ok",
     "trigger": "raw_meat",
+    "description": "Makan daging mentah untuk mengurangi durasi racun. Aktif: sembur asam kerucut yang memberi racun.",
     "thresholds": [50, 100, 150],
     "levels": [
       {
@@ -46,6 +47,7 @@
     "icon": "skill_iron_stand",
     "colorToken": "accent",
     "trigger": "damage_taken",
+    "description": "Aktifkan untuk mengurangi damage dan menahan pukulan. Saat window habis, meledakkan damage tersimpan.",
     "thresholds": [50, 100, 150],
     "levels": [
       {
@@ -92,6 +94,7 @@
     "icon": "skill_echo_slash",
     "colorToken": "stamina",
     "trigger": "parry",
+    "description": "Setelah parry, tebas sebuah gelombang yang damage diperbesar dalam window sempurna.",
     "thresholds": [50, 100, 150],
     "levels": [
       {
@@ -138,6 +141,7 @@
     "icon": "skill_shadow_step",
     "colorToken": "fg",
     "trigger": "perfect_dodge",
+    "description": "Blink melewati musuh, dapatkan i-frame dan buff damage serangan berikutnya. Lv3: cooldown reset setelah dodge sempurna.",
     "thresholds": [50, 100, 150],
     "levels": [
       {
@@ -178,6 +182,7 @@
     "icon": "skill_war_cry",
     "colorToken": "danger",
     "trigger": "kill",
+    "description": "Pekik yang stagger musuh di radius dan buff ATK. Lv3: musuh terkena vuln menerima damage lebih besar.",
     "thresholds": [50, 100, 150],
     "levels": [
       {

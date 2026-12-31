@@ -2257,6 +2257,31 @@ export class WorldScene implements Scene {
     return `${def.name} dipakai.`;
   }
 
+  /** Pasang/lepas skill aktif. Mengembalikan pesan untuk UI. */
+  equipSkill(id: string | null): string {
+    if (id === null) {
+      this.skills.equip(null);
+      this.game.audio.playSfx('sfx_ui');
+      this.autosave.trigger('manual');
+      return 'Skill dilepas.';
+    }
+    const def = this.game.content.skills.find((s) => s.id === id);
+    if (!def) return 'Skill tidak dikenal.';
+    const result = this.skills.equip(id);
+    if (!result.ok) {
+      if (result.reason === 'locked') return `${def.name} belum terkunci.`;
+      return 'Skill tidak dikenal.';
+    }
+    this.game.audio.playSfx('sfx_confirm');
+    this.autosave.trigger('manual');
+    return `${def.name} dipasang.`;
+  }
+
+  /** Accessor untuk panel Kemampuan. */
+  get skillProgression() {
+    return this.skills;
+  }
+
   discardBagItem(index: number): string {
     const slot = this.bag.slots[index];
     if (!slot) return 'Slot kosong.';

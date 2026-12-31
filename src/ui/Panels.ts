@@ -6,7 +6,7 @@ import { paginateLines, wrapNoteText } from './noteLayout';
 import { SettingsView } from './SettingsView';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
 
-export type PauseMode = 'menu' | 'bag' | 'equipment' | 'quest' | 'journal' | 'campfire' | 'settings';
+export type PauseMode = 'menu' | 'bag' | 'equipment' | 'quest' | 'journal' | 'campfire' | 'settings' | 'skills';
 
 export class PausePanel extends Container {
   private g = new Graphics();
@@ -137,6 +137,58 @@ export class PausePanel extends Container {
       this.addChild(this.settingsView);
       return;
     }
+
+    if (this.mode === 'skills') {
+      this.titleText.text = 'Kemampuan';
+      this.hintText.text = '↑↓ pilih · E/Enter pasang · Esc kembali';
+      const skills = this.world.skillProgression;
+      const allDefs = this.game.content.skills;
+      const equippedId = skills.equipped;
+      if (allDefs.length === 0) {
+        const none = makeText('Belum ada data skill.', 'micro', COLORS.meta, 360, 'center');
+        none.anchor.set(0.5, 0);
+        none.position.set(INTERNAL_W / 2, 80);
+        this.content.addChild(none);
+      } else {
+        let y = 56;
+        for (const def of allDefs) {
+          const count = skills.countOf(def.id);
+          const level = skills.levelOf(def.id);
+          const unlocked = level > 0;
+          const isEquipped = equippedId === def.id;
+          const threshold = def.thresholds[level] ?? def.thresholds[def.thresholds.length - 1];
+          const progressText = unlocked ? `${count}/${threshold}` : `Terkunci (${count}/${threshold})`;
+          const statusText = isEquipped ? '◆ ' : (unlocked ? '○ ' : '🔒 ');
+          const label = `${statusText}${def.name} ${level > 0 ? `Lv${level}` : ''} — ${progressText}`;
+          const color = isEquipped ? COLORS.accent : (unlocked ? COLORS.fg : COLORS.meta);
+          const btn = this.addButton(
+            label,
+            () => {
+              if (!unlocked) return;
+              const msg = this.world.equipSkill(def.id);
+              this.message = msg;
+              this.rebuild();
+            },
+            48,
+            y,
+            384,
+            false,
+            28,
+          );
+          if (isEquipped) btn.setFocused(true);
+          this.content.addChild(btn);
+          // show description below
+          const desc = makeText(def.description, 'micro', COLORS.meta, 360);
+          desc.position.set(60, y + 24);
+          this.content.addChild(desc);
+          y += 48;
+        }
+      }
+      this.addButton('Tutup', () => this.switchMode('menu'), 344, 224, 96, false, 22);
+      this.resetFocus();
+      return;
+    }
+
     this.hintText.text = '↑↓ pilih · E/Enter konfirmasi · Esc kembali';
 
     if (this.mode === 'menu') {
@@ -153,6 +205,7 @@ export class PausePanel extends Container {
       const items: { label: string; run: () => void }[] = [
         { label: 'Lanjutkan', run: () => this.world.closeOverlay() },
         { label: 'Tas', run: () => this.switchMode('bag') },
+        { label: 'Kemampuan', run: () => this.switchMode('skills') },
         { label: 'Quest Log', run: () => this.switchMode('quest') },
         { label: 'Jurnal', run: () => this.switchMode('journal') },
         {

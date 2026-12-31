@@ -240,6 +240,7 @@ const SkillCommonFields = {
   icon: z.string().min(1),
   colorToken: z.enum(['ok', 'accent', 'stamina', 'fg', 'danger']),
   trigger: SkillTriggerSchema,
+  description: z.string().min(1),
 };
 
 const thresholdsSchema = z
