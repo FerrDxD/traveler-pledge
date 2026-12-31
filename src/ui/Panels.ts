@@ -684,7 +684,12 @@ export class PausePanel extends Container {
       this.content.addChild(cardBg);
 
       // Skill icon (left)
-      const iconTex = this.game.assets.frame('objects', def.icon);
+      let iconTex;
+      try {
+        iconTex = this.game.assets.frame('objects', def.icon);
+      } catch {
+        iconTex = null;
+      }
       let icon;
       if (iconTex) {
         icon = new Sprite(iconTex);
