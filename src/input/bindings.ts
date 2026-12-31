@@ -13,6 +13,7 @@ export const INPUT_ACTIONS = [
   'use_item_3',
   'bag',
   'equipment',
+  'skills',
   'pause',
 ] as const;
 
@@ -35,6 +36,7 @@ export function defaultBindings(): Bindings {
     use_item_3: ['Digit3'],
     bag: ['KeyB'],
     equipment: ['KeyI'],
+    skills: ['KeyN'],
     pause: ['Escape'],
   };
 }
@@ -69,6 +71,7 @@ export function actionLabel(action: InputAction): string {
     use_item_3: 'Item slot 3',
     bag: 'Tas',
     equipment: 'Perlengkapan',
+    skills: 'Kemampuan',
     pause: 'Jeda',
   };
   return labels[action];

@@ -5,6 +5,61 @@ import type { HudModel } from './hudModel';
 import { COLORS, INTERNAL_H, INTERNAL_W } from './tokens';
 import { drawPanel, makeText, type PanelOpts } from './primitives';
 
+/** Gambar ikon vektor piksel unik untuk setiap skill aktif sesuai colorToken. */
+export function drawSkillGlyph(g: Graphics, icon: string, cx: number, cy: number, color: number, ready: boolean): void {
+  const a = ready ? 1 : 0.45;
+  if (icon === 'skill_acid_gut') {
+    // Tetes asam + gelembung racun
+    g.poly([cx, cy - 9, cx + 6, cy + 1, cx + 4, cy + 7, cx, cy + 9, cx - 4, cy + 7, cx - 6, cy + 1]).fill({ color, alpha: a });
+    g.circle(cx - 2, cy + 2, 2).fill({ color: COLORS.surface, alpha: 0.65 });
+    g.circle(cx + 2, cy - 1, 1.5).fill({ color: COLORS.fg, alpha: a * 0.85 });
+    g.circle(cx + 5, cy - 6, 1.5).fill({ color, alpha: a * 0.85 });
+    return;
+  }
+  if (icon === 'skill_iron_stand') {
+    // Perisai kokoh dengan garis tengah
+    g.poly([cx - 7, cy - 7, cx + 7, cy - 7, cx + 7, cy + 1, cx, cy + 9, cx - 7, cy + 1]).fill({ color, alpha: a });
+    g.poly([cx - 5, cy - 5, cx + 5, cy - 5, cx + 5, cy, cx, cy + 6, cx - 5, cy]).fill({ color: COLORS.surface, alpha: 0.55 });
+    g.rect(cx - 1, cy - 5, 2, 11).fill({ color, alpha: a });
+    g.rect(cx - 4, cy - 1, 8, 2).fill({ color, alpha: a });
+    return;
+  }
+  if (icon === 'skill_echo_slash') {
+    // Gelombang tebas ganda
+    g.beginPath();
+    g.moveTo(cx - 7, cy + 6);
+    g.quadraticCurveTo(cx - 1, cy - 6, cx + 7, cy - 7);
+    g.stroke({ width: 3, color, alpha: a });
+    g.beginPath();
+    g.moveTo(cx - 4, cy + 8);
+    g.quadraticCurveTo(cx + 2, cy - 1, cx + 8, cy - 1);
+    g.stroke({ width: 2, color: COLORS.fg, alpha: a * 0.75 });
+    return;
+  }
+  if (icon === 'skill_shadow_step') {
+    // Siluet dash + jejak kecepatan
+    g.rect(cx - 8, cy - 4, 5, 2).fill({ color, alpha: a * 0.45 });
+    g.rect(cx - 9, cy, 6, 2).fill({ color, alpha: a * 0.65 });
+    g.rect(cx - 7, cy + 4, 4, 2).fill({ color, alpha: a * 0.35 });
+    g.poly([cx - 1, cy - 7, cx + 7, cy, cx - 1, cy + 7, cx + 2, cy]).fill({ color, alpha: a });
+    return;
+  }
+  if (icon === 'skill_war_cry') {
+    // Gelombang pekik / ledakan suara (beginPath mencegah garis nyasar dari titik sebelumnya)
+    g.circle(cx - 3, cy, 3).fill({ color, alpha: a });
+    g.rect(cx - 7, cy - 2, 3, 4).fill({ color, alpha: a });
+    g.beginPath();
+    g.arc(cx - 2, cy, 6, -Math.PI * 0.4, Math.PI * 0.4, false);
+    g.stroke({ width: 2, color, alpha: a });
+    g.beginPath();
+    g.arc(cx - 2, cy, 10, -Math.PI * 0.4, Math.PI * 0.4, false);
+    g.stroke({ width: 2, color, alpha: a * 0.7 });
+    return;
+  }
+  // Fallback generik: diamond
+  g.poly([cx, cy - 7, cx + 7, cy, cx, cy + 7, cx - 7, cy]).fill({ color, alpha: a });
+}
+
 export class HudView extends Container {
   private bg = new Graphics();
   private hpLabel: Text;
@@ -23,6 +78,7 @@ export class HudView extends Container {
   private promptKey = 'E';
   // Skill indicator (T10)
   private skillIcon: Sprite;
+  private skillIconGfx: Graphics;
   private skillBg: Graphics;
   private skillCooldown: Graphics;
   private skillLabel: Text;
@@ -65,6 +121,8 @@ export class HudView extends Container {
     this.skillIcon.scale.set(2);
     this.skillIcon.anchor.set(0.5);
     this.addChild(this.skillIcon);
+    this.skillIconGfx = new Graphics();
+    this.addChild(this.skillIconGfx);
     this.skillCooldown = new Graphics();
     this.addChild(this.skillCooldown);
     this.skillLabel = makeText('Q', 'micro', COLORS.fg);
@@ -258,12 +316,13 @@ export class HudView extends Container {
   }
 
   /** Render skill indicator: icon + cooldown sweep + Q label + ready state. */
-  private renderSkill(g: Graphics, skill: HudModel['skill']): void {
+  private renderSkill(_g: Graphics, skill: HudModel['skill']): void {
     const x = 456; // kanan atas, tepi kanan sejajar chip jam (472)
     const y = 50; // top edge 34, jarak 6px di bawah chip jam (8..28)
     const size = 28;
     const pad = 2;
     this.skillBg.clear();
+    this.skillIconGfx.clear();
     this.skillCooldown.clear();
 
     if (!skill.skillId || !skill.icon) {
@@ -272,23 +331,30 @@ export class HudView extends Container {
       return;
     }
 
-    // Background panel
+    const token = skill.colorToken ?? 'fg';
+    const iconColor = COLORS[token as keyof typeof COLORS] ?? COLORS.fg;
+
+    // Background panel dengan border mengikuti warna token skill saat siap
     drawPanel(this.skillBg, x - size / 2 - pad, y - size / 2 - pad, size + pad * 2, size + pad * 2, {
       fill: COLORS.surface,
-      border: skill.ready ? COLORS.accent : COLORS.border,
+      border: skill.ready ? iconColor : COLORS.borderMuted,
       alpha: 0.94,
     });
 
-    // Icon
+    // Coba sprite atlas; jika tidak ada di atlas, gambar ikon vektor piksel unik
+    let usedSprite = false;
     try {
       this.skillIcon.texture = this.assets.frame('objects', skill.icon);
       this.skillIcon.visible = true;
       this.skillIcon.position.set(x, y);
-      // Color tint based on colorToken
-      const token = skill.colorToken ?? 'fg';
-      this.skillIcon.tint = COLORS[token as keyof typeof COLORS] ?? COLORS.fg;
+      this.skillIcon.tint = iconColor;
+      usedSprite = true;
     } catch {
       this.skillIcon.visible = false;
+    }
+
+    if (!usedSprite) {
+      drawSkillGlyph(this.skillIconGfx, skill.icon, x, y, iconColor, skill.ready);
     }
 
     // Cooldown sweep (arc from top, clockwise)
@@ -303,7 +369,7 @@ export class HudView extends Container {
 
     // Q label
     this.skillLabel.text = skill.ready ? 'Q' : '⏳';
-    this.skillLabel.style.fill = skill.ready ? COLORS.accent : COLORS.meta;
+    this.skillLabel.style.fill = skill.ready ? iconColor : COLORS.meta;
     this.skillLabel.position.set(x, y + size / 2 + 10);
     this.skillLabel.visible = true;
   }

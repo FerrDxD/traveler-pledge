@@ -906,17 +906,37 @@ function buildDemon2(): MapBuilder {
 function buildCave(): MapBuilder {
   const m = new MapBuilder('cave', 55);
   m.border(2);
-  // genangan air & formasi batu
+  // genangan air tenang di sudut barat laut (jauh dari jalur utama)
   m.hazard(8, 6, 5, 3);
-  for (const [px, py] of [[18, 22], [20, 22], [42, 22], [44, 22], [12, 14], [48, 10], [16, 8], [46, 26]]) {
+  // formasi batu tepi gua yang membingkai ruang tanpa mengganggu jalur
+  for (const [px, py] of [
+    [12, 10],
+    [14, 24],
+    [18, 25],
+    [20, 9],
+    [46, 8],
+    [48, 25],
+  ]) {
     m.wallRect(px, py, 1, 1, 10);
   }
-  // area api unggun: karpet batu
-  m.fill('ground', 26, 13, 9, 7, 11);
-  m.fill('ground', 28, 14, 5, 5, 12);
-  // jalan keluar
-  m.path(31, 17, 24, 2);
-  m.fill('ground', 50, 13, 8, 9, 11);
+  // area aman api unggun: pelataran batu bersih (tanpa karpet tile 12 yang padat)
+  m.fill('ground', 24, 12, 13, 10, 11);
+  // pilar sudut simetris membingkai titik fokus api unggun
+  for (const [px, py] of [
+    [24, 12],
+    [36, 12],
+    [24, 21],
+    [36, 21],
+  ]) {
+    m.wallRect(px, py, 1, 1, 10);
+  }
+  // koridor utama lebar 3 tile yang menghubungkan api unggun ke pintu keluar
+  m.path(37, 16, 13, 3);
+  // alkof peti di timur laut dengan jalur batu pendek dari koridor utama
+  m.fill('ground', 39, 9, 3, 3, 11);
+  m.path(40, 12, 1, 4);
+  // landasan pintu keluar
+  m.fill('ground', 50, 14, 8, 7, 11);
   m.clearCollision(58, 17);
   m.clearCollision(58, 18);
   m.tile('ground', 58, 17, 7);
@@ -926,11 +946,11 @@ function buildCave(): MapBuilder {
   m.obj('door', 58, 17, { toArea: 'demon_2', toSpawn: 'from_cave' }, 'door_cave_demon2');
   // spawn
   m.obj('spawn', 52, 17, { id: 'from_demon2' }, 'spawn_from_demon2');
-  // api unggun, catatan, peti
+  // api unggun (titik fokus utama), catatan, peti, dan papan selamat datang
   m.obj('campfire_spot', 30, 16, { id: 'cave_campfire' }, 'campfire_cave');
-  m.obj('note', 23, 11, { noteId: 'note_cave_01' }, 'note_cave_01');
-  m.obj('chest', 40, 9, { id: 'chest_cave_armor', lootKind: 'equipment', lootId: 'equip_leather_armor', lootQty: 1 }, 'chest_cave_armor');
-  m.obj('sign', 46, 20, { text: 'Papan tua: "Gua ini aman. Istirahatlah."' }, 'sign_cave');
+  m.obj('note', 26, 14, { noteId: 'note_cave_01' }, 'note_cave_01');
+  m.obj('chest', 40, 10, { id: 'chest_cave_armor', lootKind: 'equipment', lootId: 'equip_leather_armor', lootQty: 1 }, 'chest_cave_armor');
+  m.obj('sign', 49, 15, { text: 'Papan tua: "Gua ini aman. Istirahatlah."' }, 'sign_cave');
   m.scatterDecor(46, 9);
   return m;
 }
