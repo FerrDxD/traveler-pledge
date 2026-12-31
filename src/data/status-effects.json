@@ -22,5 +22,13 @@
     "durationMs": 1200,
     "speedMult": 0,
     "affectsAttackTiming": true
+  },
+  {
+    "id": "vuln",
+    "kind": "modifier",
+    "stack": "refresh",
+    "durationMs": 3000,
+    "speedMult": 1,
+    "affectsAttackTiming": false
   }
 ]

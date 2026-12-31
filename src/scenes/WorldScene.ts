@@ -37,6 +37,7 @@ import { createDefaultPlayer, PlayerState } from '@/game/PlayerState';
 import { QuestLog } from '@/game/QuestLog';
 import { SkillProgression } from '@/game/skills/SkillProgression';
 import { SkillRuntime } from '@/game/skills/SkillRuntime';
+import { SkillActivationContext, SkillPlan } from '@/game/skills/skillRules';
 import { InputBuffer } from '@/input/InputBuffer';
 import { keyLabel } from '@/input/bindings';
 import { AutosaveService } from '@/save/AutosaveService';
@@ -91,6 +92,7 @@ interface EnemyEntity {
   knockVx: number;
   knockVy: number;
   hitFlashUntilMs: number;
+  staggerUntilMs: number;
   isBoss: boolean;
   alive: boolean;
   currentAttackId: number | null;
@@ -1132,6 +1134,7 @@ export class WorldScene implements Scene {
       knockVx: 0,
       knockVy: 0,
       hitFlashUntilMs: 0,
+      staggerUntilMs: 0,
       isBoss,
       alive: true,
       currentAttackId: null,
@@ -1267,6 +1270,7 @@ export class WorldScene implements Scene {
     if (!this.riftCutscene && !this.bossCutscene) {
       if (input.wasPressed('attack')) this.inputBuffer.push('attack', now);
       if (input.wasPressed('dash')) this.inputBuffer.push('dash', now);
+      if (input.wasPressed('skill')) this.tryActivateSkill(now);
 
       if (input.wasPressed('pause') && this.fadeState === 'none') {
         this.openOverlay(PausePanel.open(this, 'menu'));
@@ -1324,6 +1328,8 @@ export class WorldScene implements Scene {
 
     this.syncSprites();
     this.updateFx(now);
+    // Tick acid pools (Lv3 Acid Spray)
+    this.tickAcidPools(now);
     this.updateLighting();
     this.updateHud();
   }
@@ -1666,7 +1672,9 @@ export class WorldScene implements Scene {
 
   private hitEnemy(e: EnemyEntity, a: AttackInstance): void {
     const variance = this.game.content.combat.damage.variance;
-    const dmg = calcDamage(this.playerAtk() + a.power, e.def.def, this.rng, variance);
+    let dmg = calcDamage(this.playerAtk() + a.power, e.def.def, this.rng, variance);
+    // Apply vuln multiplier if enemy has vuln status
+    if (e.statuses.has('vuln')) dmg = Math.round(dmg * 1.25);
     e.hp -= dmg;
     e.hitFlashUntilMs = this.simMs + 110;
     const dx = e.x - this.player.x;
@@ -1685,6 +1693,46 @@ export class WorldScene implements Scene {
       e.targetIsPlayer = true;
       e.state = 'chase';
       e.stateSinceMs = this.simMs;
+    }
+  }
+
+  /** Damage enemy from skill effect (with optional stagger and knockback). */
+  private damageEnemy(
+    e: EnemyEntity,
+    dmg: number,
+    now: number,
+    opts: { staggerMs?: number; knockbackPx?: number; dirX?: number; dirY?: number } = {}
+  ): void {
+    // Apply vuln multiplier if enemy has vuln status
+    if (e.statuses.has('vuln')) dmg = Math.round(dmg * 1.25);
+
+    e.hp -= dmg;
+    e.hitFlashUntilMs = now + 110;
+
+    // Apply stagger (pauses enemy AI)
+    if (opts.staggerMs && opts.staggerMs > 0) {
+      e.staggerUntilMs = Math.max(e.staggerUntilMs, now + opts.staggerMs);
+    }
+
+    // Apply knockback
+    if (opts.knockbackPx && opts.knockbackPx > 0) {
+      const dx = opts.dirX ?? (e.x - this.player.x);
+      const dy = opts.dirY ?? (e.y - this.player.y);
+      const len = Math.hypot(dx, dy) || 1;
+      const impulse = opts.knockbackPx / 0.15;
+      e.knockVx = (dx / len) * impulse;
+      e.knockVy = (dy / len) * impulse;
+    }
+
+    this.addDamageText(String(dmg), e.x, e.y - (e.isBoss ? 38 : 24), COLORS.fg);
+    this.game.audio.playSfx('sfx_hit');
+
+    if (e.hp <= 0) {
+      this.killEnemy(e);
+    } else if ((e.state === 'idle' || e.state === 'patrol') && !this.isBossDormant(e)) {
+      e.targetIsPlayer = true;
+      e.state = 'chase';
+      e.stateSinceMs = now;
     }
   }
 
@@ -2236,6 +2284,434 @@ export class WorldScene implements Scene {
       this.riftCutscene = null;
       this.requestTransition('demon_1', 'from_forest');
     }
+  }
+
+  /** Coba aktifkan skill yang terpasang (dipanggil saat input 'skill' ditekan). */
+  private tryActivateSkill(now: number): void {
+    const equippedId = this.skills.snapshot().equipped;
+    if (!equippedId) return;
+
+    // Cek apakah player bisa bertindak
+    if (this.isParalyzed()) return;
+    if (this.transient.actionLockUntilMs > now) return;
+
+    // Build activation context - facing must be 'left' | 'right', map from player.facing
+    const facingLR = this.player.facing === 'left' || this.player.facing === 'right'
+      ? this.player.facing
+      : 'right'; // default to right if facing up/down
+    // Get move direction from input
+    const moveDir = { x: 0, y: 0 }; // Will be filled from input if needed
+    const ctx: SkillActivationContext = {
+      now,
+      simNow: now,
+      stamina: this.player.stamina,
+      playerAtk: this.playerAtk(),
+      facing: facingLR,
+      moveDir,
+      lastParryAt: this.transient.lastParryAtMs,
+      lastPerfectDodgeAt: this.transient.lastPerfectDodgeAtMs ?? null,
+      isParalyzed: this.isParalyzed(),
+    };
+
+    const result = this.skillRuntime.plan(this.skills, equippedId, ctx);
+    if (!result.ok) {
+      // Optional: show toast for reason
+      const reasons: Record<string, string> = {
+        locked: 'Skill terkunci.',
+        unequipped: 'Skill tidak terpasang.',
+        cooldown: 'Masih cooldown.',
+        stamina: 'Stamina tidak cukup.',
+        paralyzed: 'Tidak bisa bergerak.',
+        unknown: 'Skill tidak dikenal.',
+      };
+      const reason = result.reason ?? 'unknown';
+      if (reasons[reason]) this.showToast(reasons[reason], 1200);
+      return;
+    }
+
+    // Kurangi stamina
+    this.player.stamina = Math.max(0, this.player.stamina - result.staminaCost);
+
+    // Konfirmasi aktivasi (set cooldown, init ironStand, dsb)
+    const level = this.skills.levelOf(equippedId) as 1 | 2 | 3;
+    this.skillRuntime.confirmActivated(equippedId, now, result.cooldownMs, level);
+
+    // Terapkan efek skill
+    this.applySkillPlan(equippedId, result.plan, now, level);
+
+    // SFX
+    this.game.audio.playSfx('sfx_skill');
+  }
+
+  /** Terapkan efek dari SkillPlan. */
+  private applySkillPlan(skillId: string, plan: SkillPlan, now: number, level: 1 | 2 | 3): void {
+    switch (plan.kind) {
+      case 'echo_slash':
+        this.applyEchoSlash(plan, now, level);
+        break;
+      case 'acid_spray':
+        this.applyAcidSpray(plan, now, level);
+        break;
+      case 'iron_stand':
+        // Iron Stand sudah di-handle di confirmActivated
+        this.showToast('Tahan Banting aktif!', 1500);
+        break;
+      case 'shadow_step':
+        this.applyShadowStep(plan, now, level);
+        break;
+      case 'war_cry':
+        this.applyWarCry(plan, now, level);
+        break;
+    }
+  }
+
+  /** Tebasan Gema (Echo Slash): arc damage di arah hadap. */
+  private applyEchoSlash(plan: SkillPlan, now: number, level: 1 | 2 | 3): void {
+    if (plan.kind !== 'echo_slash') return;
+    const { damageMul, rangePx, widthPx, staggerMs, perfectDamageMul, perfectWidthPx } = plan;
+    // Check if perfect by comparing damageMul with perfectDamageMul
+    const isPerfect = perfectDamageMul !== undefined && damageMul >= perfectDamageMul * 0.99;
+
+    const baseAtk = this.playerAtk();
+    const damage = Math.round(baseAtk * damageMul);
+    const arcWidth = isPerfect ? perfectWidthPx : widthPx;
+
+    // Hitung arc di depan player
+    const { x, y } = this.player;
+    const facingLR = this.player.facing === 'left' || this.player.facing === 'right'
+      ? this.player.facing
+      : 'right';
+    const dirX = facingLR === 'right' ? 1 : -1;
+    const centerX = x + dirX * rangePx / 2;
+    const centerY = y - 4;
+
+    // Cari musuh dalam arc (simplified: kotak panjang di depan)
+    const halfW = arcWidth / 2;
+    const halfH = rangePx / 2;
+    const targets = this.enemies.filter((e) => {
+      if (!e.alive) return false;
+      const dx = e.x - centerX;
+      const dy = e.y - centerY;
+      const localX = dirX * dx; // rotasi ke arah hadap
+      return Math.abs(localX) <= halfW && Math.abs(dy) <= halfH;
+    });
+
+    // Terapkan damage + stagger + knockback
+    for (const e of targets) {
+      this.damageEnemy(e, damage, now, { staggerMs, knockbackPx: 30, dirX, dirY: 0 });
+      this.addDamageText(String(damage), e.x, e.y - 24, isPerfect ? COLORS.accent : COLORS.danger);
+    }
+
+    // Visual FX: arc Graphics + tween
+    this.spawnEchoSlashFx(centerX, centerY, dirX, arcWidth, rangePx, isPerfect);
+
+    if (isPerfect) this.showToast('Tebasan Gema Sempurna!', 1800);
+    else this.showToast('Tebasan Gema!', 1200);
+  }
+
+  /** Spawn visual FX untuk Echo Slash. */
+  private spawnEchoSlashFx(cx: number, cy: number, dirX: number, width: number, range: number, isPerfect: boolean): void {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+
+    // Arc shape
+    const halfW = width / 2;
+    const halfH = range / 2;
+    const color = isPerfect ? COLORS.accent : COLORS.danger;
+    const alpha = isPerfect ? 0.6 : 0.4;
+
+    // Draw arc as rounded rect
+    g.roundRect(-halfW, -halfH, width, range, 8).fill({ color, alpha });
+    g.stroke({ width: 2, color, alpha: 0.8 });
+
+    // Position at world coords
+    g.position.set(cx - this.camera.pixelX, cy - this.camera.pixelY);
+
+    // Tween: fade out + scale up
+    const startMs = this.simMs;
+    const duration = 200;
+    const update = () => {
+      const t = (this.simMs - startMs) / duration;
+      if (t >= 1) {
+        g.destroy({ children: true });
+        return;
+      }
+      const ease = 1 - Math.pow(1 - t, 3); // ease out cubic
+      g.alpha = 1 - ease;
+      g.scale.set(1 + ease * 0.3);
+      requestAnimationFrame(update);
+    };
+    update();
+  }
+
+  /** Semburan Asam (Acid Spray): kerucut damage + poison di depan player. */
+  private applyAcidSpray(plan: SkillPlan, now: number, level: 1 | 2 | 3): void {
+    if (plan.kind !== 'acid_spray') return;
+    const { damageMul, rangePx, halfAngleDeg, poisonDps, poisonDurationMs, puddleDurationMs } = plan;
+    const baseAtk = this.playerAtk();
+    const damage = Math.round(baseAtk * damageMul);
+    const coneRange = rangePx;
+    // Approximate cone width from halfAngleDeg
+    const coneWidth = Math.tan((halfAngleDeg * Math.PI) / 180) * coneRange * 2;
+
+    const { x, y } = this.player;
+    const facingLR = this.player.facing === 'left' || this.player.facing === 'right'
+      ? this.player.facing
+      : 'right';
+    const dirX = facingLR === 'right' ? 1 : -1;
+    const centerX = x + dirX * coneRange / 2;
+    const centerY = y - 4;
+
+    // Cari musuh dalam kerucut (simplified: kotak panjang)
+    const halfW = coneWidth / 2;
+    const halfH = coneRange / 2;
+    const targets = this.enemies.filter((e) => {
+      if (!e.alive) return false;
+      const dx = e.x - centerX;
+      const dy = e.y - centerY;
+      const localX = dirX * dx;
+      return Math.abs(localX) <= halfW && Math.abs(dy) <= halfH;
+    });
+
+    for (const e of targets) {
+      this.damageEnemy(e, damage, now, { staggerMs: 0, knockbackPx: 15, dirX, dirY: 0 });
+      this.addDamageText(String(damage), e.x, e.y - 24, COLORS.ok);
+      // Apply poison status
+      e.statuses.apply('poison', poisonDurationMs);
+    }
+
+    // Visual FX: cone
+    this.spawnAcidSprayFx(centerX, centerY, dirX, coneWidth, coneRange, level);
+
+    // Lv3: spawn acid puddle that damages over time
+    if (level === 3 && puddleDurationMs) {
+      // Use poisonDps for puddle damage per second
+      this.spawnAcidPool(centerX, centerY, coneWidth, puddleDurationMs, poisonDps, now);
+    }
+
+    this.showToast('Semburan Asam!', 1200);
+  }
+
+  /** Spawn visual FX untuk Acid Spray. */
+  private spawnAcidSprayFx(cx: number, cy: number, dirX: number, width: number, range: number, level: 1 | 2 | 3): void {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+
+    const halfW = width / 2;
+    const halfH = range / 2;
+    const color = COLORS.ok;
+    const alpha = 0.5;
+
+    // Draw cone as triangle
+    g.moveTo(0, -halfH);
+    g.lineTo(-halfW * dirX, halfH);
+    g.lineTo(halfW * dirX, halfH);
+    g.fill({ color, alpha });
+    g.stroke({ width: 2, color, alpha: 0.8 });
+
+    g.position.set(cx - this.camera.pixelX, cy - this.camera.pixelY);
+
+    const startMs = this.simMs;
+    const duration = 250;
+    const update = () => {
+      const t = (this.simMs - startMs) / duration;
+      if (t >= 1) {
+        g.destroy({ children: true });
+        return;
+      }
+      const ease = 1 - Math.pow(1 - t, 3);
+      g.alpha = (1 - ease) * 0.8;
+      g.scale.set(1 + ease * 0.2);
+      requestAnimationFrame(update);
+    };
+    update();
+  }
+
+  /** Spawn acid pool (Lv3) that damages enemies over time. */
+  private spawnAcidPool(cx: number, cy: number, width: number, durationMs: number, dps: number, startMs: number): void {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+
+    const color = COLORS.ok;
+    g.circle(0, 0, width / 2).fill({ color, alpha: 0.3 });
+    g.stroke({ width: 1, color, alpha: 0.6 });
+
+    g.position.set(cx - this.camera.pixelX, cy - this.camera.pixelY);
+
+    // Store pool for ticking
+    const pool = {
+      g,
+      cx,
+      cy,
+      radius: width / 2,
+      dps,
+      endMs: startMs + durationMs,
+      lastTickMs: startMs,
+    };
+    (this as any).acidPools = (this as any).acidPools || [];
+    (this as any).acidPools.push(pool);
+
+    // Visual fade
+    const update = () => {
+      const t = (this.simMs - startMs) / durationMs;
+      if (t >= 1) {
+        g.destroy({ children: true });
+        return;
+      }
+      g.alpha = 0.3 * (1 - t);
+      requestAnimationFrame(update);
+    };
+    update();
+  }
+
+  /** Langkah Bayang (Shadow Step): blink ke arah hadap + iframe + damage buff. */
+  private applyShadowStep(plan: SkillPlan, now: number, level: 1 | 2 | 3): void {
+    if (plan.kind !== 'shadow_step') return;
+    const { distancePx, iframesMs, nextDamageMul, buffDurationMs, afterimageBlastPx, afterimageBlastMs, perfectWindowMs, perfectCooldownMs } = plan;
+    const dirX = this.player.facing === 'right' ? 1 : -1;
+    const targetX = this.player.x + dirX * distancePx;
+    const targetY = this.player.y;
+
+    // Clamp to map bounds (simple) - map width/height are in tiles, *16 for pixels
+    const clampedX = clamp(targetX, 16, ((this.map?.width ?? 60) * 16) - 16);
+
+    // Blink
+    this.player.x = clampedX;
+    this.player.y = targetY;
+    this.playerContainer?.position.set(this.player.x - this.camera.pixelX, this.player.y - this.camera.pixelY - 8);
+
+    // Iframe
+    this.transient.iframesUntilMs = now + iframesMs;
+
+    // Lv2: afterimage blast
+    if (level >= 2 && afterimageBlastPx && afterimageBlastMs) {
+      this.spawnAfterimageBlast(this.player.x - dirX * distancePx, this.player.y, afterimageBlastPx, afterimageBlastMs, now);
+    }
+
+    // Lv3: perfect dodge resets cooldown (handled in SkillRuntime via perfectWindowMs/perfectCooldownMs)
+
+    // Visual FX: blink trail
+    this.spawnShadowStepFx(this.player.x, this.player.y, dirX, distancePx);
+
+    this.showToast('Langkah Bayang!', 1200);
+  }
+
+  /** Spawn visual FX untuk Shadow Step. */
+  private spawnShadowStepFx(x: number, y: number, dirX: number, distance: number): void {
+    // Afterimage at start position
+    const startG = new Graphics();
+    startG.circle(0, 0, 12).fill({ color: COLORS.accent, alpha: 0.4 });
+    startG.position.set(x - this.camera.pixelX - dirX * distance, y - this.camera.pixelY - 8);
+    this.fxLayer.addChild(startG);
+
+    // Afterimage at end position
+    const endG = new Graphics();
+    endG.circle(0, 0, 12).fill({ color: COLORS.accent, alpha: 0.6 });
+    endG.position.set(x - this.camera.pixelX, y - this.camera.pixelY - 8);
+    this.fxLayer.addChild(endG);
+
+    // Fade out
+    const startMs = this.simMs;
+    const duration = 300;
+    const update = () => {
+      const t = (this.simMs - startMs) / duration;
+      if (t >= 1) {
+        startG.destroy({ children: true });
+        endG.destroy({ children: true });
+        return;
+      }
+      const alpha = 1 - t;
+      startG.alpha = alpha * 0.4;
+      endG.alpha = alpha * 0.6;
+      requestAnimationFrame(update);
+    };
+    update();
+  }
+
+  /** Spawn afterimage blast (Shadow Step Lv2+). */
+  private spawnAfterimageBlast(x: number, y: number, radiusPx: number, durationMs: number, startMs: number): void {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+
+    const color = COLORS.accent;
+    g.circle(0, 0, radiusPx).fill({ color, alpha: 0.3 });
+    g.stroke({ width: 2, color, alpha: 0.6 });
+
+    g.position.set(x - this.camera.pixelX, y - this.camera.pixelY - 8);
+
+    // Damage enemies in radius immediately
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dist = Math.hypot(e.x - x, e.y - y);
+      if (dist <= radiusPx) {
+        const dmg = Math.round(this.playerAtk() * 0.5);
+        this.damageEnemy(e, dmg, startMs, { staggerMs: 200, knockbackPx: 20 });
+        this.addDamageText(String(dmg), e.x, e.y - 24, COLORS.accent);
+      }
+    }
+
+    // Visual fade
+    const update = () => {
+      const t = (this.simMs - startMs) / durationMs;
+      if (t >= 1) {
+        g.destroy({ children: true });
+        return;
+      }
+      g.alpha = 0.3 * (1 - t);
+      requestAnimationFrame(update);
+    };
+    update();
+  }
+
+  /** Seruan Perang (War Cry): stagger musuh + ATK buff diri + vuln debuff Lv3. */
+  private applyWarCry(plan: SkillPlan, now: number, level: 1 | 2 | 3): void {
+    if (plan.kind !== 'war_cry') return;
+    const { radiusPx, staggerMs, atkBuffMul, buffDurationMs, vulnMul, vulnDurationMs } = plan;
+
+    // Stagger enemies in radius + apply vuln (Lv3)
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      if (dist <= radiusPx) {
+        // Stagger: pause enemy AI
+        e.staggerUntilMs = Math.max(e.staggerUntilMs, now + staggerMs);
+        // Lv3: apply vulnerability (increased damage taken)
+        if (level === 3 && vulnMul && vulnDurationMs) {
+          e.statuses.apply('vuln', vulnDurationMs);
+        }
+      }
+    }
+
+    // Visual FX: expanding ring
+    this.spawnWarCryFx(this.player.x, this.player.y, radiusPx);
+
+    this.showToast('Seruan Perang!', 1500);
+  }
+
+  /** Spawn visual FX untuk War Cry. */
+  private spawnWarCryFx(x: number, y: number, maxRadius: number): void {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+
+    const color = COLORS.accent;
+    g.circle(0, 0, 10).stroke({ width: 3, color, alpha: 0.8 });
+    g.position.set(x - this.camera.pixelX, y - this.camera.pixelY - 8);
+
+    const startMs = this.simMs;
+    const duration = 400;
+    const update = () => {
+      const t = (this.simMs - startMs) / duration;
+      if (t >= 1) {
+        g.destroy({ children: true });
+        return;
+      }
+      const ease = 1 - Math.pow(1 - t, 3);
+      const radius = 10 + maxRadius * ease;
+      g.clear();
+      g.circle(0, 0, radius).stroke({ width: 3, color, alpha: 0.8 * (1 - ease) });
+      requestAnimationFrame(update);
+    };
+    update();
   }
 
   private updateInteraction(now: number): void {
@@ -2881,6 +3357,33 @@ export class WorldScene implements Scene {
       const def = this.game.content.attack(a.defId);
       const owner = this.enemies.find((e) => e.id === a.ownerId);
       drawEnemyAttackTelegraph(g, a, def, owner, now);
+    }
+  }
+
+  /** Tick acid pools from Lv3 Acid Spray. */
+  private tickAcidPools(now: number): void {
+    const pools = (this as any).acidPools;
+    if (!pools || pools.length === 0) return;
+
+    for (let i = pools.length - 1; i >= 0; i--) {
+      const pool = pools[i];
+      if (now >= pool.endMs) {
+        pool.g.destroy({ children: true });
+        pools.splice(i, 1);
+        continue;
+      }
+      // Tick damage every 500ms
+      if (now - pool.lastTickMs >= 500) {
+        pool.lastTickMs = now;
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          const dist = Math.hypot(e.x - pool.cx, e.y - pool.cy);
+          if (dist <= pool.radius) {
+            this.damageEnemy(e, pool.dps / 2, now, { staggerMs: 0, knockbackPx: 0 });
+            this.addDamageText(String(pool.dps / 2), e.x, e.y - 24, COLORS.ok);
+          }
+        }
+      }
     }
   }
 

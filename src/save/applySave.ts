@@ -16,6 +16,7 @@ export interface RuntimeTransient {
   dashReadyAtMs: number;
   perfectDodgeReadyAtMs: number;
   lastPerfectDodgeAtMs: number;
+  lastParryAtMs: number;
   iframesUntilMs: number;
   hurtUntilMs: number;
   actionLockUntilMs: number;
@@ -30,6 +31,7 @@ export function createTransient(): RuntimeTransient {
     dashReadyAtMs: 0,
     perfectDodgeReadyAtMs: 0,
     lastPerfectDodgeAtMs: -99999,
+    lastParryAtMs: -99999,
     iframesUntilMs: 0,
     hurtUntilMs: 0,
     actionLockUntilMs: 0,
@@ -45,6 +47,7 @@ export function resetTransient(t: RuntimeTransient): void {
   t.dashReadyAtMs = 0;
   t.perfectDodgeReadyAtMs = 0;
   t.lastPerfectDodgeAtMs = -99999;
+  t.lastParryAtMs = -99999;
   t.iframesUntilMs = 0;
   t.hurtUntilMs = 0;
   t.actionLockUntilMs = 0;
