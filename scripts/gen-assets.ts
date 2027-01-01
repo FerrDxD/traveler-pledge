@@ -651,6 +651,15 @@ function iconFrame(kind: string): Canvas {
     c.rect(8, 6, 6, 2, h('#f2c14e'));
     c.rect(11, 8, 1, 2, h('#f2c14e'));
     c.rect(13, 8, 1, 2, h('#f2c14e'));
+  } else if (kind === 'pouch') {
+    // kantong kain dimensi berwarna ungu-emas
+    c.ellipse(8, 10, 5, 4.5, h('#6b428a'));
+    c.ellipse(7, 9, 2.5, 2, h('#8d5bd6'));
+    c.rect(5, 4, 6, 3, h('#4e2e66'));
+    c.rect(4, 3, 8, 2, h('#6b428a'));
+    c.rect(5, 6, 6, 1, h('#f2c14e')); // tali emas
+    c.set(8, 7, h('#f2c14e'));
+    c.set(8, 10, h('#e6d4ff')); // kilau dimensi
   } else {
     // pedang / armor
     const blade = kind.includes('sword')
@@ -1395,6 +1404,7 @@ function genSprites(): void {
     { name: 'icon_meat_raw', canvas: iconFrame('meat_raw') },
     { name: 'icon_meat_cooked', canvas: iconFrame('meat_cooked') },
     { name: 'icon_key', canvas: iconFrame('key') },
+    { name: 'icon_pouch', canvas: iconFrame('pouch') },
     { name: 'icon_sword_rusty', canvas: iconFrame('sword_rusty') },
     { name: 'icon_sword_iron', canvas: iconFrame('sword_iron') },
     { name: 'icon_sword_warden', canvas: iconFrame('sword_warden') },

@@ -1,4 +1,4 @@
-// Migrasi save berurutan per versi. MVP hanya versi 1, jadi tabel hop kosong.
+// Migrasi save berurutan per versi. MVP mulai versi 1.
 import { CURRENT_SAVE_VERSION, SaveDataSchema, type SaveData } from './schema';
 
 export class SaveValidationError extends Error {
@@ -21,6 +21,7 @@ export class SaveVersionError extends Error {
 /** Tabel hop migrasi: kunci = versi asal, nilai = fungsi ke versi berikutnya. */
 export const migrations: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {
   1: (s) => ({ ...s, version: 2, skills: { counts: {}, equipped: null } }),
+  2: (s) => ({ ...s, version: 3, dimensionalStorage: Array.from({ length: 12 }, () => null) }),
 };
 
 export function migrateSave(raw: unknown): unknown {

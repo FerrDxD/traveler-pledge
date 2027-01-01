@@ -11,6 +11,7 @@ export function createNewSave(areaId = 'guild', x = 0, y = 0): SaveData {
     player: { areaId, x, y, hp: 60, stamina: 60, level: 1, xp: 0 },
     equipment: { weapon: null, armor: null },
     bag: [null, null, null],
+    dimensionalStorage: Array.from({ length: 12 }, () => null),
     flags: {},
     quests: {},
     journal: { collected: [] },

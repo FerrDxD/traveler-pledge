@@ -86,6 +86,8 @@ export const EnemyDefSchema = z.object({
     .optional(),
   xp: z.number().int().min(0),
   sprite: z.string(),
+  /** Dialog penutup cutscene saat boss ini dikalahkan (hanya untuk boss). */
+  defeatDialog: z.string().optional(),
   /** Fase enrage opsional: aktif di bawah `hpThreshold` fraksi HP maksimum. */
   enrage: z
     .object({

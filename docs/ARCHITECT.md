@@ -1413,7 +1413,7 @@ Save adalah **JSON murni** (tanpa fungsi, `Map`, atau `Set`; gunakan array dan o
 
 ```ts
 // src/save/schema.ts
-export const CURRENT_SAVE_VERSION = 2;
+export const CURRENT_SAVE_VERSION = 3;
 
 export interface SaveData {
   version: number;
@@ -1424,6 +1424,7 @@ export interface SaveData {
   };
   equipment: { weapon: string | null; armor: string | null };
   bag: ({ itemId: string; qty: number } | null)[];   // panjang 3
+  dimensionalStorage: ({ itemId: string; qty: number } | null)[]; // Kantong Dimensi, panjang 12, qty maks 72
   flags: Record<string, boolean | number | string>;  // mis. cave_found
   quests: Record<string, { state: 'active' | 'done'; progress: number[] }>;
   journal: { collected: string[] };                  // id catatan
@@ -1442,11 +1443,12 @@ Contoh:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "meta": { "savedAt": "2026-12-08T10:00:00.000Z", "playTimeSec": 1320, "build": "0.1.0" },
   "player": { "areaId": "cave", "x": 160, "y": 96, "hp": 70, "stamina": 100, "level": 3, "xp": 40 },
   "equipment": { "weapon": "equip_iron_sword", "armor": null },
   "bag": [{ "itemId": "item_strange_meat", "qty": 5 }, { "itemId": "item_strange_meat_cooked", "qty": 2 }, null],
+  "dimensionalStorage": [null, null, null, null, null, null, null, null, null, null, null, null],
   "flags": { "cave_found": true },
   "quests": { "quest_find_safe_place": { "state": "done", "progress": [1] } },
   "journal": { "collected": ["note_cave_01"] },
@@ -1497,9 +1499,9 @@ Aturan yang mengikat (dan diuji):
 - **Tulis memvalidasi lebih dulu**, jadi payload rusak tidak pernah jadi save,
   dan impor memvalidasi sebelum menyentuh slot — slot lama tetap utuh bila
   berkas impor tidak valid.
-- **Migrasi** adalah tabel hop per versi (`src/save/migrations.ts`); tabel
-  sengaja kosong karena MVP hanya versi 1, jadi tidak ada hop tambahan yang
-  diaku. Rantai yang sama dipakai read dan impor.
+- **Migrasi** adalah tabel hop per versi (`src/save/migrations.ts`): v1→v2
+  menambah `skills` default, v2→v3 menambah `dimensionalStorage` kosong.
+  Rantai yang sama dipakai read dan impor.
 - **Autosave** (`src/save/AutosaveService.ts`) berjalan saat ganti area dan
   istirahat di api unggun, menulis ke slot yang terakhir dipakai pemain dan
   menggabungkan burst trigger menjadi satu write lanjutan. Event hasil simpan

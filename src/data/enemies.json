@@ -61,6 +61,7 @@
     "equipmentDrops": [{ "equipmentId": "equip_warden_blade", "chance": 1 }],
     "xp": 80,
     "sprite": "boss_warden",
+    "defeatDialog": "dlg_boss_defeated",
     "enrage": { "hpThreshold": 0.3, "attackSpeedMult": 3, "gapMs": 250 }
   },
   {
@@ -127,6 +128,7 @@
     "drops": [{ "itemId": "item_dimensional_pouch", "chance": 1, "qty": [1, 1] }],
     "xp": 180,
     "sprite": "boss_wyvern",
+    "defeatDialog": "dlg_wyvern_defeated",
     "enrage": { "hpThreshold": 0.35, "attackSpeedMult": 2.5, "gapMs": 300 }
   }
 ]

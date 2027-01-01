@@ -137,8 +137,8 @@
         "id": "n0",
         "speaker": "Regara",
         "lines": [
-          "Penjaga Reruntuhan... akhirnya jatuh.",
-          "Debu di ruangan ini perlahan mengendap. Tidak ada lagi yang bergerak."
+          "Penjaga Reruntuhan tumbang.",
+          "Dia... tidak akan hidup lagi, kan?"
         ],
         "next": "n1"
       },
@@ -146,8 +146,31 @@
         "id": "n1",
         "speaker": "Regara",
         "lines": [
-          "Pedang di tangannya masih bersinar. Pantas kujemput.",
-          "Reruntuhan ini kini sunyi. Aku bisa melanjutkan perjalanan."
+          "Lebih ringan dari yang kukira.",
+          "Aku mengibaskan debu dari bajuku. Masih panjang jalan ke depan."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dlg_wyvern_defeated",
+    "start": "n0",
+    "nodes": [
+      {
+        "id": "n0",
+        "speaker": "Regara",
+        "lines": [
+          "Wyvern Kuno tumbang.",
+          "Aku berlutut di sampingnya."
+        ],
+        "next": "n1"
+      },
+      {
+        "id": "n1",
+        "speaker": "Regara",
+        "lines": [
+          "Ada kilau aneh di sampingku.",
+          "Hangat. Seolah berdenyut. Kuambil."
         ]
       }
     ]

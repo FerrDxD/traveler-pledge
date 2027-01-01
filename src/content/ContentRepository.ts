@@ -167,6 +167,7 @@ export class ContentRepository {
       for (const a of enemy.attacks) need(this.attackMap.has(a), `enemy ${enemy.id} merujuk serangan hilang ${a}`);
       for (const d of enemy.drops) need(this.itemMap.has(d.itemId), `enemy ${enemy.id} merujuk item hilang ${d.itemId}`);
       for (const d2 of enemy.drops) need(d2.qty[0] <= d2.qty[1], `enemy ${enemy.id} drop qty terbalik`);
+      if (enemy.defeatDialog) need(this.dialogMap.has(enemy.defeatDialog), `enemy ${enemy.id} merujuk dialog hilang ${enemy.defeatDialog}`);
       for (const d3 of enemy.equipmentDrops ?? []) {
         need(this.equipmentMap.has(d3.equipmentId), `enemy ${enemy.id} merujuk equipment hilang ${d3.equipmentId}`);
       }

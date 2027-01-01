@@ -94,6 +94,9 @@ interface EnemyEntity {
   hitFlashUntilMs: number;
   staggerUntilMs: number;
   isBoss: boolean;
+  airborne?: boolean;
+  wyvernNextLandMs?: number;
+  wyvernLandUntilMs?: number;
   alive: boolean;
   currentAttackId: number | null;
   container: Container;
@@ -203,6 +206,7 @@ interface BossCutscene {
   phase: 'flash' | 'talk';
   startMs: number;
   durationMs: number;
+  dialogId: string | null;
 }
 
 type TransitionPhase = 'none' | 'out' | 'loading' | 'in';
@@ -544,6 +548,7 @@ export class WorldScene implements Scene {
     return {
       player: this.player,
       bag: this.bag,
+      dimensionalStorage: this.dimensionalStorage,
       equipment: this.equipment,
       flags: this.flags,
       questLog: this.questLog,
@@ -574,6 +579,7 @@ export class WorldScene implements Scene {
       },
       equipment: { weapon: this.equipment.weapon, armor: this.equipment.armor },
       bag: this.bag.toJSON(),
+      dimensionalStorage: this.dimensionalStorage.map((s) => (s ? { itemId: s.itemId, qty: s.qty } : null)),
       flags: this.flags.all(),
       quests: this.questLog.toJSON(),
       journal: { collected: [...this.journal.collected] },
@@ -1223,6 +1229,7 @@ export class WorldScene implements Scene {
     let frame = 'pickup_meat';
     if (itemId === 'item_strange_meat_cooked') frame = 'pickup_cooked';
     else if (itemId === 'item_dungeon_key') frame = 'pickup_key';
+    else if (itemId === 'item_dimensional_pouch') frame = 'icon_pouch';
     let sprite: Sprite;
     try {
       sprite = new Sprite(this.game.assets.frame('objects', frame));
@@ -1803,6 +1810,10 @@ export class WorldScene implements Scene {
   }
 
   private hitEnemy(e: EnemyEntity, a: AttackInstance): void {
+    if (e.def.id === 'enemy_boss_wyvern' && e.airborne) {
+      this.addDamageText('TERBANG!', e.x, e.y - 46, COLORS.meta);
+      return;
+    }
     const variance = this.game.content.combat.damage.variance;
     const skillMul = this.skillRuntime.attackMultiplier(this.simMs);
     let dmg = calcDamage(this.playerAtk() + a.power, e.def.def, this.rng, variance);
@@ -1837,6 +1848,10 @@ export class WorldScene implements Scene {
     now: number,
     opts: { staggerMs?: number; knockbackPx?: number; dirX?: number; dirY?: number; applySkillBuffs?: boolean } = {},
   ): void {
+    if (e.def.id === 'enemy_boss_wyvern' && e.airborne) {
+      this.addDamageText('TERBANG!', e.x, e.y - 46, COLORS.meta);
+      return;
+    }
     let final = dmg;
     if (opts.applySkillBuffs) {
       final = Math.round(final * this.skillRuntime.attackMultiplier(now));
@@ -1999,7 +2014,7 @@ export class WorldScene implements Scene {
       this.showToast(`${e.def.name} dikalahkan!`, 2600);
       this.addShake(260, 5);
       this.updateBossGate();
-      this.startBossCutscene();
+      this.startBossCutscene(e);
     }
     this.game.bus.emit('enemy:killed', { enemyId: e.spawnId, defId: e.def.id, isBoss: e.isBoss, x: e.x, y: e.y });
     this.completeIfDone(this.questLog.handleKill(e.def.id));
@@ -2202,7 +2217,14 @@ export class WorldScene implements Scene {
   private startEnemyAttack(e: EnemyEntity, dxp: number, dyp: number, distP: number, now: number): void {
     const rule = e.def.enrage;
     const enraged = !!rule && isEnragedHp(e.hp, e.maxHp, rule.hpThreshold);
-    const idx = nextAttackIndex(e.def.attacks.length, enraged, e.attackSeq, this.rng);
+    let idx = nextAttackIndex(e.def.attacks.length, enraged, e.attackSeq, this.rng);
+    if (e.def.id === 'enemy_boss_wyvern') {
+      // 0..3 = serangan darat, 4..7 = serangan udara
+      // Saat HP <= 35% (enraged), Wyvern selalu di udara dan hanya memakai pola udara.
+      if (enraged) idx = 4 + (idx % 4);
+      const inLandWindow = e.wyvernLandUntilMs !== undefined && now < e.wyvernLandUntilMs;
+      e.airborne = inLandWindow ? false : idx >= 4;
+    }
     const defId = e.def.attacks[idx]!;
     const def: AttackDef = this.game.content.attack(defId);
     const timing = scaledAttackTiming(
@@ -2242,15 +2264,21 @@ export class WorldScene implements Scene {
     e.attackCooldownUntilMs = inst.recoveryUntilMs + timing.gapMs;
   }
 
-  /** Cutscene kemenangan bos: kilat layar + judul, lalu dialog penutup. */
-  private startBossCutscene(): void {
+  /** Cutscene kemenangan bos: kilat layar + judul, lalu dialog penutup khusus bos. */
+  private startBossCutscene(e: EnemyEntity): void {
     if (this.bossCutscene) return;
     this.inputBuffer.clear();
     this.transient.attacks.length = 0;
     this.playerMoving = false;
     this.playerAction = 'idle';
     this.playerActionUntilMs = 0;
-    this.bossCutscene = { phase: 'flash', startMs: this.simMs, durationMs: 1100 };
+    this.cutsceneTitle.text = `${e.def.name.toUpperCase()}\nDIKALAHKAN`;
+    this.bossCutscene = {
+      phase: 'flash',
+      startMs: this.simMs,
+      durationMs: 1100,
+      dialogId: e.def.defeatDialog ?? null,
+    };
     this.addShake(420, 6);
   }
 
@@ -2272,8 +2300,8 @@ export class WorldScene implements Scene {
     g.clear();
     this.cutsceneTitle.visible = false;
     this.cutsceneTitle.alpha = 1;
-    if (this.game.content.hasDialog('dlg_boss_defeated')) {
-      this.openDialog('dlg_boss_defeated', () => {
+    if (cs.dialogId && this.game.content.hasDialog(cs.dialogId)) {
+      this.openDialog(cs.dialogId, () => {
         this.bossCutscene = null;
       });
       if (this.dialogOpen) return;
@@ -2837,9 +2865,73 @@ export class WorldScene implements Scene {
 
   // ================= Interaction handlers =================
 
+  readonly dimensionalStorage: ({ itemId: string; qty: number } | null)[] = Array.from({ length: 12 }, () => null);
+  static readonly POUCH_SLOT_COUNT = 12;
+  static readonly POUCH_STACK_MAX = 72;
+
+  hasDimensionalPouch(): boolean {
+    return this.flags.isSet('dimensional_pouch_unlocked');
+  }
+
+  depositToPouch(bagIndex: number): string {
+    const slot = this.bag.slots[bagIndex];
+    if (!slot) return 'Slot tas kosong.';
+    const existing = this.dimensionalStorage.find(
+      (s) => s !== null && s.itemId === slot.itemId && s.qty < WorldScene.POUCH_STACK_MAX,
+    );
+    if (existing) {
+      const space = WorldScene.POUCH_STACK_MAX - existing.qty;
+      const move = Math.min(space, slot.qty);
+      existing.qty += move;
+      this.bag.remove(bagIndex, move);
+      this.game.audio.playSfx('sfx_ui');
+      return `${this.game.content.item(slot.itemId).name} ×${move} disimpan.`;
+    }
+    const emptyIdx = this.dimensionalStorage.findIndex((s) => s === null);
+    if (emptyIdx < 0) return 'Kantong Dimensi penuh (12/12).';
+    const move = Math.min(WorldScene.POUCH_STACK_MAX, slot.qty);
+    this.dimensionalStorage[emptyIdx] = { itemId: slot.itemId, qty: move };
+    this.bag.remove(bagIndex, move);
+    this.game.audio.playSfx('sfx_ui');
+    return `${this.game.content.item(slot.itemId).name} ×${move} disimpan.`;
+  }
+
+  withdrawFromPouch(pouchIndex: number): string {
+    const slot = this.dimensionalStorage[pouchIndex];
+    if (!slot) return 'Slot dimensi kosong.';
+    const item = this.game.content.item(slot.itemId);
+    const take = Math.min(slot.qty, item.stackMax);
+    const added = this.bag.add(slot.itemId, take);
+    if (added <= 0) return 'Tas penuh (3/3).';
+    slot.qty -= added;
+    if (slot.qty <= 0) this.dimensionalStorage[pouchIndex] = null;
+    this.game.audio.playSfx('sfx_ui');
+    return `${item.name} ×${added} diambil.`;
+  }
+
+  /** Apakah item di slot tas bisa dipakai (Pakai tidak disable). */
+  canUseBagItem(index: number): boolean {
+    const slot = this.bag.slots[index];
+    if (!slot) return false;
+    if (slot.itemId === 'item_dimensional_pouch') return !this.hasDimensionalPouch();
+    try {
+      const item = this.game.content.item(slot.itemId);
+      return !!item.use && item.use.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   useBagItem(index: number): string {
     const slot = this.bag.slots[index];
     if (!slot) return 'Slot kosong.';
+    if (slot.itemId === 'item_dimensional_pouch') {
+      this.flags.set('dimensional_pouch_unlocked');
+      this.bag.remove(index, 1);
+      this.game.audio.playSfx('sfx_levelup');
+      this.showToast('Kantong Dimensi terbuka! (12 slot)', 2600);
+      return 'Kantong Dimensi terbuka! Slot ke-4 tersedia.';
+    }
     let item: import('@/content/schema').ItemDef;
     try {
       item = this.game.content.item(slot.itemId);
@@ -3348,6 +3440,19 @@ export class WorldScene implements Scene {
       if (!e.alive) continue;
       e.container.position.set(Math.round(e.x), Math.round(e.y));
       e.container.zIndex = Math.round(e.y);
+      if (e.def.id === 'enemy_boss_wyvern') {
+        const enraged = !!e.def.enrage && isEnragedHp(e.hp, e.maxHp, e.def.enrage.hpThreshold);
+        if (enraged) {
+          if (e.wyvernNextLandMs === undefined) e.wyvernNextLandMs = now + 30000;
+          if (now >= e.wyvernNextLandMs) {
+            e.wyvernLandUntilMs = now + 2000;
+            e.wyvernNextLandMs = now + 32000;
+          }
+          e.airborne = !(e.wyvernLandUntilMs !== undefined && now < e.wyvernLandUntilMs);
+        }
+        const targetY = e.airborne ? -22 + Math.round(Math.sin(now * 0.008) * 3) : 0;
+        e.sprite.position.y += (targetY - e.sprite.position.y) * 0.25;
+      }
       const movingState = e.state === 'chase' || e.state === 'patrol';
       let animName: string;
       if (movingState) animName = `${e.def.sprite}_move`;

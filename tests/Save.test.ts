@@ -72,15 +72,36 @@ describe('Save validation & migrasi', () => {
     expect(migrateSave(s)).toBe(s);
   });
 
-  it('save v1 (tanpa skills) dimigrasi ke v2 dengan skills default', () => {
+  it('save v1 (tanpa skills & dimensionalStorage) dimigrasi ke v3 dengan default', () => {
     const v1 = sample() as unknown as Record<string, unknown>;
     v1.version = 1;
     delete v1.skills;
+    delete v1.dimensionalStorage;
     const migrated = migrateSave(v1) as Record<string, unknown>;
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(3);
     expect(migrated.skills).toEqual({ counts: {}, equipped: null });
+    expect(migrated.dimensionalStorage).toEqual(Array.from({ length: 12 }, () => null));
     const validated = validateSave(v1);
     expect(validated.skills).toEqual({ counts: {}, equipped: null });
+    expect(validated.dimensionalStorage).toEqual(Array.from({ length: 12 }, () => null));
+  });
+
+  it('save v2 (tanpa dimensionalStorage) dimigrasi ke v3 dengan storage kosong', () => {
+    const v2 = sample() as unknown as Record<string, unknown>;
+    v2.version = 2;
+    delete v2.dimensionalStorage;
+    const validated = validateSave(v2);
+    expect(validated.version).toBe(3);
+    expect(validated.dimensionalStorage).toEqual(Array.from({ length: 12 }, () => null));
+  });
+
+  it('dimensionalStorage harus 12 slot dan qty maksimal 72', () => {
+    const kurang = sample();
+    kurang.dimensionalStorage = Array.from({ length: 11 }, () => null);
+    expect(() => validateSave(kurang)).toThrow(SaveValidationError);
+    const kelebihan = sample();
+    kelebihan.dimensionalStorage[0] = { itemId: 'item_strange_meat', qty: 73 };
+    expect(() => validateSave(kelebihan)).toThrow(SaveValidationError);
   });
 
   it('skills: counts negatif/non-integer dan equipped bukan string ditolak', () => {
@@ -132,7 +153,7 @@ describe('LocalSaveRepository', () => {
     const repo = new LocalSaveRepository(new KeyValueStore());
     await repo.write(0, sample());
     const json = await repo.exportJson(0);
-    expect(JSON.parse(json).version).toBe(2);
+    expect(JSON.parse(json).version).toBe(3);
     const imported = await repo.importJson(1, json);
     expect(imported.player.areaId).toBe('cave');
     expect((await repo.read(1))?.bag[0]).toEqual({ itemId: 'item_strange_meat', qty: 5 });
@@ -174,8 +195,11 @@ describe('applySave + resetTransient', () => {
     });
     transient.statuses.push({ id: 'slow', remainingMs: 500, tickTimerMs: 0 });
     transient.bufferedPresses.push({ action: 'attack', pressedAtMs: 100, consumed: false });
-    const ctx: SaveContext = { player, bag, equipment, flags, questLog, journal, clock, world, skills: new SkillProgression(loadContent().skills), transient };
-    applySave(sample(), ctx);
+    const dimensionalStorage: ({ itemId: string; qty: number } | null)[] = Array.from({ length: 12 }, () => null);
+    const ctx: SaveContext = { player, bag, dimensionalStorage, equipment, flags, questLog, journal, clock, world, skills: new SkillProgression(loadContent().skills), transient };
+    const s = sample();
+    s.dimensionalStorage[0] = { itemId: 'item_strange_meat', qty: 40 };
+    applySave(s, ctx);
 
     expect(player.areaId).toBe('cave');
     expect(player.x).toBe(160);
@@ -185,6 +209,8 @@ describe('applySave + resetTransient', () => {
     expect(equipment.weapon).toBe('equip_rusty_sword');
     expect(equipment.armor).toBe('equip_leather_armor');
     expect(bag.count('item_strange_meat')).toBe(5);
+    expect(dimensionalStorage[0]).toEqual({ itemId: 'item_strange_meat', qty: 40 });
+    expect(dimensionalStorage[1]).toBeNull();
     expect(flags.isSet('cave_found')).toBe(true);
     expect(questLog.isActive('quest_find_safe_place')).toBe(true);
     expect(questLog.get('quest_find_safe_place')?.progress).toEqual([1, 0, 0]);
@@ -211,7 +237,7 @@ describe('applySave + resetTransient', () => {
     const progression = new SkillProgression(content.skills);
     const player = createDefaultPlayer(content.combat.leveling);
     applySave(s, {
-      player, bag: new Bag(() => 12), equipment: createEquipment(), flags: new FlagStore(),
+      player, bag: new Bag(() => 12), dimensionalStorage: Array.from({ length: 12 }, () => null), equipment: createEquipment(), flags: new FlagStore(),
       questLog: QuestLog.fromContent(content.quests), journal: new Journal(), clock: new GameClock(),
       world: createWorldProgress(), skills: progression, transient: createTransient(),
     });
@@ -225,7 +251,7 @@ describe('applySave + resetTransient', () => {
     const transient = createTransient();
     const player = createDefaultPlayer(content.combat.leveling);
     applySave(s, {
-      player, bag: new Bag(() => 12), equipment: createEquipment(), flags: new FlagStore(),
+      player, bag: new Bag(() => 12), dimensionalStorage: Array.from({ length: 12 }, () => null), equipment: createEquipment(), flags: new FlagStore(),
       questLog: QuestLog.fromContent(content.quests), journal: new Journal(), clock: new GameClock(),
       world: createWorldProgress(), skills: new SkillProgression(content.skills), transient,
     });

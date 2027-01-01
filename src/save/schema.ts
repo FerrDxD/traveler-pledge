@@ -1,12 +1,20 @@
 // Skema save berversi. JSON murni, siap diekspor/diimpor dan disinkronkan ke cloud nanti.
 import { z } from 'zod';
 
-export const CURRENT_SAVE_VERSION = 2;
+export const CURRENT_SAVE_VERSION = 3;
 
 export const BagSlotSchema = z
   .object({
     itemId: z.string().min(1),
     qty: z.number().int().min(1).max(12),
+  })
+  .nullable();
+
+// Slot Kantong Dimensi: tumpukan lebih besar (maks 72 per slot).
+export const PouchSlotSchema = z
+  .object({
+    itemId: z.string().min(1),
+    qty: z.number().int().min(1).max(72),
   })
   .nullable();
 
@@ -31,6 +39,7 @@ export const SaveDataSchema = z.object({
     armor: z.string().nullable(),
   }),
   bag: z.array(BagSlotSchema).length(3),
+  dimensionalStorage: z.array(PouchSlotSchema).length(12),
   flags: z.record(z.string(), z.union([z.boolean(), z.number(), z.string()])),
   quests: z.record(
     z.string(),

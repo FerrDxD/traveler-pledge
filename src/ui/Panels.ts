@@ -12,6 +12,7 @@ export type PauseMode =
   | 'profile'
   | 'journalMenu'
   | 'bag'
+  | 'pouch'
   | 'equipment'
   | 'quest'
   | 'journal'
@@ -273,7 +274,9 @@ export class PausePanel extends Container {
       // Garis pemisah tipis di bawah judul panel
       this.g.rect(leftX, 46, rightX + rightW - leftX, 1).fill({ color: COLORS.borderMuted, alpha: 0.75 });
 
-      // ===== Kolom kiri: 3 slot tas =====
+      // ===== Kolom kiri: 3 slot tas (+ slot ke-4 Kantong Dimensi jika terbuka) =====
+      const hasPouch = this.world.hasDimensionalPouch();
+      const totalSlots = hasPouch ? 4 : 3;
       const slotHeader = makeText('ISI TAS', 'micro', inActions ? COLORS.borderMuted : COLORS.meta);
       slotHeader.position.set(leftX, 54);
       this.content.addChild(slotHeader);
@@ -285,10 +288,13 @@ export class PausePanel extends Container {
 
       this.g.rect(leftX, 66, leftW, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
 
+      const slotH = hasPouch ? 26 : 34;
+      const slotPitch = hasPouch ? 29 : 40;
+
       for (let i = 0; i < 3; i++) {
         const s = bag.slots[i];
-        const sy = 72 + i * 40;
-        const sh = 34;
+        const sy = 72 + i * slotPitch;
+        const sh = slotH;
         const selected = i === this.bagSel && s !== null;
         const item = s ? this.game.content.item(s.itemId) : null;
 
@@ -321,25 +327,58 @@ export class PausePanel extends Container {
           alpha: selected ? (inActions ? 0.6 : 1) : s ? (inActions ? 0.45 : 0.85) : 0.45,
         });
         if (selected) {
-          card.rect(leftX + 2, sy + 5, 2, sh - 10).fill({ color: inActions ? COLORS.accent : COLORS.onAccent, alpha: 0.65 });
+          card.rect(leftX + 2, sy + 4, 2, sh - 8).fill({ color: inActions ? COLORS.accent : COLORS.onAccent, alpha: 0.65 });
         }
         this.content.addChild(card);
 
         const sLbl = makeText(`SLOT ${i + 1}`, 'micro', selected && !inActions ? COLORS.onAccent : COLORS.meta);
-        sLbl.position.set(leftX + 8, sy + 4);
+        sLbl.position.set(leftX + 8, sy + (hasPouch ? 2 : 4));
         this.content.addChild(sLbl);
 
         const qtyTxt = item && s ? `${s.qty}/${item.stackMax}` : '—';
         const sQty = makeText(qtyTxt, 'micro', selected && !inActions ? COLORS.onAccent : item ? COLORS.accent : COLORS.meta);
         sQty.anchor.set(1, 0);
-        sQty.position.set(leftX + leftW - 8, sy + 4);
+        sQty.position.set(leftX + leftW - 8, sy + (hasPouch ? 2 : 4));
         this.content.addChild(sQty);
 
         const itemName = item ? this.fitText(item.name, 'meta', leftW - 16) : 'Kosong';
         const sName = makeText(itemName, 'meta', selected && !inActions ? COLORS.onAccent : item ? COLORS.fg : COLORS.meta);
-        sName.position.set(leftX + 8, sy + 17);
+        sName.position.set(leftX + 8, sy + (hasPouch ? 12 : 17));
         this.content.addChild(sName);
       }
+
+      if (hasPouch) {
+        const py = 72 + 3 * slotPitch;
+        const usedPouch = this.world.dimensionalStorage.filter((s) => s !== null).length;
+        if (!inActions) {
+          const pb = this.addButton(
+            '',
+            () => {
+              this.message = '';
+              this.switchMode('pouch');
+            },
+            leftX,
+            py,
+            leftW,
+            false,
+            slotH,
+          );
+          pb.alpha = 0.001;
+        }
+        const pCard = new Graphics();
+        pCard.rect(leftX, py, leftW, slotH).fill({ color: 0x321f45, alpha: inActions ? 0.45 : 0.9 });
+        pCard.rect(leftX, py, leftW, slotH).stroke({ width: 1, color: 0xb682f2, alpha: inActions ? 0.5 : 0.95 });
+        this.content.addChild(pCard);
+        const pLbl = makeText('KANTONG DIMENSI', 'micro', 0xe6d4ff);
+        pLbl.anchor.set(0, 0.5);
+        pLbl.position.set(leftX + 8, py + slotH / 2);
+        this.content.addChild(pLbl);
+        const pCnt = makeText(`${usedPouch}/12 ›`, 'micro', COLORS.accent);
+        pCnt.anchor.set(1, 0.5);
+        pCnt.position.set(leftX + leftW - 8, py + slotH / 2);
+        this.content.addChild(pCnt);
+      }
+      void totalSlots;
 
       // ===== Kolom kanan: detail item terpilih (tinggi sejajar 3 slot kiri: 114px) =====
       const detailHeader = makeText('DETAIL ITEM', 'micro', inActions ? COLORS.accent : COLORS.meta);
@@ -377,8 +416,7 @@ export class PausePanel extends Container {
       }
 
       // ===== Baris tombol aksi (selaras grid kiri & kanan) =====
-      const itemDef = slot ? this.game.content.item(slot.itemId) : null;
-      const canUse = !!itemDef?.use && itemDef.use.length > 0;
+      const canUse = !!slot && this.world.canUseBagItem(this.bagSel);
 
       if (inActions) {
         // Saat item dipilih, selector terkunci di tombol Pakai & Buang 1
@@ -462,6 +500,100 @@ export class PausePanel extends Container {
         const selIdx = this.buttons.findIndex((_, i) => i === this.bagSel && !this.buttons[i]!.disabled);
         this.setFocus(selIdx >= 0 ? selIdx : Math.max(0, this.buttons.findIndex((b) => !b.disabled)));
       }
+      return;
+    }
+
+    if (this.mode === 'pouch') {
+      this.titleText.text = 'Kantong Dimensi';
+      this.messageText.visible = false;
+      const startX = 52;
+      const startY = 58;
+      const cols = 4;
+      const cellW = 90;
+      const cellH = 38;
+      const gapX = 5;
+      const gapY = 6;
+      const storage = this.world.dimensionalStorage;
+
+      this.g.rect(startX, 46, 376, 1).fill({ color: 0xb682f2, alpha: 0.55 });
+
+      for (let i = 0; i < 12; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const cx = startX + col * (cellW + gapX);
+        const cy = startY + row * (cellH + gapY);
+        const slot = storage[i];
+        const item = slot ? this.game.content.item(slot.itemId) : null;
+
+        const btn = this.addButton(
+          '',
+          () => {
+            this.message = this.world.withdrawFromPouch(i);
+            this.rebuild();
+          },
+          cx,
+          cy,
+          cellW,
+          !slot,
+          cellH,
+        );
+        btn.alpha = 0.001;
+
+        const box = new Graphics();
+        box.rect(cx, cy, cellW, cellH).fill({ color: slot ? 0x261a36 : COLORS.surfaceAlt, alpha: slot ? 0.9 : 0.45 });
+        box.rect(cx, cy, cellW, cellH).stroke({ width: 1, color: slot ? 0xb682f2 : COLORS.borderMuted, alpha: slot ? 0.9 : 0.55 });
+        this.content.addChild(box);
+
+        if (slot && item) {
+          const nm = makeText(this.fitText(item.name, 'micro', cellW - 10), 'micro', 0xe6d4ff);
+          nm.position.set(cx + 5, cy + 5);
+          this.content.addChild(nm);
+          const qt = makeText(`${slot.qty}/72`, 'micro', COLORS.accent);
+          qt.anchor.set(1, 1);
+          qt.position.set(cx + cellW - 5, cy + cellH - 4);
+          this.content.addChild(qt);
+        } else {
+          const empty = makeText('—', 'micro', COLORS.borderMuted);
+          empty.anchor.set(0.5);
+          empty.position.set(cx + cellW / 2, cy + cellH / 2);
+          this.content.addChild(empty);
+        }
+      }
+
+      // Tombol cepat simpan slot tas 1-3 ke kantong dimensi
+      this.g.rect(startX, 190, 376, 1).fill({ color: COLORS.borderMuted, alpha: 0.45 });
+      const depLbl = makeText('SIMPAN DARI TAS:', 'micro', COLORS.meta);
+      depLbl.position.set(startX, 196);
+      this.content.addChild(depLbl);
+
+      for (let i = 0; i < 3; i++) {
+        const s = this.world.bag.slots[i];
+        this.addButton(
+          `Slot ${i + 1}`,
+          () => {
+            this.message = this.world.depositToPouch(i);
+            this.rebuild();
+          },
+          startX + i * 74,
+          210,
+          68,
+          !s,
+          20,
+        );
+      }
+
+      this.addButton('Kembali', () => this.switchMode('bag'), 332, 210, 96, false, 20);
+
+      if (this.message) {
+        const msg = makeText(this.fitText(this.message, 'micro', 376), 'micro', COLORS.accent, undefined, 'center');
+        msg.anchor.set(0.5, 0);
+        msg.position.set(INTERNAL_W / 2, 236);
+        this.content.addChild(msg);
+      }
+
+      this.equipFocusFrame = new Graphics();
+      this.content.addChild(this.equipFocusFrame);
+      this.resetFocus();
       return;
     }
 
@@ -930,6 +1062,10 @@ export class PausePanel extends Container {
     }
     if (this.mode === 'profile' || this.mode === 'journalMenu') {
       this.switchMode('menu');
+      return true;
+    }
+    if (this.mode === 'pouch') {
+      this.switchMode('bag');
       return true;
     }
     if (this.mode === 'bag' && this.bagFocusZone === 'actions') {

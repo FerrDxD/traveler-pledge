@@ -71,6 +71,7 @@ export function createWorldProgress(): WorldProgress {
 export interface SaveContext {
   player: PlayerState;
   bag: Bag;
+  dimensionalStorage: ({ itemId: string; qty: number } | null)[];
   equipment: Equipment;
   flags: FlagStore;
   questLog: QuestLog;
@@ -82,7 +83,7 @@ export interface SaveContext {
 }
 
 export function applySave(data: SaveData, ctx: SaveContext): void {
-  const { player, equipment, bag, flags, questLog, journal, clock, world, skills, transient } = ctx;
+  const { player, equipment, bag, dimensionalStorage, flags, questLog, journal, clock, world, skills, transient } = ctx;
   player.areaId = data.player.areaId;
   player.x = data.player.x;
   player.y = data.player.y;
@@ -93,6 +94,10 @@ export function applySave(data: SaveData, ctx: SaveContext): void {
   equipment.weapon = data.equipment.weapon;
   equipment.armor = data.equipment.armor;
   bag.load(data.bag);
+  for (let i = 0; i < 12; i++) {
+    const s = data.dimensionalStorage[i];
+    dimensionalStorage[i] = s ? { itemId: s.itemId, qty: s.qty } : null;
+  }
   flags.load(data.flags);
   questLog.load(data.quests);
   journal.load(data.journal.collected);
